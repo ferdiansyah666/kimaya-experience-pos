@@ -7,6 +7,7 @@ import { Badge, Btn, Modal, Pager, Th, zebra } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { num, rp, rpRingkas } from '@/lib/format';
 import type { Paged, SharedProps } from '@/types';
+import { CabangPill } from '@/Pages/Analitik/shared';
 
 type Row = ProdukRow & { qty: number; status: StatusStok };
 type Props = {
@@ -18,7 +19,6 @@ type Props = {
     units: string[];
 };
 
-const pill = 'h-11 rounded-full bg-white px-5 text-[14px] font-medium outline-none';
 const sel = 'h-10 rounded-full bg-[#F4F4F4] px-4 text-[13px] font-medium outline-none';
 
 function Kpi({ label, value, sub, tint, children }: { label: string; value: string; sub: string; tint: string; children: ReactNode }) {
@@ -41,7 +41,7 @@ export default function ProdukIndex({ products, stats, branches, cabang, filter,
             title="Produk"
             subtitle="Produk jual dan bahan treatment, stok per cabang"
             action={<>
-                <select value={cabang} disabled={branches.length < 2} onChange={(e) => visit({ cabang: e.target.value })} className={pill}>{branches.map((b) => <option key={b.id} value={b.id}>{shortName(b.name)}</option>)}</select>
+                <CabangPill branches={branches} cabang={cabang} semua={false} />
                 {can.restock && <Link href={`/produk/restock?cabang=${cabang}`} className="grid h-11 place-items-center rounded-full border-[1.5px] border-pri bg-white px-7 text-[14px] font-semibold text-pri">Restock</Link>}
                 {can.produkUbah && <Btn onClick={() => setForm('baru')}>+ Produk baru</Btn>}
             </>}

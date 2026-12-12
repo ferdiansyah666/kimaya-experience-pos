@@ -1,12 +1,12 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
-import { shortName } from '@/Components/CabangScope';
 import { Btn, Icon } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { rp } from '@/lib/format';
 import type { SharedProps } from '@/types';
 import { DetailPanel, FormPanel, LiburModal } from './Panels';
 import { jamStr, nav, ST, tglPanjang, type Baris, type Blok, type Props, type Terapis } from './shared';
+import { CabangPill } from '@/Pages/Analitik/shared';
 
 const H = 60;   // tinggi satu jam di kalender (px)
 const inisial = (n: string) => (n.match(/\p{L}+/gu) ?? []).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
@@ -40,7 +40,6 @@ export default function AgendaIndex(props: Props) {
     const jamList = Array.from({ length: (rentang.sampai - rentang.dari) / 60 + 1 }, (_, i) => rentang.dari + i * 60);
     const garis = { backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${H - 1}px, #EEEEEE ${H - 1}px, #EEEEEE ${H}px)` };
     const kolom = `56px repeat(${Math.max(1, terapis.length)}, minmax(120px, 1fr))`;
-    const pill = 'h-10 rounded-full bg-[#F4F4F4] px-5 text-[13px] font-medium outline-none';
 
     return (
         <AppLayout
@@ -48,7 +47,7 @@ export default function AgendaIndex(props: Props) {
             subtitle={`${cabangNama} · ${terapis.filter((t) => t.aktif).length} terapis · ${jumlah} agenda ${tgl === today ? 'hari ini' : 'pada tanggal ini'}`}
             action={(
                 <div className="flex items-center gap-3">
-                    {branches.length > 1 && <select value={cabang} onChange={(e) => nav({ cabang: e.target.value, buka: null })} className={pill}>{branches.map((b) => <option key={b.id} value={b.id}>{shortName(b.name)}</option>)}</select>}
+                    <CabangPill branches={branches} cabang={cabang} semua={false} onChange={(v) => nav({ cabang: v, buka: null })} />
                     {tgl !== today && <button onClick={() => nav({ tgl: null, buka: null })} className="text-[13px] font-semibold text-pri">Hari ini</button>}
                     <div className="flex items-center gap-1 rounded-full bg-white px-2 py-1.5 shadow-sm">
                         <button onClick={() => nav({ tgl: geser(tgl, -1), buka: null })} className="grid size-8 place-items-center rounded-full text-[#5F5F5F] hover:bg-[#F4F4F4]" aria-label="Hari sebelumnya"><Icon name="arrow" className="size-4 rotate-180" /></button>

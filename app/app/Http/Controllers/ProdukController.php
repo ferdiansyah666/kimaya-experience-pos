@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Cabang;
 use App\Support\Page;
 use App\Support\Stok;
 use Carbon\CarbonImmutable;
@@ -213,13 +214,7 @@ class ProdukController extends Controller
     // Daftar cabang yang boleh dilihat + cabang terpilih. CS terkunci ke cabangnya sendiri.
     private function cabang(Request $request): array
     {
-        $u = $request->user();
-        $branches = $u->role === 'cs'
-            ? DB::select('SELECT id, name FROM branches WHERE id = ?', [$u->branch_id])
-            : DB::select("SELECT id, name FROM branches WHERE kind = 'outlet' ORDER BY name");
-        $dipilih = collect($branches)->firstWhere('id', (int) $request->query('cabang'))->id ?? ($branches[0]->id ?? 0);
-
-        return [$branches, (int) $dipilih];
+        return Cabang::pilih($request);
     }
 
     // Cabang tujuan restock: CS selalu cabangnya sendiri (isian form diabaikan), Admin memilih.

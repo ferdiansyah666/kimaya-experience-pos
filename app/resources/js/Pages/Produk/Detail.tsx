@@ -1,12 +1,12 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { shortName, type CabangOpt } from '@/Components/CabangScope';
-import { visit } from '@/Components/Filter';
 import { JENIS, modal, ProdukForm, STATUS, stokCls, type ProdukRow, type StatusStok } from '@/Components/Stok';
 import { Badge, Btn, Pager, Th, zebra } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { num, rp, tglPendek } from '@/lib/format';
 import type { Paged, SharedProps } from '@/types';
+import { CabangPill } from '@/Pages/Analitik/shared';
 
 type StokCabang = { id: number; name: string; qty: number; status: StatusStok };
 type Gerak = { id: number; type: keyof typeof JENIS; qty: number; balance: number; created_at: string; by_name: string };
@@ -63,7 +63,7 @@ export default function ProdukDetail({ product: p, stock, movements, total_stok,
                 <section className="min-w-0 rounded-3xl bg-white p-6">
                     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                         <h2 className="text-[17px] font-semibold">Pergerakan stok</h2>
-                        <select value={cabang} disabled={branches.length < 2} onChange={(e) => visit({ cabang: e.target.value })} className="h-9 rounded-full bg-[#F4F4F4] px-4 text-[13px] font-medium outline-none">{branches.map((b) => <option key={b.id} value={b.id}>{shortName(b.name)}</option>)}</select>
+                        <CabangPill branches={branches} cabang={cabang} semua={false} className="!bg-[#F4F4F4]" />
                     </div>
                     <div className="overflow-x-auto"><table className="w-full border-separate border-spacing-0 text-[13px]">
                         <thead><tr><Th className="!px-3">No</Th><Th className="!px-3">Tanggal</Th><Th className="!px-3">Jenis</Th><Th className="!px-3">Jumlah</Th><Th className="!px-3">Sisa</Th><Th className="!px-3">Oleh</Th></tr></thead>

@@ -6,8 +6,18 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 // Cabang yang boleh dilihat user + cabang terpilih (?cabang=). CS selalu hanya cabangnya sendiri, ditentukan server.
+// Admin/Owner: pilihan terakhir disimpan di sesi, jadi berpindah halaman tetap di cabang yang sama (?cabang=0 = semua cabang).
 class Cabang
 {
+    private static function ingat(Request $request): int
+    {
+        if ($request->has('cabang')) {
+            session(['cabang' => (int) $request->query('cabang')]);
+        }
+
+        return (int) session('cabang', 0);
+    }
+
     // $online true hanya untuk Analitik/Settlement: cabang Online bukan tempat operasional (kasir, agenda, komisi, pengaturan).
     public static function pilih(Request $request, bool $online = false): array
     {
@@ -15,7 +25,7 @@ class Cabang
         $branches = $u->role === 'cs'
             ? DB::select('SELECT id, name FROM branches WHERE id = ?', [$u->branch_id])
             : DB::select('SELECT id, name FROM branches'.($online ? '' : " WHERE kind = 'outlet'").' ORDER BY name');
-        $dipilih = collect($branches)->firstWhere('id', (int) $request->query('cabang'))->id ?? ($branches[0]->id ?? 0);
+        $dipilih = collect($branches)->firstWhere('id', $u->role === 'cs' ? 0 : self::ingat($request))->id ?? ($branches[0]->id ?? 0);
 
         return [$branches, (int) $dipilih];
     }
@@ -42,7 +52,7 @@ class Cabang
         if ($u->role === 'cs') {
             return (int) $u->branch_id;
         }
-        $id = (int) $request->query('cabang');
+        $id = self::ingat($request);
 
         return $id && DB::table('branches')->where('id', $id)->exists() ? $id : null;
     }

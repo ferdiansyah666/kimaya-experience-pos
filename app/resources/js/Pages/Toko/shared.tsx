@@ -1,9 +1,9 @@
 import { Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
-import { visit } from '@/Components/Filter';
-import { Badge, inputCls } from '@/Components/ui';
+import { Badge } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import type { SharedProps } from '@/types';
+import { CabangPill } from '@/Pages/Analitik/shared';
 
 // Judul Toko Online + tab: Pesanan, Produk, Kupon, Belum selesai, Pengaturan toko. Laporan dan settlement ada di Analitik.
 const TABS = [['/toko/pesanan', 'Pesanan'], ['/toko/produk', 'Produk'], ['/toko/kupon', 'Kupon'], ['/toko/belum-selesai', 'Belum selesai'], ['/toko/pengaturan', 'Pengaturan toko']];
@@ -12,13 +12,7 @@ const TABS_ADMIN = ['/toko/kupon', '/toko/pengaturan'];   // CS tidak punya Kupo
 // Filter cabang untuk Admin (CS hanya punya satu cabang, jadi pilihannya tidak ditampilkan).
 // Pilihan diingat server di sesi, jadi cukup sekali untuk semua tab Toko Online; 0 = semua cabang.
 export function CabangFilter({ branches, value }: { branches: { id: number; name: string }[]; value: number | null }) {
-    if (branches.length === 0) return null;
-    return (
-        <select className={`${inputCls} !w-[200px] shrink-0 !rounded-full`} value={value ?? ''} onChange={(e) => visit({ cabang: e.target.value || '0' })}>
-            <option value="">Semua cabang</option>
-            {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-        </select>
-    );
+    return <CabangPill branches={branches} cabang={value} />;
 }
 
 // tools = kotak cari (melebar mengisi sisa baris), dropdown cabang, tombol aksi; sebaris dengan tab

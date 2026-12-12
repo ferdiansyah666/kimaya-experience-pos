@@ -1,11 +1,12 @@
 import { Head, Link } from '@inertiajs/react';
-import { shortName, type CabangOpt } from '@/Components/CabangScope';
+import { type CabangOpt } from '@/Components/CabangScope';
 import { Cari, visit } from '@/Components/Filter';
 import { JENIS, ProdukTabs } from '@/Components/Stok';
 import { Badge, Pager, Th, zebra } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { num, tglPendek } from '@/lib/format';
 import type { Paged } from '@/types';
+import { CabangPill } from '@/Pages/Analitik/shared';
 
 type Gerak = { id: number; type: keyof typeof JENIS; qty: number; balance: number; note: string | null; created_at: string; product_id: number; name: string; sku: string; unit: string; by_name: string };
 type Props = { movements: Paged<Gerak>; branches: CabangOpt[]; cabang: number; filter: { q: string; jenis: keyof typeof JENIS | null } };
@@ -15,7 +16,7 @@ export default function Pergerakan({ movements, branches, cabang, filter }: Prop
         <AppLayout
             title="Produk"
             subtitle="Produk jual dan bahan treatment, stok per cabang"
-            action={<select value={cabang} disabled={branches.length < 2} onChange={(e) => visit({ cabang: e.target.value })} className="h-11 rounded-full bg-white px-5 text-[14px] font-medium outline-none">{branches.map((b) => <option key={b.id} value={b.id}>{shortName(b.name)}</option>)}</select>}
+            action={<CabangPill branches={branches} cabang={cabang} semua={false} />}
         >
             <Head title="Pergerakan stok" />
             <ProdukTabs cabang={cabang} />

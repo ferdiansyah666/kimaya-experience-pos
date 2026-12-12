@@ -5,6 +5,7 @@ import { visit } from '@/Components/Filter';
 import { JamInput, Badge, Btn, Field, Icon, inputCls, Modal, Pager, Th, Toggle, zebra } from '@/Components/ui';
 import KartuLayout from '@/Layouts/KartuLayout';
 import type { Paged, SharedProps } from '@/types';
+import { CabangPill } from '@/Pages/Analitik/shared';
 
 type Sel = { tipe: 'kerja' | 'libur' | 'cuti'; jam: string | null };
 type Jadwal = { weekday: number; start: string; end: string };
@@ -56,7 +57,7 @@ export default function TerapisPage({ therapists, branches, cabang, kategori, ju
         <KartuLayout
             title="Terapis & CS"
             sub="Jam kerja mingguan, ditimpa jadwal per tanggal (tukar shift, libur, cuti). CS dipilih sebagai CS bertugas di kasir dan mendapat komisi penjualan voucher dan Magic Card."
-            action={can.stafUbah && <Btn onClick={() => setForm('baru')} className="flex items-center gap-2"><Icon name="plus" className="size-4" /> {LABEL[kategori]} baru</Btn>}
+            action={<><CabangPill branches={branches} cabang={cabang} semua={false} />{can.stafUbah && <Btn onClick={() => setForm('baru')} className="flex items-center gap-2"><Icon name="plus" className="size-4" /> {LABEL[kategori]} baru</Btn>}</>}
         >
             <Head title="Terapis & CS" />
             <div className="mb-4 flex gap-6 border-b border-[#EEE]">
@@ -66,9 +67,6 @@ export default function TerapisPage({ therapists, branches, cabang, kategori, ju
                 {(['terapis', 'cs'] as const).map((k) => <button key={k} onClick={() => visit({ kategori: k === 'terapis' ? null : k })} className={`rounded-full px-5 py-1.5 text-[13px] ${kategori === k ? 'bg-white font-semibold text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{LABEL[k]} ({jumlah[k] ?? 0})</button>)}
             </div>
             <div className="mb-4 flex items-center gap-3">
-                <select value={cabang} onChange={(e) => visit({ cabang: e.target.value })} className="h-10 rounded-full bg-[#F4F4F4] px-5 text-[13px] font-medium outline-none">
-                    {branches.map((b) => <option key={b.id} value={b.id}>{shortName(b.name)}</option>)}
-                </select>
                 {jamTab && (
                     <>
                         <div className="inline-flex rounded-full bg-[#F4F4F4] p-1">

@@ -6,6 +6,7 @@ import AppLayout from '@/Layouts/AppLayout';
 import { hpTampil, num, rp, rpRingkas, tglPendek } from '@/lib/format';
 import type { Paged, SharedProps } from '@/types';
 import { Kpi } from '../Voucher/shared';
+import { CabangPill } from '@/Pages/Analitik/shared';
 
 type Peran = 'terapis' | 'cs';
 // CS (tanpa izin rinci) hanya menerima nama + total komisi; kolom lain tidak dikirim server
@@ -17,7 +18,6 @@ type Props = {
     staf: Paged<Staf>; maks: number; terpilih: Staf | null; rincian: Paged<Baris>;
 };
 
-const sel = 'h-12 rounded-full bg-white px-5 text-[14px] font-medium outline-none';
 const LABEL: Record<Peran, string> = { terapis: 'Terapis', cs: 'CS' };
 
 export default function Komisi({ branches, cabang, dari, sampai, peran, kpi, staf, maks, terpilih, rincian }: Props) {
@@ -33,7 +33,7 @@ export default function Komisi({ branches, cabang, dari, sampai, peran, kpi, sta
             subtitle={cs ? 'Komisi CS dari penjualan voucher dan Magic Card, untuk CS bertugas di kasir' : 'Komisi terapis dihitung otomatis saat transaksi disimpan'}
             action={
                 <>
-                    <select value={cabang} disabled={branches.length < 2} onChange={(e) => visit({ cabang: e.target.value, staf: null })} className={sel}>{branches.map((b) => <option key={b.id} value={b.id}>{shortName(b.name)}</option>)}</select>
+                    <CabangPill branches={branches} cabang={cabang} semua={false} onChange={(v) => visit({ cabang: v, staf: null })} />
                     <div className="flex h-12 items-center gap-2 rounded-full bg-white px-5 text-[14px] font-medium">
                         <input type="date" value={dari} max={sampai} onChange={(e) => e.target.value && visit({ dari: e.target.value, dpage: null })} className="bg-transparent outline-none" />
                         <span className="text-[#8C8C8C]">s.d.</span>

@@ -32,17 +32,9 @@ class TokoController extends Controller
         return $baris;
     }
 
-    // Admin memilih cabang sekali di Toko Online: pilihan disimpan di sesi dan berlaku di semua tab (?cabang=0 = semua cabang).
-    // CS selalu cabangnya sendiri (Cabang::filter).
+    // Cabang terpilih diingat di sesi (Cabang::filter), sama dengan halaman admin lain; CS selalu cabangnya sendiri.
     private function cab(Request $request): ?int
     {
-        if ($request->user()->role !== 'cs') {
-            if ($request->has('cabang')) {
-                session(['toko_cabang' => (int) $request->query('cabang')]);
-            }
-            $request->query->set('cabang', session('toko_cabang'));
-        }
-
         return Cabang::filter($request);
     }
 

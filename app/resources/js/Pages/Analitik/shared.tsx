@@ -43,9 +43,9 @@ export function KpiCard({ label, value, sub, icon, tone }: { label: string; valu
 const pill = 'relative flex h-12 items-center gap-3 rounded-full bg-white pl-4 pr-3 text-[14px] font-medium';
 
 // Pilihan cabang berbentuk pill dengan ikon toko; tidak tampil kalau hanya ada satu cabang (CS)
-export function SelectPill({ icon, value, onChange, children }: { icon: string; value: string | number; onChange: (v: string) => void; children: ReactNode }) {
+export function SelectPill({ icon, value, onChange, children, className = '' }: { icon: string; value: string | number; onChange: (v: string) => void; children: ReactNode; className?: string }) {
     return (
-        <label className={pill}>
+        <label className={`${pill} ${className}`}>
             <span className="text-pri"><Icon name={icon} /></span>
             <select value={value} onChange={(e) => onChange(e.target.value)} className="cursor-pointer appearance-none bg-transparent pr-1 outline-none">{children}</select>
             <span className="pointer-events-none text-[#5F5F5F]"><Icon name="caret" /></span>
@@ -53,10 +53,10 @@ export function SelectPill({ icon, value, onChange, children }: { icon: string; 
     );
 }
 
-export function CabangPill({ branches, cabang, semua = true, onChange }: { branches: CabangOpt[]; cabang: number | null; semua?: boolean; onChange?: (v: string) => void }) {
+export function CabangPill({ branches, cabang, semua = true, onChange, className }: { branches: CabangOpt[]; cabang: number | null; semua?: boolean; onChange?: (v: string) => void; className?: string }) {
     if (branches.length < 2) return null;
     return (
-        <SelectPill icon="store" value={cabang ?? ''} onChange={onChange ?? ((v) => visit({ cabang: v || null }))}>
+        <SelectPill icon="store" className={className} value={cabang ?? ''} onChange={onChange ?? ((v) => visit({ cabang: v || '0' }))}>
             {semua && <option value="">Semua cabang</option>}{branches.map((b) => <option key={b.id} value={b.id}>{shortName(b.name)}</option>)}
         </SelectPill>
     );

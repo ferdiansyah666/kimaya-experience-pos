@@ -41,6 +41,24 @@ class BerandaTest extends TestCase
         $this->admin = User::factory()->create(['role' => 'admin']);
     }
 
+    // Admin memilih cabang sekali: halaman lain tanpa ?cabang= ikut cabang itu; ?cabang=0 = semua cabang (halaman per cabang jatuh ke cabang pertama)
+    public function test_pilihan_cabang_admin_diingat_saat_pindah_halaman(): void
+    {
+        $this->actingAs($this->admin);
+        $this->get("/?cabang={$this->b}")->assertInertia(fn (Assert $p) => $p->where('cabang', $this->b));
+        $this->get('/komisi')->assertInertia(fn (Assert $p) => $p->where('cabang', $this->b));
+        $this->get('/produk')->assertInertia(fn (Assert $p) => $p->where('cabang', $this->b));
+        $this->get('/agenda')->assertInertia(fn (Assert $p) => $p->where('cabang', $this->b));
+        $this->get('/')->assertInertia(fn (Assert $p) => $p->where('cabang', $this->b));
+
+        $this->get('/?cabang=0')->assertInertia(fn (Assert $p) => $p->where('cabang', null));
+        $this->get('/komisi')->assertInertia(fn (Assert $p) => $p->where('cabang', $this->a));
+
+        // CS tetap terkunci ke cabangnya walau sesi admin lain berbeda
+        $this->actingAs($this->cs);
+        $this->get("/agenda?cabang={$this->b}")->assertInertia(fn (Assert $p) => $p->where('cabang', $this->a));
+    }
+
     protected function tearDown(): void
     {
         Carbon::setTestNow();
