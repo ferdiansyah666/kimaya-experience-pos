@@ -146,13 +146,17 @@ class Penjualan
                 // produk dengan aturan penerima CS: komisi ke CS bertugas saja, terapis tidak dapat
                 $produkCs = $l['type'] === 'product' && $cs ? Komisi::produkCs((int) $l['item_id'], $l['qty'], $l['net']) : null;
                 [$komisi, $label] = $jualan || $produkCs ? [0, null] : Komisi::hitung($l['type'], $l['item_id'], $l['therapist_id'], $l['qty'], $l['net']);
-                [$kCs, $lCs] = $produkCs ?? ($jualan && $cs ? Komisi::cs($l['type'], $l['item_id'], $l['qty'], $l['net']) : [0, null]);
+                [$kCs, $lCs] = $produkCs ?? ($jualan && $cs && empty($l['compliment']) ? Komisi::cs($l['type'], $l['item_id'], $l['qty'], $l['net']) : [0, null]);
                 DB::insert('INSERT INTO sale_items (sale_id, item_type, item_id, package_id, item_name, options, therapist_id, qty, price, discount, discount_kind, discount_type_id, discount_reason, net_amount, commission_amount, commission_label, cs_commission_amount, cs_commission_label) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [
                     $sale, $l['type'], $l['item_id'], $l['package_id'] ?? null, $l['name'], $l['options'] ? json_encode($l['options']) : null, $jualan ? null : $l['therapist_id'], $l['qty'], $l['price'],
                     $l['discount'], $l['kind'], $l['type_id'], $l['reason'], $l['net'], $komisi, $label, $kCs, $lCs,
                 ]);
                 self::potongStok($l, $cabang, $user->id, $sale, $invoice);
-                if ($l['type'] === 'voucher') {
+                if ($l['type'] === 'voucher' && ! empty($l['compliment'])) {
+                    $c = DB::selectOne('SELECT name, phone FROM customers WHERE id = ?', [$custId]);
+                    $kode = Voucher::terbit($l['item_id'], $l['qty'], ['source' => 'free', 'user_id' => $user->id, 'sale_id' => $sale, 'customer_id' => $custId, 'recipient_name' => $c->name, 'recipient_phone' => $c->phone, 'reason' => $l['alasan'], 'amount' => $l['saldo']]);
+                    Audit::catat($user->id, 'voucher.compliment', 'customers', $custId, null, ['kode' => implode(', ', $kode), 'template' => $l['name'], 'alasan' => $l['alasan'], 'faktur' => $invoice]);
+                } elseif ($l['type'] === 'voucher') {
                     Voucher::terbit($l['item_id'], $l['qty'], ['source' => 'sold', 'user_id' => $user->id, 'sale_id' => $sale, 'customer_id' => $custId, 'amount' => $l['price']]);
                 }
             }
@@ -419,7 +423,7 @@ class Penjualan
             // dijual hanya di cabang tempat voucher berlaku, selama template aktif, masa berlaku & periode jual belum lewat, dan kuota masih ada.
             // FOR UPDATE: dua kasir yang menjual sisa kuota terakhir bersamaan tidak bisa sama-sama lolos.
             $h = Voucher::hariIni();
-            $v = DB::selectOne('SELECT id, name, type, sell_price, min_amount, max_amount, quota, '.Voucher::TERJUAL.' AS terjual FROM voucher_templates WHERE id = ? AND '.Voucher::SYARAT_JUAL.' FOR UPDATE', [$it['voucher_id'] ?? 0, $h, $h, $h, $cabang]);
+            $v = DB::selectOne('SELECT id, name, type, sell_price, min_amount, max_amount, quota, is_compliment, '.Voucher::TERJUAL.' AS terjual FROM voucher_templates WHERE id = ? AND '.Voucher::SYARAT_JUAL.' FOR UPDATE', [$it['voucher_id'] ?? 0, $h, $h, $h, $cabang]);
             if (! $v) {
                 throw ValidationException::withMessages(["items.$i.voucher_id" => 'Voucher ini tidak bisa dijual di cabang ini (nonaktif atau di luar periode jual).']);
             }
@@ -433,6 +437,15 @@ class Penjualan
                 if ($harga < max(1, $v->min_amount) || $harga > $v->max_amount) {
                     $masalah[] = "Nominal {$v->name} harus antara Rp ".number_format($v->min_amount, 0, ',', '.').' dan Rp '.number_format($v->max_amount, 0, ',', '.').'.';
                 }
+            }
+            if ($v->is_compliment) {
+                // E-Gift Compliment: gratis (Rp0), kode terbit untuk customer transaksi ini, alasan wajib (tercatat di kode & audit)
+                $alasan = trim((string) ($it['reason'] ?? ''));
+                if (mb_strlen($alasan) < 3) {
+                    $masalah[] = "Isi alasan compliment {$v->name}.";
+                }
+                $l = [...$l, 'compliment' => true, 'alasan' => $alasan, 'saldo' => $v->type === 'gift' ? $harga : null];
+                $harga = 0;
             }
             $l = [...$l, 'item_id' => (int) $v->id, 'name' => $v->name, 'price' => $harga];
         } else {

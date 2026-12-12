@@ -14,9 +14,9 @@ class Voucher
     private const HURUF = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
     private const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
-    // Template yang boleh dijual di kasir pada cabang ?: aktif, berharga (gift: harga = nominal yang diketik), masa berlaku & periode jual belum lewat, berlaku di cabang itu.
+    // Template yang boleh dijual di kasir pada cabang ?: aktif, berharga (gift: harga = nominal yang diketik) atau E-Gift Compliment (Rp0), masa berlaku & periode jual belum lewat, berlaku di cabang itu.
     // Bind: [hariIni, hariIni, hariIni, cabang]. Kuota dicek terpisah (TERJUAL) karena butuh jumlah yang dibeli.
-    public const SYARAT_JUAL = "is_active = 1 AND is_compliment = 0 AND (sell_price IS NOT NULL OR type = 'gift') AND (validity_mode = 'days' OR valid_until >= ?)
+    public const SYARAT_JUAL = "is_active = 1 AND (is_compliment = 1 OR sell_price IS NOT NULL OR type = 'gift') AND (validity_mode = 'days' OR valid_until >= ?)
         AND (sale_start_date IS NULL OR sale_start_date <= ?) AND (sale_end_date IS NULL OR sale_end_date >= ?)
         AND (all_branches = 1 OR EXISTS (SELECT 1 FROM voucher_template_branches b WHERE b.template_id = voucher_templates.id AND b.branch_id = ?))";
 

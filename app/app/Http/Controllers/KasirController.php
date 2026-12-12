@@ -163,7 +163,7 @@ class KasirController extends Controller
 
         return array_map(fn ($t) => [
             'id' => (int) $t->id, 'name' => $t->name, 'type' => $t->type, 'value' => $t->value === null ? null : (int) $t->value, 'max_discount' => $t->max_discount === null ? null : (int) $t->max_discount,
-            'price' => (int) $t->sell_price, 'min' => $t->min_amount === null ? null : (int) $t->min_amount, 'max' => $t->max_amount === null ? null : (int) $t->max_amount, 'normal' => $t->normal_price > $t->sell_price ? (int) $t->normal_price : null, 'sisa' => $t->quota === null ? null : (int) $t->quota - (int) $t->terjual, 'layanan' => Voucher::layananTeks(Voucher::syarat($t)['services']), 'masa' => Voucher::masaTeks($t),
+            'compliment' => (bool) $t->is_compliment, 'price' => (int) $t->sell_price, 'min' => $t->min_amount === null ? null : (int) $t->min_amount, 'max' => $t->max_amount === null ? null : (int) $t->max_amount, 'normal' => $t->normal_price > $t->sell_price ? (int) $t->normal_price : null, 'sisa' => $t->quota === null ? null : (int) $t->quota - (int) $t->terjual, 'layanan' => Voucher::layananTeks(Voucher::syarat($t)['services']), 'masa' => Voucher::masaTeks($t),
         ], $rows);
     }
 
@@ -175,7 +175,7 @@ class KasirController extends Controller
             'jadwal' => 'nullable|date_format:Y-m-d\TH:i|after_or_equal:'.now(Jadwal::TZ)->format('Y-m-d').' 00:00|before_or_equal:+30 days',   // jam mulai layanan (WIB); kosong = sekarang; mundur paling jauh awal hari ini WIB
             'selesai' => 'nullable|date_format:H:i',   // jam selesai sebenarnya (WIB) bila molor; kosong = dari durasi
             'items' => 'nullable|array|max:40', 'items.*.type' => 'required|in:service,product,membership,voucher',
-            'items.*.variant_id' => 'nullable|integer', 'items.*.product_id' => 'nullable|integer', 'items.*.voucher_id' => 'nullable|integer', 'items.*.qty' => 'nullable|integer', 'items.*.amount' => 'nullable|integer|min:0|max:1000000000',
+            'items.*.variant_id' => 'nullable|integer', 'items.*.product_id' => 'nullable|integer', 'items.*.voucher_id' => 'nullable|integer', 'items.*.qty' => 'nullable|integer', 'items.*.reason' => 'nullable|string|max:255', 'items.*.amount' => 'nullable|integer|min:0|max:1000000000',
             'items.*.therapist_id' => 'nullable|integer', 'items.*.package_item_id' => 'nullable|integer', 'items.*.options' => 'nullable|array', 'items.*.options.*.product_id' => 'required|integer',
             'items.*.discount' => 'nullable|array', 'items.*.discount.kind' => 'nullable|in:none,member,birthday,preset,manual',
             'items.*.discount.type_id' => 'nullable|integer', 'items.*.discount.mode' => 'nullable|in:percent,nominal', 'items.*.discount.value' => 'nullable|integer|min:0|max:1000000000', 'items.*.discount.reason' => 'nullable|string|max:255',

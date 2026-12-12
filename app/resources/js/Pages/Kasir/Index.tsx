@@ -99,7 +99,7 @@ export default function Kasir(props: Props) {
     const tambahVoucher = (id: number) => {
         const v = voucher.find((x) => x.id === id)!;
         // gift: tiap baris punya nominal sendiri, jadi selalu baris baru
-        setLines((ls) => ((v.type !== 'gift' || v.min === v.max) && ls.some((l) => l.voucher_id === id) ? ls.map((l) => (l.voucher_id === id ? { ...l, qty: Math.min(99, l.qty + 1) } : l)) : [...ls, { key: key(), type: 'voucher', voucher_id: id, name: v.name, qty: 1, therapist_id: null, options: [], discount: { kind: 'none' }, ...(v.type === 'gift' && v.min !== v.max ? { amount: '' } : {}) }]));
+        setLines((ls) => ((v.type !== 'gift' || v.min === v.max) && ls.some((l) => l.voucher_id === id) ? ls.map((l) => (l.voucher_id === id ? { ...l, qty: Math.min(99, l.qty + 1) } : l)) : [...ls, { key: key(), type: 'voucher', voucher_id: id, name: v.name, qty: 1, therapist_id: null, options: [], discount: { kind: 'none' }, ...(v.type === 'gift' && v.min !== v.max ? { amount: '' } : {}), ...(v.compliment ? { reason: '' } : {}) }]));
         info(`${v.name} ditambahkan ke keranjang.`);
     };
     const ubah = (k: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === k ? nilai({ ...l, ...patch }, cust) : l)));
@@ -130,7 +130,7 @@ export default function Kasir(props: Props) {
     }, [cari]);
 
     // ---- kiriman ke server (pratinjau dan simpan memakai bentuk yang sama)
-    const itemsBody = lines.map((l) => ({ type: l.type, variant_id: l.variant_id, package_item_id: l.package_item_id, product_id: l.product_id, voucher_id: l.voucher_id, amount: l.amount ? Number(l.amount) : undefined, qty: l.qty, therapist_id: l.therapist_id, options: l.options.map((o) => ({ product_id: o.product_id })), discount: l.discount }));
+    const itemsBody = lines.map((l) => ({ type: l.type, variant_id: l.variant_id, package_item_id: l.package_item_id, product_id: l.product_id, voucher_id: l.voucher_id, amount: l.amount ? Number(l.amount) : undefined, reason: l.reason, qty: l.qty, therapist_id: l.therapist_id, options: l.options.map((o) => ({ product_id: o.product_id })), discount: l.discount }));
     const body = () => ({
         customer_id: cust?.id ?? null, appointment_id: prefill?.appointment_id ?? null, cs_id: csId ? Number(csId) : null, note, jadwal: jadwal || null, selesai: selesai || null, items: itemsBody, trx: trx.kind === 'none' ? null : trx,
         payments: [...(vch?.code.trim() && metodeVoucher ? [{ method_id: metodeVoucher, code: vch.code, amount: vch.jumlah ? Number(vch.jumlah) : undefined }] : []), ...bayar.filter((b) => Number(b.amount) > 0).map((b) => ({
@@ -256,9 +256,9 @@ export default function Kasir(props: Props) {
                         {tab === 'voucher' && voucher.map((v) => (
                             <button key={v.id} onClick={() => tambahVoucher(v.id)} className={card}>
                                 <div className="text-[17px] font-semibold">{v.name}</div>
-                                <span className={`mt-1 inline-block rounded-full px-3 py-0.5 text-[12px] font-medium ${v.type === 'nominal' ? 'bg-pri-tint text-pri' : v.type === 'percent' ? 'bg-[#FFF4D6] text-[#B7791F]' : v.type === 'gift' ? 'bg-[#EFEAFB] text-[#7C5CDB]' : 'bg-[#E3F6EC] text-[#2EAE74]'}`}>{TIPE[v.type][0]}{v.type !== 'free_treatment' && v.type !== 'gift' && ` ${nilaiTeks(v.type, v.value, v.max_discount)}`}</span>
+                                <span className={`mt-1 inline-block rounded-full px-3 py-0.5 text-[12px] font-medium ${v.compliment ? 'bg-[#FFF4D6] text-[#B7791F]' : v.type === 'nominal' ? 'bg-pri-tint text-pri' : v.type === 'percent' ? 'bg-[#FFF4D6] text-[#B7791F]' : v.type === 'gift' ? 'bg-[#EFEAFB] text-[#7C5CDB]' : 'bg-[#E3F6EC] text-[#2EAE74]'}`}>{v.compliment ? 'E-Gift Compliment' : TIPE[v.type][0]}{!v.compliment && v.type !== 'free_treatment' && v.type !== 'gift' && ` ${nilaiTeks(v.type, v.value, v.max_discount)}`}</span>
                                 <div className="mt-3 text-[13px] text-[#5F5F5F]">{v.layanan} &middot; berlaku {v.masa}</div>
-                                <div className="mt-2 flex items-baseline gap-2"><b className="text-[15px]">{v.type === 'gift' ? (v.min === v.max ? rp(v.min ?? 0) : `${rp(v.min ?? 0)} - ${rp(v.max ?? 0)}`) : rp(v.price)}</b>{v.normal && <s className="text-[13px] text-[#ABABAB]">{rp(v.normal)}</s>}{v.sisa !== null && <span className="ms-auto text-[12px] text-[#8C8C8C]">sisa {num(v.sisa)}</span>}</div>
+                                <div className="mt-2 flex items-baseline gap-2"><b className="text-[15px]">{v.compliment ? 'Gratis' : v.type === 'gift' ? (v.min === v.max ? rp(v.min ?? 0) : `${rp(v.min ?? 0)} - ${rp(v.max ?? 0)}`) : rp(v.price)}</b>{v.normal && !v.compliment && <s className="text-[13px] text-[#ABABAB]">{rp(v.normal)}</s>}{v.sisa !== null && <span className="ms-auto text-[12px] text-[#8C8C8C]">sisa {num(v.sisa)}</span>}</div>
                             </button>
                         ))}
                         {tab === 'voucher' && !voucher.length && <div className="col-span-full grid h-40 place-items-center text-[13px] text-[#8C8C8C]">Belum ada voucher yang dijual di cabang ini.</div>}
@@ -339,6 +339,7 @@ export default function Kasir(props: Props) {
                                         </div>
                                     ))}
                                     {l.amount !== undefined && row('Nominal', <InputRp className={sel} value={l.amount} onChange={(v) => ubah(l.key, { amount: v })} placeholder={(() => { const g = voucher.find((x) => x.id === l.voucher_id); return g ? `${num(g.min ?? 0)} - ${num(g.max ?? 0)}` : ''; })()} />)}
+                                    {l.reason !== undefined && row('Alasan', <input value={l.reason} onChange={(e) => ubah(l.key, { reason: e.target.value })} placeholder="Alasan compliment (wajib)" className={sel} />)}
                                     {l.type === 'membership' && row('Harga', <b className="text-right text-[15px]">{rp(member.price)}</b>)}
                                     {(l.type === 'service' || l.type === 'product' || l.type === 'membership') && !l.paket && row('Diskon', (
                                         <div>

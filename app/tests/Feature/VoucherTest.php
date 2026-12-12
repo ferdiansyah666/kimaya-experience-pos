@@ -89,7 +89,7 @@ class VoucherTest extends TestCase
 
     public function test_e_gift_compliment_dibuat_admin_tidak_dijual_dan_diberi_cs_dari_halaman_customer(): void
     {
-        // Admin membuat compliment saldo berentang: harga jual diabaikan, tidak muncul di daftar jual kasir
+        // Admin membuat compliment saldo berentang: harga jual diabaikan; tampil di tab Voucher kasir sebagai Gratis
         $this->actingAs($this->admin);
         $this->post('/voucher/template', ['name' => 'Compliment Saldo', 'type' => 'gift', 'is_compliment' => true, 'min_amount' => 50000, 'max_amount' => 200000, 'sell_price' => 99000,
             'validity_mode' => 'days', 'validity_days' => 30, 'branch_scope' => 'all', 'service_scope' => 'all', 'is_active' => true])->assertSessionHasNoErrors();
@@ -98,7 +98,7 @@ class VoucherTest extends TestCase
         $this->post('/voucher/template', ['name' => 'Compliment Nominal', 'type' => 'nominal', 'value' => 50000, 'is_compliment' => true,
             'validity_mode' => 'days', 'validity_days' => 30, 'branch_scope' => 'all', 'service_scope' => 'all', 'is_active' => true])->assertSessionHasErrors('type');   // hanya saldo / treatment
         $h = Voucher::hariIni();
-        $this->assertSame(0, DB::table('voucher_templates')->whereRaw(Voucher::SYARAT_JUAL, [$h, $h, $h, $this->a])->where('id', $saldo->id)->count());
+        $this->assertSame(1, DB::table('voucher_templates')->whereRaw(Voucher::SYARAT_JUAL, [$h, $h, $h, $this->a])->where('id', $saldo->id)->count());
         $hanyaB = $this->tpl(['name' => 'Compliment B', 'type' => 'free_treatment', 'value' => null, 'sell_price' => null, 'is_compliment' => true], [[$this->balinese, null]], [$this->b]);
 
         // CS cabang A: hanya compliment yang berlaku di cabangnya, alasan wajib, nominal dalam rentang
@@ -358,6 +358,26 @@ class VoucherTest extends TestCase
         $t = $this->tpl(['type' => 'gift', 'value' => null, 'sell_price' => null, 'min_amount' => 100000, 'max_amount' => 1000000]);
 
         return Voucher::terbit($t, 1, ['source' => 'free', 'user_id' => $this->admin->id, 'amount' => $saldo])[0];
+    }
+
+    // E-Gift Compliment di kasir: kartu Gratis, baris Rp0 (boleh digabung layanan), alasan wajib, kode terbit untuk customer faktur, tanpa komisi CS
+    public function test_e_gift_compliment_di_kasir_rp0_dengan_alasan(): void
+    {
+        $t = $this->tpl(['name' => 'Free Creambath', 'type' => 'free_treatment', 'value' => null, 'sell_price' => null, 'is_compliment' => true, 'cs_commission' => true]);
+        $this->get('/kasir')->assertInertia(fn ($p) => $p->where('voucher.0.id', $t)->where('voucher.0.compliment', true)->etc());
+
+        $item = ['type' => 'voucher', 'voucher_id' => $t, 'qty' => 1];
+        $this->assertContains('Isi alasan compliment Free Creambath.', $this->hitung(['customer_id' => $this->cust, 'items' => [$item]])['problems']);
+        $item['reason'] = 'Kompensasi terapis telat';
+        $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$item]]);
+        $this->assertSame([0, 0, []], [$r['subtotal'], $r['grand_total'], $r['problems']]);
+
+        $this->bayar(['customer_id' => $this->cust, 'items' => [$item], 'payments' => []]);
+        $c = DB::table('voucher_codes')->where('template_id', $t)->first();
+        $this->assertSame(['free', 0, $this->cust, 'Kompensasi terapis telat'], [$c->source, (int) $c->price, (int) $c->customer_id, $c->reason]);
+        $this->assertTrue(json_decode($c->terms, true)['compliment']);
+        $this->assertSame([0, 0], [(int) DB::table('sales')->value('grand_total'), (int) DB::table('sale_items')->value('cs_commission_amount')]);
+        $this->assertSame(1, DB::table('audit_logs')->where('action', 'voucher.compliment')->count());
     }
 
     public function test_gift_dijual_di_kasir_dengan_nominal_diketik_tanpa_pajak(): void

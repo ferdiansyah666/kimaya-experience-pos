@@ -14,10 +14,11 @@ export type Line = {
     key: string; type: 'service' | 'product' | 'membership' | 'voucher'; service?: Layanan; variant_id?: number; product_id?: number; voucher_id?: number; name: string;
     qty: number; therapist_id: number | null; options: { product_id: number; label: string }[]; discount: Disc;
     amount?: string;   // nominal Gift Voucher yang diketik kasir
+    reason?: string;   // alasan E-Gift Compliment (wajib)
     package_item_id?: number; paket?: { key: string; name: string };   // isi paket: harga dari paket, durasi & diskon terkunci, dihapus sepaket
 };
 export type Paket = { id: number; name: string; items: { id: number; variant_id: number; product_id: number | null; price: number }[] };
-export type VoucherJual = { id: number; name: string; type: 'nominal' | 'percent' | 'free_treatment' | 'gift'; value: number | null; max_discount: number | null; price: number; min: number | null; max: number | null; normal: number | null; sisa: number | null; layanan: string; masa: string };
+export type VoucherJual = { id: number; name: string; type: 'nominal' | 'percent' | 'free_treatment' | 'gift'; value: number | null; max_discount: number | null; compliment: boolean; price: number; min: number | null; max: number | null; normal: number | null; sisa: number | null; layanan: string; masa: string };
 export type VoucherInfo = { id: number | null; code: string; name: string | null; type: VoucherJual['type'] | null; value: number | null; expires_on: string | null; amount: number; hangus: number; balance: number | null; uses_left: number | null; error: string | null };
 export type Tip = { key: string; therapist_id: string; amount: string };
 export type Bayar = { key: string; method_id: number; type: Metode['type']; name: string; amount: string; tendered: string };

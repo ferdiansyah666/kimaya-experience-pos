@@ -233,6 +233,7 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
                     </div>
                     <div>
                         <h2 className="text-[16px] font-semibold">Pembayaran</h2>
+                        {payments.length === 0 && <p className="mt-2 rounded-2xl bg-[#F8F8F8] px-4 py-3 text-[13px] text-[#5F5F5F]">Tanpa pembayaran (compliment)</p>}
                         <div className="mt-2 space-y-2">
                             {payments.map((p, i) => (
                                 <div key={i}>
