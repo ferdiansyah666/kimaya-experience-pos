@@ -395,6 +395,12 @@ class KasirTest extends TestCase
         $this->assertSame(0, Poin::saldo($this->cust));   // Magic Card bukan layanan: tanpa poin
     }
 
+    public function test_beli_magic_card_bersama_layanan_langsung_dapat_poin(): void
+    {
+        $r = $this->hitung(['customer_id' => $this->cust, 'items' => [['type' => 'membership'], $this->layanan()]]);
+        $this->assertSame(200, $r['points_earned']);   // layanan 200.000, kartu tidak dihitung
+    }
+
     public function test_magic_card_bisa_diskon_manual_untuk_kol(): void
     {
         $kol = ['type' => 'membership', 'discount' => ['kind' => 'manual', 'mode' => 'percent', 'value' => 100, 'reason' => 'KOL']];

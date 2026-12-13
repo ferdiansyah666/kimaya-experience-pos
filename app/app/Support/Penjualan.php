@@ -71,7 +71,9 @@ class Penjualan
         $sisa = $grand + $tipTotal - $dibayar;
         $poinDipakai = array_sum(array_column($pay, 'points_used'));
         $pakaiGift = $voucher && ! $voucher['error'] && $voucher['type'] === 'gift';   // dibayar Gift Voucher: tanpa poin (keputusan pemilik)
-        $dapat = ! $pakaiGift && $member && $poin['enabled'] && $nilaiLayanan >= $poin['min_transaction'] && ($poinDipakai === 0 || $poin['earn_on_redeem'])
+        // beli Magic Card di keranjang yang sama = sudah member untuk poin transaksi ini
+        $jadiMember = $member || array_filter($lines, fn ($l) => $l['type'] === 'membership');
+        $dapat = ! $pakaiGift && $jadiMember && $poin['enabled'] && $nilaiLayanan >= $poin['min_transaction'] && ($poinDipakai === 0 || $poin['earn_on_redeem'])
             ? intdiv($nilaiLayanan, max(1, (int) $poin['per_amount'])) : 0;
 
         if ($lines && $sisa > 0) {
