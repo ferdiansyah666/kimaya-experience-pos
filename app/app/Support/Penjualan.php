@@ -63,14 +63,14 @@ class Penjualan
         $nilaiLayanan = array_sum(array_map(fn ($l) => $l['type'] === 'service' ? $l['net'] : 0, $lines));
 
         // ---- pembayaran
-        $voucher = null;
-        $pay = self::pembayaran($bayar, $cabang, $member, $cust, $poin, $masalah, $lines, ['batas' => $grand - $nilaiVoucher, 'barang' => $base - $nilaiVoucher, 'kartu' => ($k = array_sum(array_map(fn ($l) => $l['type'] === 'membership' ? $l['net'] : 0, $lines))) ? self::total($k, $b)[2] : 0], $voucher);
+        $vouchers = [];
+        $pay = self::pembayaran($bayar, $cabang, $member, $cust, $poin, $masalah, $lines, ['batas' => $grand - $nilaiVoucher, 'barang' => $base - $nilaiVoucher, 'kartu' => ($k = array_sum(array_map(fn ($l) => $l['type'] === 'membership' ? $l['net'] : 0, $lines))) ? self::total($k, $b)[2] : 0], $vouchers);
         $tip = self::tip($tips, $cabang);
         $tipTotal = array_sum(array_column($tip, 'amount'));
         $dibayar = array_sum(array_column($pay, 'amount'));
         $sisa = $grand + $tipTotal - $dibayar;
         $poinDipakai = array_sum(array_column($pay, 'points_used'));
-        $pakaiGift = $voucher && ! $voucher['error'] && $voucher['type'] === 'gift';   // dibayar Gift Voucher: tanpa poin (keputusan pemilik)
+        $pakaiGift = (bool) array_filter($vouchers, fn ($v) => ! $v['error'] && $v['type'] === 'gift');   // dibayar Gift Voucher: tanpa poin (keputusan pemilik)
         // beli Magic Card di keranjang yang sama = sudah member untuk poin transaksi ini
         $jadiMember = $member || array_filter($lines, fn ($l) => $l['type'] === 'membership');
         $dapat = ! $pakaiGift && $jadiMember && $poin['enabled'] && $nilaiLayanan >= $poin['min_transaction'] && ($poinDipakai === 0 || $poin['earn_on_redeem'])
@@ -82,8 +82,10 @@ class Penjualan
         if ($sisa < 0) {
             $masalah[] = 'Pembayaran lebih Rp '.number_format(-$sisa, 0, ',', '.').' dari tagihan.';
         }
-        if ($voucher && $voucher['error']) {
-            $masalah[] = 'Voucher tidak bisa dipakai: '.explode("\n", $voucher['error'])[0];
+        foreach ($vouchers as $v) {
+            if ($v['error']) {
+                $masalah[] = "Voucher {$v['code']} tidak bisa dipakai: ".explode("\n", $v['error'])[0];
+            }
         }
         if ($tipTotal && array_sum(array_map(fn ($p) => in_array($p['type'], ['voucher', 'point'], true) ? $p['amount'] : 0, $pay)) > $grand) {
             $masalah[] = 'Tip harus dibayar dengan uang, bukan voucher atau poin.';
@@ -96,7 +98,7 @@ class Penjualan
             'price_mode' => $b->price_mode, 'grand_total' => $grand,
             'tips' => $tip, 'tip_total' => $tipTotal, 'payments' => $pay, 'paid' => $dibayar, 'remaining' => $sisa,
             'change' => array_sum(array_map(fn ($p) => max(0, ($p['tendered'] ?? 0) - $p['amount']), $pay)),
-            'points_earned' => $dapat, 'points_used' => $poinDipakai, 'member' => $member, 'voucher' => $voucher, 'problems' => array_values(array_unique($masalah)),
+            'points_earned' => $dapat, 'points_used' => $poinDipakai, 'member' => $member, 'vouchers' => $vouchers, 'problems' => array_values(array_unique($masalah)),
         ];
     }
 
@@ -674,10 +676,12 @@ class Penjualan
     }
 
     // $ctx: batas = sisa tagihan yang boleh dibayar voucher (tanpa penjualan voucher), barang = nilai baris selain penjualan voucher.
-    // $voucher (keluar): info kode voucher yang dimasukkan, termasuk alasan bila ditolak.
-    private static function pembayaran(array $bayar, int $cabang, bool $member, ?object $cust, array $poin, array &$masalah, array $lines, array $ctx, ?array &$voucher): array
+    // $vouchers (keluar): info tiap kode voucher yang dimasukkan, termasuk alasan bila ditolak. Beberapa voucher boleh dalam satu
+    // transaksi: dihitung berurutan, tiap voucher hanya memotong sisa tagihan dan sisa layanan setelah voucher sebelumnya.
+    private static function pembayaran(array $bayar, int $cabang, bool $member, ?object $cust, array $poin, array &$masalah, array $lines, array $ctx, array &$vouchers): array
     {
         $out = [];
+        [$sisa, $batas] = [$lines, $ctx['batas']];
         foreach (array_values($bayar) as $j => $p) {
             $e = fn (string $pesan) => ValidationException::withMessages(["payments.$j.amount" => $pesan]);
             $m = DB::selectOne('SELECT id, name, type FROM payment_methods WHERE id = ? AND is_active = 1 AND (NOT EXISTS (SELECT 1 FROM payment_method_branches x WHERE x.payment_method_id = payment_methods.id) OR EXISTS (SELECT 1 FROM payment_method_branches x WHERE x.payment_method_id = payment_methods.id AND x.branch_id = ?))', [$p['method_id'] ?? 0, $cabang]);
@@ -687,17 +691,24 @@ class Penjualan
             $row = ['method_id' => (int) $m->id, 'type' => $m->type, 'name' => $m->name, 'amount' => 0, 'points_used' => 0, 'tendered' => null, 'reference' => trim((string) ($p['reference'] ?? '')) ?: null, 'voucher_code_id' => null, 'gift' => false];
 
             if ($m->type === 'voucher') {
-                if ($voucher) {
-                    throw $e('Satu transaksi hanya boleh memakai satu kode voucher.');
-                }
                 $kode = Voucher::normal($p['code'] ?? '');
                 if ($kode === '') {
                     $masalah[] = 'Isi kode voucher atau hapus baris voucher.';
                     continue;
                 }
-                $voucher = Voucher::cek($kode, $cabang, $lines, $ctx['batas'], $ctx['barang'], ((int) ($p['amount'] ?? 0)) ?: null, $ctx['kartu']);
-                if (! $voucher['error']) {
-                    $out[] = [...$row, 'amount' => $voucher['amount'], 'voucher_code_id' => $voucher['id'], 'reference' => $kode, 'gift' => $voucher['type'] === 'gift'];
+                $v = in_array($kode, array_column($vouchers, 'code'), true)
+                    ? ['id' => null, 'code' => $kode, 'name' => null, 'type' => null, 'value' => null, 'expires_on' => null, 'amount' => 0, 'hangus' => 0, 'balance' => null, 'uses_left' => null, 'error' => 'Kode ini sudah dimasukkan di transaksi ini.', 'pakai' => [], 'unit' => null]
+                    : Voucher::cek($kode, $cabang, $sisa, $batas, $ctx['barang'], ((int) ($p['amount'] ?? 0)) ?: null, $ctx['kartu']);
+                $vouchers[] = $v;
+                if (! $v['error']) {
+                    $out[] = [...$row, 'amount' => $v['amount'], 'voucher_code_id' => $v['id'], 'reference' => $kode, 'gift' => $v['type'] === 'gift'];
+                    $batas -= $v['amount'];
+                    foreach ($v['pakai'] as $k => $rp) {
+                        $sisa[$k]['net'] -= $rp;
+                    }
+                    if ($v['unit'] !== null && --$sisa[$v['unit']]['qty'] < 1) {
+                        unset($sisa[$v['unit']]);   // semua unit baris ini sudah digratiskan
+                    }
                 }
                 continue;
             }

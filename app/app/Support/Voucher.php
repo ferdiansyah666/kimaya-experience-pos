@@ -231,7 +231,8 @@ class Voucher
     public static function cek(string $kode, int $cabang, array $lines, int $batas, int $nilaiBarang, ?int $minta = null, int $kartu = 0): array
     {
         $c = DB::selectOne('SELECT * FROM voucher_codes WHERE code = ?', [$kode]);
-        $info = ['id' => null, 'code' => $kode, 'name' => null, 'type' => null, 'value' => null, 'expires_on' => null, 'amount' => 0, 'hangus' => 0, 'balance' => null, 'uses_left' => null, 'error' => null];
+        // pakai: [kunci baris => rupiah] bagian layanan yang dibayar voucher ini; unit: baris yang 1 unitnya digratiskan (voucher berikutnya memakai sisanya)
+        $info = ['id' => null, 'code' => $kode, 'name' => null, 'type' => null, 'value' => null, 'expires_on' => null, 'amount' => 0, 'hangus' => 0, 'balance' => null, 'uses_left' => null, 'error' => null, 'pakai' => [], 'unit' => null];
         if (! $c) {
             return [...$info, 'error' => 'Kode voucher tidak ditemukan.'];
         }
@@ -263,6 +264,19 @@ class Voucher
             return $tolak('Tidak ada layanan di keranjang yang berlaku untuk voucher ini.');
         }
         $net = fn (array $ls) => array_sum(array_column($ls, 'net'));
+        // potongan dibagi berurutan ke layanan berlaku, supaya voucher berikutnya hanya memotong sisanya
+        $bagi = function (int $potong) use ($berlaku) {
+            $out = [];
+            foreach ($berlaku as $k => $l) {
+                if ($potong < 1) {
+                    break;
+                }
+                $out[$k] = min($potong, (int) $l['net']);
+                $potong -= $out[$k];
+            }
+
+            return $out;
+        };
 
         if ($t['type'] === 'gift') {
             // saldo bertahap, tanpa hangus; tidak membayar Magic Card (penjualan voucher sudah di luar $batas)
@@ -274,6 +288,7 @@ class Voucher
             // dibatasi total layanan berlaku bila voucher dibatasi treatment
             $potong = min($t['value'], $t['services'] === null ? $batas : min($batas, $net($berlaku)));
             $info['hangus'] = max(0, $t['value'] - $potong);
+            $info['pakai'] = $t['services'] === null ? [] : $bagi($potong);
         } elseif ($t['type'] === 'percent') {
             if (! $berlaku) {
                 return $tolak('Voucher persen hanya untuk layanan; keranjang belum punya layanan.');
@@ -283,12 +298,16 @@ class Voucher
                 $potong = min($potong, $t['max_discount']);
             }
             $potong = min($potong, $batas);
+            $info['pakai'] = $bagi($potong);
         } else {
             // gratis treatment: harga 1 unit layanan berlaku (yang termahal bila ada beberapa)
             if (! $berlaku) {
                 return $tolak('Voucher ini untuk layanan; keranjang belum punya layanan.');
             }
-            $potong = min($batas, max(array_map(fn ($l) => (int) round($l['net'] / $l['qty']), $berlaku)));
+            $unit = fn (array $l) => (int) round($l['net'] / $l['qty']);
+            $k = array_reduce(array_keys($berlaku), fn ($a, $x) => $a === null || $unit($berlaku[$x]) > $unit($berlaku[$a]) ? $x : $a);
+            $potong = min($batas, $unit($berlaku[$k]));
+            [$info['pakai'], $info['unit']] = [[$k => $potong], $k];
         }
         $info['amount'] = max(0, (int) $potong);
         if ($info['amount'] < 1) {

@@ -117,7 +117,7 @@ class VoucherTest extends TestCase
         $this->assertTrue($this->getJson("/kasir/customer/{$this->cust}")->json('vouchers.0.compliment'));
 
         // dipakai di kasir seperti Gift biasa
-        $this->assertSame(100000, $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($c->code)]])['voucher']['amount']);
+        $this->assertSame(100000, $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($c->code)]])['vouchers'][0]['amount']);
 
         // Admin: filter daftar kode; Owner tidak boleh memberi compliment
         $this->actingAs($this->admin);
@@ -287,7 +287,7 @@ class VoucherTest extends TestCase
         DB::table('voucher_templates')->where('id', $t)->update(['value' => 50000]);
 
         $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($kode)]]);
-        $this->assertSame(200000, $r['voucher']['amount']);   // tetap 200.000, bukan 50.000
+        $this->assertSame(200000, $r['vouchers'][0]['amount']);   // tetap 200.000, bukan 50.000
     }
 
     // ---------- terbit gratis
@@ -447,7 +447,7 @@ class VoucherTest extends TestCase
     {
         $kode = $this->gift(300000);
         $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($kode)]]);
-        $this->assertSame([231000, 231000, 0, 0, 300000], [$r['grand_total'], $r['voucher']['amount'], $r['remaining'], $r['voucher']['hangus'], $r['voucher']['balance']]);   // pajak ikut dibayar saldo, sisa tidak hangus
+        $this->assertSame([231000, 231000, 0, 0, 300000], [$r['grand_total'], $r['vouchers'][0]['amount'], $r['remaining'], $r['vouchers'][0]['hangus'], $r['vouchers'][0]['balance']]);   // pajak ikut dibayar saldo, sisa tidak hangus
 
         $this->bayar(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($kode)]]);
         $c = DB::table('voucher_codes')->where('code', $kode)->first();
@@ -455,7 +455,7 @@ class VoucherTest extends TestCase
 
         // kasir mengurangi jumlah yang dipakai
         $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [[...$this->vc($kode), 'amount' => 20000]]]);
-        $this->assertSame([20000, 211000], [$r['voucher']['amount'], $r['remaining']]);
+        $this->assertSame([20000, 211000], [$r['vouchers'][0]['amount'], $r['remaining']]);
 
         // sisa 69.000 habis dipakai: status terpakai dengan faktur terakhir, sale_payments jadi riwayat
         $this->travel(2)->hours();   // transaksi layanan berikutnya, terapis sudah selesai
@@ -466,7 +466,7 @@ class VoucherTest extends TestCase
         $this->assertSame([231000, 69000], DB::table('sale_payments')->where('voucher_code_id', $c->id)->orderBy('id')->pluck('amount')->map(fn ($a) => (int) $a)->all());
         $this->get("/customer/faktur/$akhir")->assertInertia(fn ($p) => $p->where('payments.0.voucher_balance', 0)->etc());
 
-        $this->assertStringContainsString('Saldo sudah habis', $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($kode)]])['voucher']['error']);
+        $this->assertStringContainsString('Saldo sudah habis', $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($kode)]])['vouchers'][0]['error']);
     }
 
     public function test_gift_tanpa_poin_dan_tidak_membayar_magic_card(): void
@@ -476,14 +476,14 @@ class VoucherTest extends TestCase
         $kode = $this->gift(1000000);
         // member: voucher tidak bisa digabung diskon member, jadi layanan tanpa diskon member
         $r = $this->hitung(['customer_id' => $this->member, 'items' => [[...$this->layanan(), 'discount' => ['kind' => 'none']]], 'payments' => [$this->vc($kode)]]);
-        $this->assertNull($r['voucher']['error']);
+        $this->assertNull($r['vouchers'][0]['error']);
         $this->assertSame(0, $r['points_earned']);
 
         // Magic Card (berikut service & pajaknya) tidak bisa dibayar saldo gift
         $kartu = $this->hitung(['customer_id' => $this->cust, 'items' => [['type' => 'membership']], 'payments' => [$this->vc($kode)]]);
-        $this->assertSame('Voucher ini tidak memberi potongan untuk keranjang saat ini.', $kartu['voucher']['error']);
+        $this->assertSame('Voucher ini tidak memberi potongan untuk keranjang saat ini.', $kartu['vouchers'][0]['error']);
         $campur = $this->hitung(['customer_id' => $this->cust, 'items' => [['type' => 'membership'], $this->layanan()], 'payments' => [$this->vc($kode)]]);
-        $this->assertSame($campur['grand_total'] - $kartu['grand_total'], $campur['voucher']['amount']);
+        $this->assertSame($campur['grand_total'] - $kartu['grand_total'], $campur['vouchers'][0]['amount']);
     }
 
     public function test_void_mengembalikan_saldo_gift_dan_gift_dijual_terpakai_sebagian_tidak_dibatalkan(): void
@@ -624,7 +624,7 @@ class VoucherTest extends TestCase
     {
         $kode = $this->kode($this->tpl(['value' => 200000]));
         $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($kode)]]);
-        $this->assertSame([231000, 200000, 31000, 0], [$r['grand_total'], $r['voucher']['amount'], $r['remaining'], $r['voucher']['hangus']]);   // pajak tetap dari harga penuh
+        $this->assertSame([231000, 200000, 31000, 0], [$r['grand_total'], $r['vouchers'][0]['amount'], $r['remaining'], $r['vouchers'][0]['hangus']]);   // pajak tetap dari harga penuh
 
         $this->bayar(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [['method_id' => $this->metode('qris'), 'amount' => 31000], $this->vc($kode)]]);
 
@@ -645,7 +645,7 @@ class VoucherTest extends TestCase
     {
         $kode = $this->kode($this->tpl(['value' => 500000]));
         $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($kode)]]);
-        $this->assertSame([231000, 0, 269000], [$r['voucher']['amount'], $r['remaining'], $r['voucher']['hangus']]);
+        $this->assertSame([231000, 0, 269000], [$r['vouchers'][0]['amount'], $r['remaining'], $r['vouchers'][0]['hangus']]);
         $this->assertSame([], $r['problems']);
     }
 
@@ -654,7 +654,7 @@ class VoucherTest extends TestCase
         // voucher 500rb hanya untuk Body Scrub; keranjang Balinese 200rb + Scrub 150rb -> maksimal 150rb
         $kode = $this->kode($this->tpl(['value' => 500000], [[$this->scrub, null]]));
         $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan(), $this->layanan($this->vScrub)], 'payments' => [$this->vc($kode)]]);
-        $this->assertSame(150000, $r['voucher']['amount']);
+        $this->assertSame(150000, $r['vouchers'][0]['amount']);
     }
 
     public function test_voucher_persen_hanya_dari_layanan_dengan_batas_maksimum(): void
@@ -663,11 +663,11 @@ class VoucherTest extends TestCase
         $maks = $this->kode($this->tpl(['type' => 'percent', 'value' => 20, 'max_discount' => 30000]));
         $items = [$this->layanan(), ['type' => 'product', 'product_id' => $this->produk, 'qty' => 1]];
 
-        $this->assertSame(40000, $this->hitung(['customer_id' => $this->cust, 'items' => $items, 'payments' => [$this->vc($bebas)]])['voucher']['amount']);   // 20% x 200rb, produk tidak ikut
-        $this->assertSame(30000, $this->hitung(['customer_id' => $this->cust, 'items' => $items, 'payments' => [$this->vc($maks)]])['voucher']['amount']);
+        $this->assertSame(40000, $this->hitung(['customer_id' => $this->cust, 'items' => $items, 'payments' => [$this->vc($bebas)]])['vouchers'][0]['amount']);   // 20% x 200rb, produk tidak ikut
+        $this->assertSame(30000, $this->hitung(['customer_id' => $this->cust, 'items' => $items, 'payments' => [$this->vc($maks)]])['vouchers'][0]['amount']);
 
         $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$items[1]], 'payments' => [$this->vc($bebas)]]);   // hanya produk
-        $this->assertStringContainsString('hanya untuk layanan', $r['voucher']['error']);
+        $this->assertStringContainsString('hanya untuk layanan', $r['vouchers'][0]['error']);
     }
 
     public function test_voucher_gratis_treatment_hanya_varian_yang_dicentang(): void
@@ -675,18 +675,41 @@ class VoucherTest extends TestCase
         $kode = $this->kode($this->tpl(['type' => 'free_treatment', 'value' => null], [[$this->balinese, $this->v60]]));
 
         $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan($this->v90)], 'payments' => [$this->vc($kode)]]);   // upgrade ke 90 menit ditolak
-        $this->assertStringContainsString('berlaku untuk voucher', $r['voucher']['error']);
-        $this->assertSame(0, $r['voucher']['amount']);
+        $this->assertStringContainsString('berlaku untuk voucher', $r['vouchers'][0]['error']);
+        $this->assertSame(0, $r['vouchers'][0]['amount']);
 
         $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan($this->v60)], 'payments' => [$this->vc($kode)]]);
-        $this->assertSame(200000, $r['voucher']['amount']);
+        $this->assertSame(200000, $r['vouchers'][0]['amount']);
 
         // dua baris berlaku: yang termahal; di sini hanya 60 menit yang dicentang, jadi tetap harga varian 60
         $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan($this->v60), $this->layanan($this->v90)], 'payments' => [$this->vc($kode)]]);
-        $this->assertSame(200000, $r['voucher']['amount']);
+        $this->assertSame(200000, $r['vouchers'][0]['amount']);
         $semua = $this->kode($this->tpl(['type' => 'free_treatment', 'value' => null], [[$this->balinese, null]]));
         $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan($this->v60), $this->layanan($this->v90)], 'payments' => [$this->vc($semua)]]);
-        $this->assertSame(300000, $r['voucher']['amount']);
+        $this->assertSame(300000, $r['vouchers'][0]['amount']);
+    }
+
+    public function test_beberapa_voucher_gratis_treatment_dalam_satu_transaksi(): void
+    {
+        $bali = $this->tpl(['type' => 'free_treatment', 'value' => null], [[$this->balinese, null]]);
+        [$b1, $b2] = [$this->kode($bali), $this->kode($bali)];
+        $scrub = $this->kode($this->tpl(['type' => 'free_treatment', 'value' => null], [[$this->scrub, null]]));
+        $items = [$this->layanan($this->v60), $this->layanan($this->v90), $this->layanan($this->vScrub)];
+
+        // voucher Balinese kedua mengambil treatment Balinese yang lain, bukan yang sama dua kali
+        $r = $this->hitung(['customer_id' => $this->cust, 'items' => $items, 'payments' => [$this->vc($b1), $this->vc($b2), $this->vc($scrub)]]);
+        $this->assertSame([300000, 200000, 150000], array_column($r['vouchers'], 'amount'));
+        $this->assertSame(750750 - 650000, $r['remaining']);   // 650rb + service 5% + pajak 10% = 750.750
+
+        // kode yang sama dua kali ditolak; voucher Balinese ketiga tidak punya treatment tersisa
+        $r = $this->hitung(['customer_id' => $this->cust, 'items' => $items, 'payments' => [$this->vc($b1), $this->vc($b1)]]);
+        $this->assertSame('Kode ini sudah dimasukkan di transaksi ini.', $r['vouchers'][1]['error']);
+        $b3 = $this->kode($bali);
+        $r = $this->hitung(['customer_id' => $this->cust, 'items' => $items, 'payments' => [$this->vc($b1), $this->vc($b2), $this->vc($b3)]]);
+        $this->assertStringContainsString('berlaku untuk voucher', $r['vouchers'][2]['error']);
+
+        $this->bayar(['customer_id' => $this->cust, 'items' => $items, 'payments' => [$this->vc($b1), $this->vc($b2), $this->vc($scrub), ['method_id' => $this->metode('cash'), 'amount' => 100750, 'tendered' => 100750]]]);
+        $this->assertSame(3, DB::table('voucher_codes')->whereIn('code', [$b1, $b2, $scrub])->where('status', 'used')->count());
     }
 
     // ---------- penolakan
@@ -695,9 +718,9 @@ class VoucherTest extends TestCase
     {
         $uji = function (string $kode, string $pesan, array $items = null) {
             $r = $this->hitung(['customer_id' => $this->cust, 'items' => $items ?? [$this->layanan()], 'payments' => [$this->vc($kode)]]);
-            $this->assertStringContainsString($pesan, $r['voucher']['error']);
-            $this->assertSame(0, $r['voucher']['amount']);
-            $this->assertStringContainsString('Voucher tidak bisa dipakai', implode(' ', $r['problems']));   // tombol Bayar tetap tertutup
+            $this->assertStringContainsString($pesan, $r['vouchers'][0]['error']);
+            $this->assertSame(0, $r['vouchers'][0]['amount']);
+            $this->assertStringContainsString('tidak bisa dipakai', implode(' ', $r['problems']));   // tombol Bayar tetap tertutup
         };
 
         $uji('KEV-NONE-0000', 'tidak ditemukan');
@@ -713,7 +736,7 @@ class VoucherTest extends TestCase
         $this->assertSame('active', DB::table('voucher_codes')->where('code', $this->kode($this->tpl(['validity_days' => 1])))->value('status'));
         $hariIni = $this->kode($this->tpl());
         DB::table('voucher_codes')->where('code', $hariIni)->update(['expires_on' => '2026-11-26']);   // hari terakhir masih berlaku
-        $this->assertSame(200000, $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($hariIni)]])['voucher']['amount']);
+        $this->assertSame(200000, $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($hariIni)]])['vouchers'][0]['amount']);
 
         $uji($this->kode($this->tpl([], [], [$this->b])), 'tidak berlaku di cabang ini');
         $uji($this->kode($this->tpl(['min_transaction' => 500000])), 'Minimal transaksi Rp 500.000');
@@ -724,7 +747,7 @@ class VoucherTest extends TestCase
         $kode = $this->kode($this->tpl());
         $acak = strtolower(str_replace('-', '', $kode));
         $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc("  $acak ")]]);
-        $this->assertSame([$kode, 200000], [$r['voucher']['code'], $r['voucher']['amount']]);
+        $this->assertSame([$kode, 200000], [$r['vouchers'][0]['code'], $r['vouchers'][0]['amount']]);
     }
 
     public function test_kode_sekali_pakai_dan_pesan_tolak_menyebut_invoice(): void
@@ -733,19 +756,19 @@ class VoucherTest extends TestCase
         $this->bayar(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($kode), ['method_id' => $this->metode('cash'), 'amount' => 31000, 'tendered' => 31000]]]);
 
         $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($kode)]]);
-        $this->assertStringContainsString('Sudah dipakai 26 Nov 2026 di Kimaya A', $r['voucher']['error']);
-        $this->assertStringContainsString('Invoice KE-AAA-261126-0001', $r['voucher']['error']);
+        $this->assertStringContainsString('Sudah dipakai 26 Nov 2026 di Kimaya A', $r['vouchers'][0]['error']);
+        $this->assertStringContainsString('Invoice KE-AAA-261126-0001', $r['vouchers'][0]['error']);
 
         $this->post('/kasir/bayar', ['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($kode), ['method_id' => $this->metode('cash'), 'amount' => 31000, 'tendered' => 31000]]])->assertSessionHasErrors('problems');
         $this->assertSame(1, DB::table('sales')->count());
     }
 
-    public function test_voucher_boleh_bareng_diskon_member_tapi_hanya_satu_per_transaksi(): void
+    public function test_voucher_boleh_bareng_diskon_member_dan_lebih_dari_satu(): void
     {
         $k1 = $this->kode($this->tpl());
         $k2 = $this->kode($this->tpl());
         $this->postJson('/kasir/hitung', ['customer_id' => $this->member, 'items' => [[...$this->layanan(), 'discount' => ['kind' => 'member']]], 'payments' => [$this->vc($k1)]])->assertOk();
-        $this->postJson('/kasir/hitung', ['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($k1), $this->vc($k2)]])->assertStatus(422);
+        $this->postJson('/kasir/hitung', ['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($k1), $this->vc($k2)]])->assertOk()->assertJsonCount(2, 'vouchers');
         $this->hitung(['customer_id' => $this->member, 'items' => [$this->layanan()], 'payments' => [$this->vc($k1)]]);
     }
 
@@ -755,7 +778,7 @@ class VoucherTest extends TestCase
         $jual = $this->tpl(['sell_price' => 100000]);
         $kode = $this->kode($this->tpl(['value' => 500000]));
         $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan(), ['type' => 'voucher', 'voucher_id' => $jual, 'qty' => 1]], 'payments' => [$this->vc($kode)]]);
-        $this->assertSame([331000, 231000, 100000], [$r['grand_total'], $r['voucher']['amount'], $r['remaining']]);
+        $this->assertSame([331000, 231000, 100000], [$r['grand_total'], $r['vouchers'][0]['amount'], $r['remaining']]);
     }
 
     public function test_voucher_dimatikan_admin_tidak_bisa_dipakai_di_cabang_itu(): void
@@ -805,14 +828,14 @@ class VoucherTest extends TestCase
         $this->bayar($body);
         $v = DB::table('voucher_codes')->where('code', $kode)->first();
         $this->assertSame(['active', 1, null], [$v->status, (int) $v->uses_left, $v->used_sale_id]);
-        $this->assertSame(1, $this->hitung($body)['voucher']['uses_left']);   // sisa tampil di layar
+        $this->assertSame(1, $this->hitung($body)['vouchers'][0]['uses_left']);   // sisa tampil di layar
 
         Carbon::setTestNow(now()->addHours(3));   // terapis yang sama sudah punya agenda di jam faktur pertama
         $this->bayar($body);
         $v = DB::table('voucher_codes')->where('code', $kode)->first();
         $this->assertSame(['used', 0], [$v->status, (int) $v->uses_left]);
         $kedua = (int) DB::table('sales')->orderByDesc('id')->value('id');
-        $this->assertStringContainsString('Sudah dipakai', $this->hitung($body)['voucher']['error']);
+        $this->assertStringContainsString('Sudah dipakai', $this->hitung($body)['vouchers'][0]['error']);
 
         Penjualan::batalkan($kedua, $this->admin->id);   // void faktur terakhir: 1 pemakaian kembali
         $v = DB::table('voucher_codes')->where('code', $kode)->first();
@@ -825,7 +848,7 @@ class VoucherTest extends TestCase
         $kode = $this->kode($this->tpl(['type' => 'free_treatment', 'value' => null], [[$this->balinese, null]]));
         DB::table('voucher_codes')->where('code', $kode)->update(['uses_left' => 3, 'customer_id' => $this->cust]);
 
-        $this->assertSame(3, $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($kode)]])['voucher']['uses_left']);
+        $this->assertSame(3, $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($kode)]])['vouchers'][0]['uses_left']);
         $this->assertSame(3, $this->getJson("/kasir/customer/{$this->cust}")->assertOk()->json('vouchers.0.uses_left'));
 
         $this->actingAs($this->admin);
@@ -840,9 +863,9 @@ class VoucherTest extends TestCase
     {
         $kode = $this->kode($this->tpl(['type' => 'free_treatment', 'value' => null]));   // tanpa daftar layanan (impor Zenwel yang tak terpetakan)
         $r = $this->hitung(['customer_id' => $this->cust, 'items' => [], 'payments' => [$this->vc($kode)]]);
-        $this->assertNotEmpty($r['voucher']['error']);
+        $this->assertNotEmpty($r['vouchers'][0]['error']);
         $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($kode)]]);
-        $this->assertSame(200000, $r['voucher']['amount']);
+        $this->assertSame(200000, $r['vouchers'][0]['amount']);
     }
 
     public function test_void_kode_dijual_yang_sudah_dipakai_tidak_ikut_dibatalkan(): void
@@ -868,7 +891,7 @@ class VoucherTest extends TestCase
         $this->assertStringContainsString('sudah kedaluwarsa', implode(' | ', Penjualan::dampakVoid($sale)));
         Penjualan::batalkan($sale, $this->admin->id);
         $r = $this->hitung(['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($kode)]]);
-        $this->assertStringContainsString('kedaluwarsa', $r['voucher']['error']);
+        $this->assertStringContainsString('kedaluwarsa', $r['vouchers'][0]['error']);
     }
 
     // ---------- Cek Voucher, daftar kode, batalkan

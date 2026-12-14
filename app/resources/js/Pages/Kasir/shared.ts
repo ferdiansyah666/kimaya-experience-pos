@@ -26,7 +26,7 @@ export type Bayar = { key: string; method_id: number; type: Metode['type']; name
 export type Hasil = {
     lines: { type: string; name: string; qty: number; price: number; gross: number; discount: number; kind: string; net: number }[];
     subtotal: number; discount_total: number; service_percent: number; service_total: number; tax_percent: number; tax_total: number; price_mode: 'exclusive' | 'inclusive';
-    grand_total: number; tips: { therapist_id: number; name: string; amount: number }[]; tip_total: number; paid: number; remaining: number; change: number; points_earned: number; points_used: number; member: boolean; voucher: VoucherInfo | null; problems: string[];
+    grand_total: number; tips: { therapist_id: number; name: string; amount: number }[]; tip_total: number; paid: number; remaining: number; change: number; points_earned: number; points_used: number; member: boolean; vouchers: VoucherInfo[]; problems: string[];
 };
 
 export type Props = {
