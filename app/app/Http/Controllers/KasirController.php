@@ -10,6 +10,7 @@ use App\Support\Poin;
 use App\Support\Setting;
 use App\Support\Voucher;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -172,7 +173,7 @@ class KasirController extends Controller
     {
         $d = $request->validate([
             'customer_id' => 'nullable|integer', 'appointment_id' => 'nullable|integer', 'cs_id' => 'nullable|integer', 'note' => 'nullable|string|max:500',
-            'jadwal' => 'nullable|date_format:Y-m-d\TH:i|after_or_equal:'.now(Jadwal::TZ)->format('Y-m-d').' 00:00|before_or_equal:+30 days',   // jam mulai layanan (WIB); kosong = sekarang; mundur paling jauh awal hari ini WIB
+            'jadwal' => 'nullable|date_format:Y-m-d\TH:i|after_or_equal:'.($awal = now(Jadwal::TZ)->format('Y-m-d')).' 00:00|before_or_equal:+30 days',   // jam mulai layanan (WIB); kosong = sekarang; mundur paling jauh awal hari ini WIB
             'selesai' => 'nullable|date_format:H:i',   // jam selesai sebenarnya (WIB) bila molor; kosong = dari durasi
             'items' => 'nullable|array|max:40', 'items.*.type' => 'required|in:service,product,membership,voucher',
             'items.*.variant_id' => 'nullable|integer', 'items.*.product_id' => 'nullable|integer', 'items.*.voucher_id' => 'nullable|integer', 'items.*.qty' => 'nullable|integer', 'items.*.reason' => 'nullable|string|max:255', 'items.*.amount' => 'nullable|integer|min:0|max:1000000000',
@@ -183,6 +184,9 @@ class KasirController extends Controller
             'payments' => 'nullable|array|max:10', 'payments.*.method_id' => 'required|integer', 'payments.*.amount' => 'nullable|integer|min:0|max:1000000000',
             'payments.*.tendered' => 'nullable|integer|min:0|max:1000000000', 'payments.*.points' => 'nullable|integer|min:0|max:10000000', 'payments.*.reference' => 'nullable|string|max:100', 'payments.*.code' => 'nullable|string|max:40',
             'tips' => 'nullable|array|max:10', 'tips.*.therapist_id' => 'nullable|integer', 'tips.*.amount' => 'nullable|integer|min:0|max:100000000',
+        ], [
+            'jadwal.after_or_equal' => 'Tanggal jadwal layanan tidak boleh sebelum hari ini ('.Carbon::parse($awal)->translatedFormat('j M Y').'). Untuk transaksi hari sebelumnya, bayar dengan tanggal hari ini lalu ubah tanggal transaksi di halaman faktur.',
+            'jadwal.before_or_equal' => 'Jadwal layanan paling jauh 30 hari ke depan.',
         ]);
         $d['tips'] = $d['tips'] ?? [];
         $d['items'] = $d['items'] ?? [];

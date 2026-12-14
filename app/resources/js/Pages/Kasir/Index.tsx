@@ -478,7 +478,7 @@ export default function Kasir(props: Props) {
                                 <div className="flex items-center justify-between"><span className="text-[12px] font-semibold">Jadwal layanan (masuk Agenda)</span>{(jadwal || selesai) && <button type="button" onClick={() => { setJadwal(''); setSelesai(''); }} className="text-[12px] font-semibold text-pri">Sekarang</button>}</div>
                                 {/* bertumpuk berlabel: Tanggal, Mulai, Selesai */}
                                 {([
-                                    ['Tanggal', <input type="date" value={jadwal.slice(0, 10)} onChange={(e) => setJadwal(e.target.value ? `${e.target.value}T${jadwal.slice(11) || wib().jam}` : '')} className={`${inputCls} !h-10 text-[13px]`} />],
+                                    ['Tanggal', <input type="date" min={wib().tgl} value={jadwal.slice(0, 10)} onChange={(e) => setJadwal(e.target.value ? `${e.target.value}T${jadwal.slice(11) || wib().jam}` : '')} className={`${inputCls} !h-10 text-[13px]`} />],
                                     ['Mulai', <JamInput kosong="Sekarang" value={jadwal.slice(11)} onChange={(v) => setJadwal(v ? `${jadwal.slice(0, 10) || wib().tgl}T${v}` : '')} className={`${inputCls} !h-10 min-w-0 flex-1 px-2 text-[13px]`} />],
                                     ['Selesai', <JamInput kosong="Otomatis" value={selesai} onChange={setSelesai} className={`${inputCls} !h-10 min-w-0 flex-1 px-2 text-[13px]`} />],
                                 ] as const).map(([label, isi]) => (

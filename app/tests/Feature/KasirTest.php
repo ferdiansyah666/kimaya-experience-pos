@@ -516,6 +516,12 @@ class KasirTest extends TestCase
 
     // ---------- faktur
 
+    public function test_pesan_validasi_berbahasa_indonesia_bukan_kunci_mentah(): void
+    {
+        $this->bayarLayananTunai(['jadwal' => '2026-11-25T10:00'])->assertSessionHasErrors(['jadwal' => 'Tanggal jadwal layanan tidak boleh sebelum hari ini (26 Nov 2026). Untuk transaksi hari sebelumnya, bayar dengan tanggal hari ini lalu ubah tanggal transaksi di halaman faktur.']);
+        $this->bayarLayananTunai(['customer_id' => 'abc'])->assertSessionHasErrors(['customer_id' => 'Customer harus angka bulat.']);
+    }
+
     public function test_faktur_ganti_terapis_dan_ubah_info_transaksi(): void
     {
         $id = $this->agendaHadir();
