@@ -129,6 +129,15 @@ class Penjualan
             if ($r['problems']) {
                 throw ValidationException::withMessages(['problems' => $r['problems'][0]]);
             }
+            // agenda dibayar = ditandai Selesai lengkap: treatment-nya tidak boleh tertinggal di luar faktur (kasus Solo 14 Des).
+            // Dihitung per unit, bukan per varian, supaya ganti durasi/treatment di kasir tetap boleh.
+            if ($agenda) {
+                $isi = DB::select('SELECT s.name FROM appointment_items i JOIN service_variants v ON v.id = i.variant_id JOIN services s ON s.id = v.service_id WHERE i.appointment_id = ? ORDER BY i.start_at, i.id', [$agenda->id]);
+                $unit = array_sum(array_map(fn ($l) => $l['type'] === 'service' ? $l['qty'] : 0, $r['lines']));
+                if ($unit < count($isi)) {
+                    throw ValidationException::withMessages(['items' => 'Agenda ini berisi '.count($isi).' treatment ('.implode(', ', array_column($isi, 'name'))."), keranjang baru $unit. Masukkan semua treatment agenda, atau hapus treatment yang batal dari Agenda dulu."]);
+                }
+            }
 
             $cs = self::csBertugas($cabang, $in['cs_id'] ?? null);
             $b = DB::selectOne('SELECT code FROM branches WHERE id = ?', [$cabang]);

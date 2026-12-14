@@ -473,6 +473,20 @@ class KasirTest extends TestCase
         $this->assertSame(1, DB::table('sales')->count());
     }
 
+    public function test_treatment_agenda_tidak_boleh_tertinggal_dari_faktur(): void
+    {
+        $id = $this->agendaHadir();
+        $item = DB::table('appointment_items')->where('appointment_id', $id)->first();
+        DB::table('appointment_items')->insert(['appointment_id' => $id, 'variant_id' => $this->v, 'therapist_id' => $this->aya, 'start_at' => $item->end_at, 'end_at' => Carbon::parse($item->end_at)->addHour()]);
+
+        // agenda 2 treatment, keranjang 1: ditolak, agenda tetap Hadir
+        $this->post('/kasir/bayar', ['appointment_id' => $id, 'items' => [$this->layanan()], 'payments' => [['method_id' => $this->metode('cash'), 'amount' => 231000, 'tendered' => 231000]]])->assertSessionHasErrors('items');
+        $this->assertSame([0, 'arrived'], [DB::table('sales')->count(), DB::table('appointments')->where('id', $id)->value('status')]);
+
+        $this->post('/kasir/bayar', ['appointment_id' => $id, 'items' => [$this->layanan(['qty' => 2])], 'payments' => [['method_id' => $this->metode('cash'), 'amount' => 462000, 'tendered' => 462000]]])->assertSessionDoesntHaveErrors();
+        $this->assertSame('done', DB::table('appointments')->where('id', $id)->value('status'));
+    }
+
     public function test_agenda_belum_hadir_atau_cabang_lain_tidak_bisa_dibayar(): void
     {
         $id = $this->agendaHadir('booked');
