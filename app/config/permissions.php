@@ -44,7 +44,7 @@ return [
         'customer_hapus' => ['admin'],       // hapus, gabung duplikat, sesuaikan poin
         'agenda_ubah' => ['cs', 'admin'],    // buat/ubah agenda, ganti status, atur libur terapis (CS hanya cabangnya)
         'sale_ajukan' => ['cs', 'admin'],    // ajukan void/refund dari detail faktur (CS hanya di cabangnya)
-        'sale_ubah' => ['cs', 'admin'],      // ganti customer & koreksi metode/nominal pembayaran di faktur selesai; alasan wajib, tercatat audit (CS hanya cabangnya)
+        'sale_ubah' => ['cs', 'admin'],      // ganti customer, terapis per treatment, CS bertugas, catatan, tanggal & koreksi metode/nominal pembayaran di faktur selesai; alasan wajib, tercatat audit (CS hanya cabangnya)
         'sale_putuskan' => ['admin'],          // setujui/tolak void & refund, tandai refund selesai (Owner hanya memantau, 27 Nov)
         'voucher_lihat' => ['admin'],           // tab Template dan Kode voucher; CS hanya Cek Voucher
         'voucher_kelola' => ['admin'],          // template, terbit gratis, batalkan kode

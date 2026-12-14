@@ -472,7 +472,7 @@ class KomisiTest extends TestCase
         $sale = $this->jual($this->layanan($this->aya), 200000);
         $this->actingAs($this->cs);
         $this->get("/customer/faktur/$sale")->assertOk()->assertInertia(fn (Assert $p) => $p
-            ->where('komisi', [])->where('terapisCabang', [])
+            ->where('komisi', [])->where('terapisCabang', fn ($t) => collect($t)->every(fn ($x) => array_keys((array) $x) === ['id', 'name']))   // nama terapis untuk Ganti terapis, tanpa data komisi
             ->missing('items.0.commission_amount')->missing('items.0.commission_label')->missing('items.0.commission_corrected'));
 
         $this->actingAs($this->admin);

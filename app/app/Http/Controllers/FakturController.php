@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\Audit;
+use App\Support\Jadwal;
 use App\Support\Voucher;
 use App\Support\Wa;
 use Illuminate\Http\Request;
@@ -96,8 +97,9 @@ class FakturController extends Controller
             'sale' => $s, 'items' => $items, 'payments' => $bayar, 'customer' => $cust,
             'poin' => $cust ? ['earned' => (int) array_sum(array_map(fn ($l) => $l->type === 'earn' ? $l->points : 0, $ledger)), 'balance' => (int) DB::selectOne('SELECT COALESCE(SUM(points), 0) AS s FROM point_ledger WHERE customer_id = ?', [$cust->id])->s] : null,
             'komisi' => $cs ? [] : array_values(array_filter($items, fn ($i) => $i->therapist && $i->commission_amount > 0)),
-            // terapis cabang faktur untuk Koreksi komisi (baris voucher tidak berkomisi)
-            'terapisCabang' => $cs ? [] : DB::select("SELECT id, name FROM therapists WHERE branch_id = ? AND is_active = 1 AND category = 'terapis' ORDER BY name", [$s->branch_id]),
+            // terapis cabang faktur untuk Ganti terapis (CS juga) dan Koreksi komisi (Admin); CS bertugas untuk Ubah info transaksi
+            'terapisCabang' => DB::select("SELECT id, name FROM therapists WHERE branch_id = ? AND is_active = 1 AND category = 'terapis' ORDER BY name", [$s->branch_id]),
+            'csCabang' => DB::select("SELECT id, name FROM therapists WHERE branch_id = ? AND is_active = 1 AND category = 'cs' ORDER BY name", [$s->branch_id]),
             'tips' => DB::select('SELECT t.name, x.amount FROM sale_tips x JOIN therapists t ON t.id = x.therapist_id WHERE x.sale_id = ? ORDER BY x.id', [$id]),
             // metode bayar buat koreksi baris pembayaran (voucher/poin tidak lewat sini, lihat ubahPembayaran)
             'metode' => DB::select("SELECT id, name, type FROM payment_methods WHERE is_active = 1 AND type NOT IN ('voucher', 'point') AND (NOT EXISTS (SELECT 1 FROM payment_method_branches x WHERE x.payment_method_id = payment_methods.id) OR EXISTS (SELECT 1 FROM payment_method_branches x WHERE x.payment_method_id = payment_methods.id AND x.branch_id = ?)) ORDER BY FIELD(type, 'cash', 'qris', 'edc', 'transfer'), name", [$s->branch_id]),
@@ -138,6 +140,88 @@ class FakturController extends Controller
 
             DB::update('UPDATE sale_items SET therapist_id = ?, commission_amount = ?, commission_corrected = 1 WHERE id = ?', [$terapis, $d['commission_amount'], $item]);
             Audit::catat($u->id, 'komisi.koreksi', 'sale_items', $item, ['terapis' => $i->therapist_id, 'komisi' => (int) $i->commission_amount], ['terapis' => $terapis, 'komisi' => (int) $d['commission_amount'], 'invoice' => $s->invoice_no, 'item' => $i->item_name, 'alasan' => trim($d['reason'])]);
+        });
+
+        return back();
+    }
+
+    // Faktur selesai yang boleh dikoreksi: cabang sendiri untuk CS, bukan Zenwel, bukan void. Dikunci FOR UPDATE.
+    private function bisaDikoreksi(Request $request, int $id, string $kolom): object
+    {
+        $u = $request->user();
+        $s = DB::selectOne('SELECT * FROM sales WHERE id = ? FOR UPDATE', [$id]);
+        abort_unless($s && ($u->role !== 'cs' || (int) $s->branch_id === (int) $u->branch_id), 404);
+        if ($s->origin === 'zenwel') {
+            throw ValidationException::withMessages([$kolom => 'Faktur riwayat Zenwel tidak bisa dikoreksi.']);
+        }
+        if ($s->status !== 'completed') {
+            throw ValidationException::withMessages([$kolom => 'Faktur void tidak bisa dikoreksi.']);
+        }
+
+        return $s;
+    }
+
+    // Ganti terapis satu treatment di faktur selesai (CS juga). Nilai komisi tetap, penerimanya pindah ke terapis baru;
+    // terapis di agenda yang tertaut ikut berganti. Nilai komisi hanya diubah Admin lewat Koreksi komisi.
+    public function gantiTerapis(Request $request, int $id, int $item)
+    {
+        $d = $request->validate(['therapist_id' => 'required|integer', 'reason' => 'required|string|min:3|max:255']);
+
+        DB::transaction(function () use ($request, $id, $item, $d) {
+            $s = $this->bisaDikoreksi($request, $id, 'therapist_id');
+            $i = DB::selectOne("SELECT i.id, i.item_id, i.item_name, i.therapist_id, t.name AS terapis FROM sale_items i LEFT JOIN therapists t ON t.id = i.therapist_id WHERE i.id = ? AND i.sale_id = ? AND i.item_type = 'service'", [$item, $id]);
+            abort_unless($i, 404);
+            $baru = DB::selectOne("SELECT id, name FROM therapists WHERE id = ? AND branch_id = ? AND is_active = 1 AND category = 'terapis'", [$d['therapist_id'], $s->branch_id]);
+            if (! $baru) {
+                throw ValidationException::withMessages(['therapist_id' => 'Terapis harus dari cabang faktur ini.']);
+            }
+            if ((int) $i->therapist_id === (int) $baru->id) {
+                throw ValidationException::withMessages(['therapist_id' => 'Terapis tidak berubah.']);
+            }
+            DB::update('UPDATE sale_items SET therapist_id = ? WHERE id = ?', [$baru->id, $item]);
+            if ($s->appointment_id) {
+                DB::update('UPDATE appointment_items SET therapist_id = ? WHERE appointment_id = ? AND variant_id = ? AND therapist_id <=> ? ORDER BY start_at, id LIMIT 1', [$baru->id, $s->appointment_id, $i->item_id, $i->therapist_id]);
+            }
+            Audit::catat($request->user()->id, 'penjualan.ganti_terapis', 'sale_items', $item, ['terapis' => $i->terapis], ['terapis' => $baru->name, 'invoice' => $s->invoice_no, 'item' => $i->item_name, 'alasan' => trim($d['reason'])]);
+        });
+
+        return back();
+    }
+
+    // Ubah CS bertugas, catatan, dan tanggal/jam transaksi (WIB) faktur selesai. Komisi CS mengikuti sales.cs_id, jadi ikut pindah.
+    // Tanggal dikunci kalau pembayaran faktur ini sudah masuk settlement, atau tanggal tujuan sudah di-settle (laporan per tanggal).
+    public function ubahInfo(Request $request, int $id)
+    {
+        $d = $request->validate(['cs_id' => 'required|integer', 'note' => 'nullable|string|max:1000', 'tgl' => 'required|date_format:Y-m-d', 'jam' => 'required|date_format:H:i', 'reason' => 'required|string|min:3|max:255']);
+
+        DB::transaction(function () use ($request, $id, $d) {
+            $s = $this->bisaDikoreksi($request, $id, 'reason');
+            $cs = DB::selectOne("SELECT id, name FROM therapists WHERE id = ? AND branch_id = ? AND is_active = 1 AND category = 'cs'", [$d['cs_id'], $s->branch_id]);
+            if (! $cs) {
+                throw ValidationException::withMessages(['cs_id' => 'Pilih CS dari cabang faktur ini.']);
+            }
+            $note = trim((string) ($d['note'] ?? '')) ?: null;
+            $baru = Jadwal::utc($d['tgl'], $d['jam']);
+            $lamaJam = Jadwal::wib($s->sold_at)->format('Y-m-d H:i');
+            $pindah = "{$d['tgl']} {$d['jam']}" !== $lamaJam;
+            if ($pindah) {
+                if ($baru > now()->utc()->toDateTimeString()) {
+                    throw ValidationException::withMessages(['tgl' => 'Tanggal transaksi tidak boleh di masa depan.']);
+                }
+                if (DB::selectOne('SELECT 1 AS x FROM sale_payments WHERE sale_id = ? AND settlement_id IS NOT NULL', [$id])) {
+                    throw ValidationException::withMessages(['tgl' => 'Pembayaran faktur ini sudah masuk settlement, tanggal tidak bisa diubah.']);
+                }
+                if (DB::selectOne('SELECT 1 AS x FROM settlements WHERE branch_id = ? AND business_date = ?', [$s->branch_id, $d['tgl']])) {
+                    throw ValidationException::withMessages(['tgl' => 'Tanggal '.$d['tgl'].' sudah di-settle, faktur tidak bisa dipindah ke tanggal itu.']);
+                }
+            }
+            if ((int) $s->cs_id === (int) $cs->id && $note === $s->note && ! $pindah) {
+                throw ValidationException::withMessages(['reason' => 'Tidak ada yang berubah.']);
+            }
+            DB::update('UPDATE sales SET cs_id = ?, note = ?, sold_at = ? WHERE id = ?', [$cs->id, $note, $pindah ? $baru : $s->sold_at, $id]);
+            Audit::catat($request->user()->id, 'penjualan.ubah_info', 'sales', $id,
+                ['cs' => DB::table('therapists')->where('id', $s->cs_id)->value('name'), 'catatan' => $s->note, 'tanggal' => $lamaJam],
+                ['cs' => $cs->name, 'catatan' => $note, 'tanggal' => "{$d['tgl']} {$d['jam']}", 'invoice' => $s->invoice_no, 'alasan' => trim($d['reason'])]);
         });
 
         return back();

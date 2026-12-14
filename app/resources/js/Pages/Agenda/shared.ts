@@ -6,7 +6,7 @@ export type Blok = { id: number; agenda: number; terapis: number; status: Status
 export type Baris = { id: number; ids: number[]; customer: string; jam: string; layanan: string; terapis: string; total: number; wa?: string | null; jenis?: 'konfirmasi' | 'pengingat'; terkirim?: string | null };
 export type Status = 'booked' | 'arrived' | 'in_progress' | 'done' | 'cancelled' | 'no_show';
 export type Detail = {
-    id: number; number: string; tgl: string; status: Status; source: string; notes: string | null; total: number; bayar: boolean; dibayar: boolean; alasan: string | null;
+    id: number; number: string; tgl: string; status: Status; source: string; notes: string | null; total: number; bayar: boolean; dibayar: boolean; faktur: { id: number; invoice_no: string } | null; alasan: string | null;
     customer: { id: number; name: string; phone: string | null; member: boolean; notes: string | null; kunjungan: number };
     // package_id: isi paket ini (tidak bisa diedit/dihapus satuan, hanya bersama seluruh isi paketnya); null = layanan biasa
     items: { id: number; variant_id: number; therapist_id: number; bahan: number[]; pilihan: GrupBahan[]; service: string; durasi: number; terapis: string; price: number; package_id: number | null; paket_nama: string | null; jam: string; mulai: string; selesai: string; bentrok: string[]; opsi: string[] }[];

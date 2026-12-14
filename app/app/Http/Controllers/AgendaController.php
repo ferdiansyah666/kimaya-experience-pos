@@ -588,7 +588,7 @@ class AgendaController extends Controller
 
         return [
             'id' => $a->id, 'number' => $a->number, 'tgl' => Jadwal::wib($a->start_at)->toDateString(), 'status' => $a->status, 'source' => $a->source, 'notes' => $a->notes, 'total' => (int) $a->total,
-            'bayar' => $this->belumBayar($a->status) && ! $a->dibayar, 'dibayar' => (bool) $a->dibayar, 'alasan' => $alasan,
+            'bayar' => $this->belumBayar($a->status) && ! $a->dibayar, 'dibayar' => (bool) $a->dibayar, 'alasan' => $alasan, 'faktur' => $a->dibayar ? DB::selectOne("SELECT id, invoice_no FROM sales WHERE appointment_id = ? AND status = 'completed' ORDER BY id DESC LIMIT 1", [$id]) : null,
             'customer' => ['id' => $a->customer_id, 'name' => $a->customer, 'phone' => $a->phone, 'member' => (bool) $c->member_id, 'notes' => $c->notes, 'kunjungan' => (int) $c->zenwel_visits + $selesai + 1],
             'items' => array_map(fn ($i) => [
                 'id' => $i->id, 'variant_id' => (int) $i->variant_id, 'therapist_id' => (int) $i->therapist_id, 'bahan' => array_map('intval', array_column(json_decode($i->options ?? '[]', true), 'product_id')), 'pilihan' => $pilihan[$i->service_id] ?? [], 'service' => $i->service, 'durasi' => (int) $i->duration_min, 'terapis' => $i->terapis, 'price' => (int) $i->price,

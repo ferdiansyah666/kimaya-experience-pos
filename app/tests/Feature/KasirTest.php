@@ -516,6 +516,32 @@ class KasirTest extends TestCase
 
     // ---------- faktur
 
+    public function test_faktur_ganti_terapis_dan_ubah_info_transaksi(): void
+    {
+        $id = $this->agendaHadir();
+        $this->post('/kasir/bayar', ['appointment_id' => $id, 'items' => [$this->layanan()], 'payments' => [['method_id' => $this->metode('cash'), 'amount' => 231000, 'tendered' => 231000]]])->assertSessionDoesntHaveErrors();
+        $sale = DB::table('sales')->first();
+        $item = DB::table('sale_items')->where('sale_id', $sale->id)->first();
+        $bimo = DB::table('therapists')->insertGetId(['branch_id' => $this->a, 'name' => 'Bimo', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+
+        // CS boleh ganti terapis: faktur dan agenda ikut, nilai komisi tetap; terapis cabang lain ditolak
+        $this->put("/customer/faktur/{$sale->id}/terapis/{$item->id}", ['therapist_id' => $this->cici, 'reason' => 'salah pilih'])->assertSessionHasErrors('therapist_id');
+        $this->put("/customer/faktur/{$sale->id}/terapis/{$item->id}", ['therapist_id' => $bimo, 'reason' => 'salah pilih'])->assertSessionDoesntHaveErrors();
+        $this->assertSame([$bimo, (int) $item->commission_amount], [(int) DB::table('sale_items')->where('id', $item->id)->value('therapist_id'), (int) DB::table('sale_items')->where('id', $item->id)->value('commission_amount')]);
+        $this->assertSame($bimo, (int) DB::table('appointment_items')->where('appointment_id', $id)->value('therapist_id'));
+
+        // CS bertugas, catatan, tanggal (WIB) berubah; masa depan dan tanggal yang sudah di-settle ditolak
+        $dewi = DB::table('therapists')->insertGetId(['branch_id' => $this->a, 'category' => 'cs', 'name' => 'Dewi', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $info = fn (array $o) => $this->put("/customer/faktur/{$sale->id}/info", array_merge(['cs_id' => $dewi, 'note' => 'koreksi', 'tgl' => '2026-11-25', 'jam' => '10:00', 'reason' => 'salah input'], $o));
+        $info(['tgl' => '2026-11-27'])->assertSessionHasErrors('tgl');
+        DB::table('settlements')->insert(['branch_id' => $this->a, 'business_date' => '2026-11-24', 'settled_by' => $this->cs->id, 'settled_at' => now()]);
+        $info(['tgl' => '2026-11-24'])->assertSessionHasErrors('tgl');
+        $info([])->assertSessionDoesntHaveErrors();
+        $baru = DB::table('sales')->find($sale->id);
+        $this->assertSame([$dewi, 'koreksi', '2026-11-25 03:00:00'], [(int) $baru->cs_id, $baru->note, $baru->sold_at]);
+        $info([])->assertSessionHasErrors('reason');   // tidak ada yang berubah
+    }
+
     public function test_faktur_tampil_dan_cs_cabang_lain_mendapat_404(): void
     {
         $this->bayarLayananTunai();

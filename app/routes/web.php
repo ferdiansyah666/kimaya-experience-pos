@@ -159,6 +159,8 @@ Route::middleware('auth')->group(function () {
         Route::post('faktur/{id}/ajukan', [FakturController::class, 'ajukan'])->whereNumber('id')->middleware('akses:sale_ajukan');
         Route::put('faktur/{id}/komisi/{item}', [FakturController::class, 'koreksiKomisi'])->whereNumber(['id', 'item'])->middleware('akses:komisi_koreksi');
         Route::put('faktur/{id}/customer', [FakturController::class, 'ubahCustomer'])->whereNumber('id')->middleware('akses:sale_ubah');
+        Route::put('faktur/{id}/info', [FakturController::class, 'ubahInfo'])->whereNumber('id')->middleware('akses:sale_ubah');
+        Route::put('faktur/{id}/terapis/{item}', [FakturController::class, 'gantiTerapis'])->whereNumber(['id', 'item'])->middleware('akses:sale_ubah');
         Route::put('faktur/{id}/pembayaran/{payment}', [FakturController::class, 'ubahPembayaran'])->whereNumber(['id', 'payment'])->middleware('akses:sale_ubah');
         Route::middleware('akses:customer_ubah')->group(function () {
             Route::get('cek-hp', [CustomerController::class, 'cekHp']);

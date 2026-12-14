@@ -1,4 +1,4 @@
-import { router, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import { JamInput, Badge, Btn, Field, Icon, inputCls, Modal } from '@/Components/ui';
 import { hpTampil, rp } from '@/lib/format';
@@ -71,7 +71,7 @@ export function DetailPanel({ s, form, onClose }: { s: Detail; form: FormData | 
     return (
         <Panel title="Detail agenda" sub={`${s.number} · ${sumberLabel(s.source)}`} onClose={onClose}>
             <div className="mt-2 flex items-center justify-between gap-2">
-                <div className="flex gap-2"><Badge tone={ST[s.status].tone}>{ST[s.status].label}</Badge>{s.bayar && <Badge tone="red">Belum dibayar</Badge>}{s.dibayar && <Badge tone="green">Sudah dibayar</Badge>}</div>
+                <div className="flex gap-2"><Badge tone={ST[s.status].tone}>{ST[s.status].label}</Badge>{s.bayar && <Badge tone="red">Belum dibayar</Badge>}{s.dibayar && <Badge tone="green">Sudah dibayar</Badge>}{s.faktur && <Link href={`/customer/faktur/${s.faktur.id}`} className="self-center text-[12px] font-semibold text-pri underline">{s.faktur.invoice_no}</Link>}</div>
                 <div className="flex gap-2">
                     {can.agendaUbah && buka && s.status !== 'in_progress' && !s.dibayar && <IconBtn icon="batal" label="Batalkan agenda" merah onClick={() => setModal('batal')} />}
                     {can.agendaUbah && <IconBtn icon="trash" label="Hapus agenda" merah onClick={() => setModal('hapus')} />}

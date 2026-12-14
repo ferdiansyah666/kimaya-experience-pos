@@ -12,12 +12,13 @@ import type { SharedProps } from '@/types';
 type Item = { id: number; item_type: string; item_name: string; options: { group: string; product: string }[]; therapist: string | null; mulai: string | null; selesai: string | null; qty: number; price: number; discount: number; discount_kind: string; discount_reason: string | null; net_amount: number; therapist_id: number | null; commission_amount: number; commission_label: string | null; commission_corrected: number };
 type Payment = { id: number; name: string; type: string; amount: number; tendered: number | null; points_used: number; reference: string | null; payment_method_id: number; settlement_id: number | null; voucher_name: string | null; voucher_balance: number | null };
 type Props = {
-    sale: { id: number; unique_code: number; invoice_no: string; sold_at: string; branch: string; branch_address: string | null; cashier: string; cs: string | null; status: 'completed' | 'void'; refund_status: string; note: string | null; subtotal: number; discount_total: number; service_percent: string; service_total: number; tax_percent: string; tax_total: number; price_mode: string; grand_total: number; tip_total: number; origin: 'pos' | 'zenwel' };
+    sale: { id: number; unique_code: number; invoice_no: string; sold_at: string; branch: string; branch_address: string | null; cashier: string; cs: string | null; cs_id: number | null; status: 'completed' | 'void'; refund_status: string; note: string | null; subtotal: number; discount_total: number; service_percent: string; service_total: number; tax_percent: string; tax_total: number; price_mode: string; grand_total: number; tip_total: number; origin: 'pos' | 'zenwel' };
     items: Item[]; customer: { id: number; name: string; member_id: string | null } | null;
     payments: Payment[];
     poin: { earned: number; balance: number } | null; komisi: Item[]; riwayat: { at: string; text: string }[];
     pengajuan: { type: 'void' | 'refund'; status: 'pending' | 'approved' | 'rejected' } | null;
     terapisCabang: { id: number; name: string }[];
+    csCabang: { id: number; name: string }[];
     tips: { name: string; amount: number }[];
     vouchers: { code: string; name: string; nominal: number | null; syarat: string | null; berlaku: string; cabang: string; state: State }[];
     waVoucher: { url: string | null; jumlah: number };
@@ -123,6 +124,68 @@ function UbahCustomer({ saleId, nama, onClose }: { saleId: number; nama: string;
     );
 }
 
+type Orang = { id: number; name: string };
+
+// Ganti terapis satu treatment (CS juga). Nilai komisi tetap, penerimanya pindah. Alasan wajib, tercatat di audit.
+function GantiTerapis({ saleId, item, terapis, onClose }: { saleId: number; item: Item; terapis: Orang[]; onClose: () => void }) {
+    const [t, setT] = useState('');
+    const [reason, setReason] = useState('');
+    const [err, setErr] = useState<Record<string, string>>({});
+
+    return (
+        <Modal title="Ganti terapis" sub={`${item.item_name} - sekarang ${item.therapist ?? 'tanpa terapis'}`} onClose={onClose}>
+            <div className="space-y-3">
+                <Field label="Terapis baru" error={err.therapist_id}>
+                    <select value={t} onChange={(e) => setT(e.target.value)} className={inputCls}>
+                        <option value="">Pilih terapis</option>
+                        {terapis.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                    </select>
+                </Field>
+                <Field label="Alasan (wajib)" error={err.reason}>
+                    <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Contoh: Salah pilih terapis saat kasir" className={inputCls} />
+                </Field>
+            </div>
+            <div className="mt-5 grid grid-cols-2 gap-3">
+                <Btn tone="line" onClick={onClose}>Batal</Btn>
+                <Btn disabled={!t || reason.trim().length < 3} onClick={() => router.put(`/customer/faktur/${saleId}/terapis/${item.id}`, { therapist_id: Number(t), reason }, { preserveScroll: true, onError: setErr, onSuccess: onClose })}>Simpan</Btn>
+            </div>
+        </Modal>
+    );
+}
+
+// Ubah CS bertugas, catatan, dan tanggal/jam transaksi (WIB). Tanggal ditolak server kalau sudah masuk settlement.
+function UbahInfo({ sale, cs, onClose }: { sale: Props['sale']; cs: Orang[]; onClose: () => void }) {
+    const wib = new Date(sale.sold_at.replace(' ', 'T') + 'Z').toLocaleString('sv-SE', { timeZone: 'Asia/Jakarta' });
+    const [f, setF] = useState({ cs_id: String(sale.cs_id ?? ''), note: sale.note ?? '', tgl: wib.slice(0, 10), jam: wib.slice(11, 16), reason: '' });
+    const [err, setErr] = useState<Record<string, string>>({});
+    const ubah = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+
+    return (
+        <Modal title="Ubah info transaksi" sub={sale.invoice_no} onClose={onClose}>
+            <div className="space-y-3">
+                <Field label="CS bertugas" error={err.cs_id}>
+                    <select value={f.cs_id} onChange={ubah('cs_id')} className={inputCls}>
+                        <option value="">Pilih CS</option>
+                        {cs.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                    </select>
+                </Field>
+                <div className="grid grid-cols-2 gap-3">
+                    <Field label="Tanggal" error={err.tgl}><input type="date" value={f.tgl} onChange={ubah('tgl')} className={inputCls} /></Field>
+                    <Field label="Jam" error={err.jam}><input type="time" value={f.jam} onChange={ubah('jam')} className={inputCls} /></Field>
+                </div>
+                <Field label="Catatan" error={err.note}><textarea value={f.note} onChange={ubah('note')} rows={3} className={`${inputCls} h-auto py-3`} /></Field>
+                <Field label="Alasan (wajib)" error={err.reason}>
+                    <input value={f.reason} onChange={ubah('reason')} placeholder="Contoh: Salah pilih CS saat kasir" className={inputCls} />
+                </Field>
+            </div>
+            <div className="mt-5 grid grid-cols-2 gap-3">
+                <Btn tone="line" onClick={onClose}>Batal</Btn>
+                <Btn disabled={!f.cs_id || !f.tgl || !f.jam || f.reason.trim().length < 3} onClick={() => router.put(`/customer/faktur/${sale.id}/info`, { ...f, cs_id: Number(f.cs_id) }, { preserveScroll: true, onError: setErr, onSuccess: onClose })}>Simpan</Btn>
+            </div>
+        </Modal>
+    );
+}
+
 // Koreksi metode/nominal satu baris pembayaran (voucher/poin tidak lewat sini). Total semua baris tetap harus sama dengan total faktur.
 function UbahPembayaran({ saleId, payment, metode, onClose }: { saleId: number; payment: Payment; metode: { id: number; name: string; type: string }[]; onClose: () => void }) {
     const [m, setM] = useState(String(payment.payment_method_id));
@@ -151,13 +214,15 @@ function UbahPembayaran({ saleId, payment, metode, onClose }: { saleId: number; 
     );
 }
 
-export default function FakturShow({ sale, items, customer, payments, poin, komisi, riwayat, pengajuan, vouchers, waVoucher, terapisCabang, tips, metode }: Props) {
+export default function FakturShow({ sale, items, customer, payments, poin, komisi, riwayat, pengajuan, vouchers, waVoucher, terapisCabang, csCabang, tips, metode }: Props) {
     const { can, auth } = usePage<SharedProps>().props;
     const role = auth.user?.role;
     const [ajukan, setAjukan] = useState(false);
     const [koreksi, setKoreksi] = useState<Item | null>(null);
     const [ubahCust, setUbahCust] = useState(false);
     const [ubahBayar, setUbahBayar] = useState<Payment | null>(null);
+    const [gantiT, setGantiT] = useState<Item | null>(null);
+    const [ubahInfo, setUbahInfo] = useState(false);
     const lunas = sale.status === 'completed';
     const menunggu = pengajuan?.status === 'pending';
     const pctSvc = Number(sale.service_percent), pctTax = Number(sale.tax_percent);
@@ -190,7 +255,7 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
                                 <tr key={i.id} className={zebra(n)}>
                                     <td className="px-3 py-3 text-[#8C8C8C]">{n + 1}</td>
                                     <td className="px-3 py-3"><b className="text-[14px]">{i.item_name}</b><div className="text-[11px] text-[#8C8C8C]">{keterangan(i)}</div></td>
-                                    <td className="px-3 py-3 text-[#5F5F5F]">{i.therapist ?? '-'}</td>
+                                    <td className="px-3 py-3 text-[#5F5F5F]"><div className="flex items-center gap-2">{i.therapist ?? '-'}{bisaUbah && i.item_type === 'service' && <button onClick={() => setGantiT(i)} className="rounded-full border border-[#DADADA] bg-white px-2 py-0.5 text-[11px] font-semibold text-[#1F1F1F]">Ganti</button>}</div></td>
                                     <td className="px-3 py-3">{i.qty}</td>
                                     <td className="px-3 py-3 text-[#5F5F5F]">{rp(i.price)}</td>
                                     <td className="px-3 py-3 text-[#2EAE74]">{i.discount > 0 ? `-${rp(i.discount)}` : <span className="text-[#8C8C8C]">-</span>}</td>
@@ -224,6 +289,14 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
                 </section>
 
                 <aside className="space-y-5 rounded-3xl bg-white p-6">
+                    <div>
+                        <div className="flex items-center justify-between"><h2 className="text-[16px] font-semibold">Transaksi</h2>{bisaUbah && <button onClick={() => setUbahInfo(true)} className="rounded-full border border-[#DADADA] px-3 py-1 text-[12px] font-semibold">Ubah</button>}</div>
+                        <div className="mt-2 space-y-1 rounded-2xl bg-[#F7F7F7] px-4 py-3 text-[13px]">
+                            <div className="flex justify-between gap-3"><span className="text-[#8C8C8C]">Tanggal</span><span>{tgl(sale.sold_at)}</span></div>
+                            <div className="flex justify-between gap-3"><span className="text-[#8C8C8C]">CS bertugas</span><span>{sale.cs ?? '-'}</span></div>
+                            <div className="flex justify-between gap-3"><span className="text-[#8C8C8C]">Kasir</span><span>{sale.cashier}</span></div>
+                        </div>
+                    </div>
                     <div>
                         <div className="flex items-center justify-between"><h2 className="text-[16px] font-semibold">Customer</h2>{bisaUbah && <button onClick={() => setUbahCust(true)} className="rounded-full border border-[#DADADA] px-3 py-1 text-[12px] font-semibold">Ubah</button>}</div>
                         <div className="mt-2 rounded-2xl bg-[#F7F7F7] px-4 py-3">
@@ -297,6 +370,8 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
             {ajukan && <Ajukan saleId={sale.id} onClose={() => setAjukan(false)} />}
             {koreksi && <KoreksiKomisi saleId={sale.id} item={koreksi} terapis={terapisCabang} onClose={() => setKoreksi(null)} />}
             {ubahCust && <UbahCustomer saleId={sale.id} nama={customer?.name ?? 'Umum'} onClose={() => setUbahCust(false)} />}
+            {gantiT && <GantiTerapis saleId={sale.id} item={gantiT} terapis={terapisCabang} onClose={() => setGantiT(null)} />}
+            {ubahInfo && <UbahInfo sale={sale} cs={csCabang} onClose={() => setUbahInfo(false)} />}
             {ubahBayar && <UbahPembayaran saleId={sale.id} payment={ubahBayar} metode={metode} onClose={() => setUbahBayar(null)} />}
 
             {/* Struk thermal (lihat Components/Struk), susunan sama dengan Kimaya Reserve: kop, nomor faktur, layanan + jam + terapis, total, bayar, poin */}
