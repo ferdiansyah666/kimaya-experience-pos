@@ -5,7 +5,7 @@ import { Cari, visit } from '@/Components/Filter';
 import { InputRp, Badge, Btn, Field, Icon, inputCls, Modal, Pager, Th, Toggle, zebra } from '@/Components/ui';
 import KartuLayout from '@/Layouts/KartuLayout';
 import { CabangPill } from '@/Pages/Analitik/shared';
-import { ResepSection, type Bahan, type BahanAda, type ProdukOpt } from './LayananResep';
+import { namaKelompok, ResepSection, SelectProduk, type Bahan, type BahanAda, type ProdukOpt } from './LayananResep';
 import type { Paged, SharedProps } from '@/types';
 
 type Layanan = { id: number; name: string; is_active: number; category: string; variants?: number };
@@ -34,6 +34,7 @@ export default function LayananPage({ services, service, variants, materials, ba
     const [varian, setVarian] = useState<Varian | 'baru' | null>(null);
     const [hapus, setHapus] = useState<Varian | null>(null);
     const [salin, setSalin] = useState(false);
+    const [kirim, setKirim] = useState(false);
     const namaCabang = shortName(branches.find((b) => b.id === cabang)?.name ?? '');
 
     // pindah layanan: bawa pencarian, halaman daftar & cabang; varian kembali ke halaman 1
@@ -86,7 +87,12 @@ export default function LayananPage({ services, service, variants, materials, ba
                                     <Badge tone="grey">{service.category}</Badge>
                                     <Badge tone={service.is_active ? 'green' : 'grey'}>{service.is_active ? 'Aktif' : 'Nonaktif'}</Badge>
                                 </div>
-                                {can.layananUbah && <button onClick={() => setLayanan(service)} className={linkCls}>Edit layanan</button>}
+                                {can.layananUbah && (
+                                    <div className="flex gap-4">
+                                        {branches.length > 1 && <button onClick={() => setKirim(true)} className={linkCls}>Kirim ke cabang lain</button>}
+                                        <button onClick={() => setLayanan(service)} className={linkCls}>Edit layanan</button>
+                                    </div>
+                                )}
                             </div>
 
                             <div className="mb-2 mt-3 flex items-center justify-between">
@@ -122,9 +128,11 @@ export default function LayananPage({ services, service, variants, materials, ba
                 </div>
             </div>
 
-            {layanan && <LayananForm layanan={layanan === 'baru' ? null : layanan} cabang={cabang} namaCabang={namaCabang} categories={categories} onClose={() => setLayanan(null)} />}
+            {layanan === 'baru' && <LayananBaru cabang={cabang} branches={branches} products={products} categories={categories} onClose={() => setLayanan(null)} />}
+            {layanan && layanan !== 'baru' && <LayananForm layanan={layanan} namaCabang={namaCabang} categories={categories} onClose={() => setLayanan(null)} />}
             {varian && service && <VarianForm key={varian === 'baru' ? 'baru' : varian.id} serviceId={service.id} varian={varian === 'baru' ? null : varian} onClose={() => setVarian(null)} />}
             {salin && <SalinForm cabang={cabang} namaCabang={namaCabang} branches={branches.filter((b) => b.id !== cabang && jumlah[b.id])} jumlah={jumlah} onClose={() => setSalin(false)} />}
+            {kirim && service && <KirimForm service={service} branches={branches.filter((b) => b.id !== cabang)} onClose={() => setKirim(false)} />}
             {hapus && (
                 <Modal title="Hapus durasi?" sub={`${service?.name} · ${hapus.name}`} onClose={() => setHapus(null)}>
                     {errors.hapus && <p className="mb-3 rounded-xl bg-[#FDE8E6] p-3 text-[13px] text-[#E5483B]">{errors.hapus}</p>}
@@ -139,16 +147,106 @@ export default function LayananPage({ services, service, variants, materials, ba
     );
 }
 
-function LayananForm({ layanan, cabang, namaCabang, categories, onClose }: { layanan: Layanan | null; cabang: number; namaCabang: string; categories: Props['categories']; onClose: () => void }) {
-    const { data, setData, post, put, processing, errors } = useForm({ branch_id: cabang, name: layanan?.name ?? '', category: layanan?.category ?? '', is_active: layanan ? !!layanan.is_active : true });
+// Layanan baru dalam satu form: nama, durasi & harga, bahan (Tetap / Bahan 1 / Bahan 2 ...), lalu cabang mana saja yang dibuatkan.
+type BarisBahan = { group: number; product_id: string; qty: string };
+function LayananBaru({ cabang, branches, products, categories, onClose }: { cabang: number; branches: CabangOpt[]; products: ProdukOpt[]; categories: Props['categories']; onClose: () => void }) {
+    const { data, setData, post, transform, processing, errors } = useForm({
+        name: '', category: '', cabang: [cabang] as number[],
+        varian: [{ duration_min: '60', base_price: '' }],
+        bahan: [] as BarisBahan[],
+    });
+    const [tabs, setTabs] = useState([0, 1]);
+    const [tab, setTab] = useState(0);
+    // urutan cabang yang dikirim: cabang yang sedang dibuka lebih dulu (halaman pindah ke sana setelah simpan); baris bahan kosong dibuang
+    transform((d) => ({ ...d, cabang: [...d.cabang].sort((a, b) => Number(b === cabang) - Number(a === cabang)), bahan: d.bahan.filter((b) => b.product_id) }));
+    const err = errors as Record<string, string>;
+    const galatBaris = Object.entries(err).find(([k]) => k.startsWith('varian.') || k.startsWith('bahan'))?.[1];
+    const ubahVarian = (i: number, k: 'duration_min' | 'base_price', v: string) => setData('varian', data.varian.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
+    const ubahBahan = (i: number, k: 'product_id' | 'qty', v: string) => setData('bahan', data.bahan.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
+    const tabCls = (on: boolean) => `h-8 rounded-full px-3 text-[13px] font-semibold ${on ? 'bg-pri text-white' : 'bg-[#F4F4F4] text-[#5F5F5F]'}`;
+    const judul = 'text-[14px] font-semibold';
+
+    return (
+        <Modal title="Layanan baru" sub="Isi sekali, langsung dibuat di semua cabang yang dicentang" onClose={onClose} lebar>
+            <form onSubmit={(e) => { e.preventDefault(); post('/layanan', { preserveScroll: true, onSuccess: onClose }); }} className="space-y-5">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <Field label="Nama layanan" error={err.name}><input className={inputCls} value={data.name} onChange={(e) => setData('name', e.target.value)} /></Field>
+                    <Field label="Kategori" error={err.category} hint="Pilih yang ada atau ketik nama baru.">
+                        <input list="kategori" className={inputCls} value={data.category} onChange={(e) => setData('category', e.target.value)} />
+                        <datalist id="kategori">{categories.map((c) => <option key={c.id} value={c.name} />)}</datalist>
+                    </Field>
+                </div>
+
+                <div className="border-t border-[#EEE] pt-4">
+                    <div className="flex items-center justify-between">
+                        <span className={judul}>Durasi & harga</span>
+                        <button type="button" onClick={() => setData('varian', [...data.varian, { duration_min: '', base_price: '' }])} className={linkCls}>+ Durasi</button>
+                    </div>
+                    <div className="mt-2 space-y-2">
+                        {data.varian.map((v, i) => (
+                            <div key={i} className="flex items-center gap-2">
+                                <input type="number" min="5" placeholder="Menit" aria-label="Durasi (menit)" className={`${inputCls} !w-28`} value={v.duration_min} onChange={(e) => ubahVarian(i, 'duration_min', e.target.value)} />
+                                <div className="min-w-0 flex-1"><InputRp value={v.base_price} onChange={(d) => ubahVarian(i, 'base_price', d)} placeholder="Harga" /></div>
+                                {data.varian.length > 1 && <button type="button" onClick={() => setData('varian', data.varian.filter((_, j) => j !== i))} className="rounded-full bg-[#FDE8E6] px-3 py-1 text-[12px] font-semibold text-[#E5483B]">Hapus</button>}
+                            </div>
+                        ))}
+                    </div>
+                </div>
+
+                <div className="border-t border-[#EEE] pt-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className={judul}>Bahan <span className="text-[11px] font-normal text-[#8C8C8C]">(boleh dikosongkan)</span></span>
+                        <span className="flex flex-wrap gap-1.5">
+                            {tabs.map((t) => <button key={t} type="button" onClick={() => setTab(t)} className={tabCls(t === tab)}>{namaKelompok(t)}</button>)}
+                            <button type="button" title="Tambah kelompok bahan" onClick={() => { const n = Math.max(...tabs) + 1; setTabs([...tabs, n]); setTab(n); }} className={tabCls(false)}>+</button>
+                        </span>
+                    </div>
+                    <p className="mt-1 text-[12px] text-[#8C8C8C]">{tab === 0 ? 'Bahan tetap selalu terpotong otomatis tiap treatment.' : `CS memilih satu bahan dari ${namaKelompok(tab)} di Agenda saat Mulai dikerjakan. Isi minimal 2 bahan supaya jadi pilihan.`}</p>
+                    <div className="mt-2 space-y-2">
+                        {data.bahan.map((b, i) => b.group === tab && (
+                            <div key={i} className="flex items-center gap-2">
+                                <div className="min-w-0 flex-1"><SelectProduk products={products} value={b.product_id} onChange={(v) => ubahBahan(i, 'product_id', v)} /></div>
+                                <input type="number" min="1" placeholder="Qty" aria-label="Qty bahan" className={`${inputCls} !w-24`} value={b.qty} onChange={(e) => ubahBahan(i, 'qty', e.target.value)} />
+                                <span className="w-10 text-[12px] text-[#8C8C8C]">{products.find((p) => String(p.id) === b.product_id)?.unit}</span>
+                                <button type="button" onClick={() => setData('bahan', data.bahan.filter((_, j) => j !== i))} className="rounded-full bg-[#FDE8E6] px-3 py-1 text-[12px] font-semibold text-[#E5483B]">Hapus</button>
+                            </div>
+                        ))}
+                    </div>
+                    <button type="button" onClick={() => setData('bahan', [...data.bahan, { group: tab, product_id: '', qty: '' }])} className={`${linkCls} mt-2`}>+ Bahan di {namaKelompok(tab)}</button>
+                </div>
+                {galatBaris && <p className="rounded-xl bg-[#FDE8E6] p-3 text-[13px] text-[#E5483B]">{galatBaris}</p>}
+
+                <div className="border-t border-[#EEE] pt-4">
+                    <span className={judul}>Buat di cabang</span>
+                    <div className="mt-2 grid grid-cols-2 gap-1 sm:grid-cols-3">
+                        {branches.map((b) => (
+                            <label key={b.id} className="flex items-center gap-2 rounded-xl px-3 py-2 text-[14px] hover:bg-[#F7F7F7]">
+                                <input type="checkbox" className="accent-pri" checked={data.cabang.includes(b.id)} onChange={() => setData('cabang', data.cabang.includes(b.id) ? data.cabang.filter((x) => x !== b.id) : [...data.cabang, b.id])} /> {shortName(b.name)}
+                            </label>
+                        ))}
+                    </div>
+                    {branches.length > 1 && <button type="button" onClick={() => setData('cabang', data.cabang.length === branches.length ? [] : branches.map((b) => b.id))} className={`${linkCls} mt-1`}>{data.cabang.length === branches.length ? 'Kosongkan' : 'Pilih semua'}</button>}
+                    {err.cabang && <p className="mt-1 text-[12px] text-[#E5483B]">{err.cabang}</p>}
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 pt-2">
+                    <Btn type="button" tone="line" onClick={onClose}>Batal</Btn>
+                    <Btn disabled={processing}>Simpan layanan</Btn>
+                </div>
+            </form>
+        </Modal>
+    );
+}
+
+function LayananForm({ layanan, namaCabang, categories, onClose }: { layanan: Layanan; namaCabang: string; categories: Props['categories']; onClose: () => void }) {
+    const { data, setData, put, processing, errors } = useForm({ name: layanan.name, category: layanan.category, is_active: !!layanan.is_active });
     const simpan = (e: React.FormEvent) => {
         e.preventDefault();
-        const opt = { preserveScroll: true, onSuccess: onClose };
-        layanan ? put(`/layanan/${layanan.id}`, opt) : post('/layanan', opt);
+        put(`/layanan/${layanan.id}`, { preserveScroll: true, onSuccess: onClose });
     };
 
     return (
-        <Modal title={layanan ? 'Edit layanan' : 'Layanan baru'} sub={`Cabang ${namaCabang} · durasi ditambahkan setelah layanan disimpan`} onClose={onClose}>
+        <Modal title="Edit layanan" sub={`Cabang ${namaCabang}`} onClose={onClose}>
             <form onSubmit={simpan} className="space-y-3">
                 <Field label="Nama layanan" error={errors.name}><input className={inputCls} value={data.name} onChange={(e) => setData('name', e.target.value)} /></Field>
                 <Field label="Kategori" error={errors.category} hint="Pilih yang ada atau ketik nama baru, kategori baru otomatis dibuat.">
@@ -162,7 +260,7 @@ function LayananForm({ layanan, cabang, namaCabang, categories, onClose }: { lay
                 </div>
                 <div className="grid grid-cols-2 gap-3 pt-2">
                     <Btn type="button" tone="line" onClick={onClose}>Batal</Btn>
-                    <Btn disabled={processing}>{layanan ? 'Simpan perubahan' : 'Simpan layanan'}</Btn>
+                    <Btn disabled={processing}>Simpan perubahan</Btn>
                 </div>
             </form>
         </Modal>
@@ -196,6 +294,32 @@ function VarianForm({ serviceId, varian, onClose }: { serviceId: number; varian:
                 <div className="grid grid-cols-2 gap-3 pt-2">
                     <Btn type="button" tone="line" onClick={onClose}>Batal</Btn>
                     <Btn disabled={processing}>{varian ? 'Simpan perubahan' : 'Simpan durasi'}</Btn>
+                </div>
+            </form>
+        </Modal>
+    );
+}
+
+// Kirim satu layanan (durasi, harga, bahan) ke cabang yang dicentang. Cabang yang sudah punya nama sama dilewati server.
+function KirimForm({ service, branches, onClose }: { service: Layanan; branches: CabangOpt[]; onClose: () => void }) {
+    const { data, setData, post, processing, errors } = useForm<{ ke: number[] }>({ ke: [] });
+    const centang = (id: number) => setData('ke', data.ke.includes(id) ? data.ke.filter((x) => x !== id) : [...data.ke, id]);
+
+    return (
+        <Modal title="Kirim ke cabang lain" sub={service.name} onClose={onClose}>
+            <form onSubmit={(e) => { e.preventDefault(); post(`/layanan/${service.id}/kirim`, { preserveScroll: true, onSuccess: onClose }); }} className="space-y-3">
+                <div className="space-y-1">
+                    {branches.map((b) => (
+                        <label key={b.id} className="flex items-center gap-3 rounded-xl px-3 py-2 text-[14px] hover:bg-[#F7F7F7]">
+                            <input type="checkbox" checked={data.ke.includes(b.id)} onChange={() => centang(b.id)} /> {shortName(b.name)}
+                        </label>
+                    ))}
+                </div>
+                {errors.ke && <p className="rounded-xl bg-[#FDE8E6] p-3 text-[13px] text-[#E5483B]">{errors.ke}</p>}
+                <p className="rounded-xl bg-pri-tint p-3 text-[13px] text-pri">Durasi, harga, dan bahan ikut dikirim. Cabang yang sudah punya layanan bernama sama dilewati. Setelah dikirim, tiap cabang berdiri sendiri.</p>
+                <div className="grid grid-cols-2 gap-3 pt-2">
+                    <Btn type="button" tone="line" onClick={onClose}>Batal</Btn>
+                    <Btn disabled={processing || !data.ke.length}>Kirim</Btn>
                 </div>
             </form>
         </Modal>

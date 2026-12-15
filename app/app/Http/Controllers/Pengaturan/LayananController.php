@@ -66,16 +66,48 @@ class LayananController extends Controller
 
     public function store(Request $request)
     {
-        $cabang = $this->cabang($request);
-        Cabang::izinkan($request, $cabang);
-        $d = $this->validatedService($request, $cabang);
-        $id = DB::transaction(function () use ($d, $cabang) {
-            DB::insert('INSERT INTO services (branch_id, category_id, name, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, NOW(), NOW())', [$cabang, $this->kategori($d['category']), $d['name'], $d['is_active']]);
+        // Satu form: nama + kategori, durasi & harga, bahan (kelompok 0 = tetap, 1..N = Bahan N), lalu dibuat di tiap cabang yang dicentang.
+        $d = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'category' => 'required|string|max:255',
+            'cabang' => 'required|array|min:1',
+            'cabang.*' => ['integer', 'distinct', Rule::exists('branches', 'id')->where('kind', 'outlet')],
+            'varian' => 'required|array|min:1|max:20',
+            'varian.*.duration_min' => ['required', 'integer', 'min:5', 'max:600', 'distinct'],
+            'varian.*.base_price' => 'required|integer|min:0|max:100000000',
+            'bahan' => 'array|max:50',
+            'bahan.*.product_id' => ['required', 'distinct', Rule::exists('products', 'id')->where('is_active', 1)],
+            'bahan.*.qty' => 'required|integer|min:1|max:10000000',
+            'bahan.*.group' => 'required|integer|min:0|max:20',
+        ], ['cabang.required' => 'Pilih minimal satu cabang.', 'varian.*.duration_min.distinct' => 'Durasi tidak boleh kembar.', 'bahan.*.product_id.distinct' => 'Bahan tidak boleh kembar.', 'bahan.*.qty.required' => 'Isi qty tiap bahan.']);
+        $name = trim($d['name']);
+        foreach ($d['cabang'] as $b) {
+            Cabang::izinkan($request, (int) $b);
+        }
+        $kembar = DB::table('services')->join('branches', 'branches.id', '=', 'services.branch_id')->whereIn('branch_id', $d['cabang'])->where('services.name', $name)->pluck('branches.name');
+        if ($kembar->isNotEmpty()) {
+            throw ValidationException::withMessages(['name' => 'Nama layanan ini sudah ada di: '.$kembar->implode(', ').'.']);
+        }
 
-            return (int) DB::getPdo()->lastInsertId();
+        $kategori = $this->kategori(trim($d['category']));
+        $pertama = DB::transaction(function () use ($d, $name, $kategori) {
+            $ids = [];
+            foreach ($d['cabang'] as $b) {
+                $id = DB::table('services')->insertGetId(['branch_id' => $b, 'category_id' => $kategori, 'name' => $name, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
+                foreach ($d['varian'] as $v) {
+                    DB::insert('INSERT INTO service_variants (service_id, name, duration_min, base_price, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, 1, NOW(), NOW())', [$id, "$name {$v['duration_min']} menit", $v['duration_min'], $v['base_price']]);
+                }
+                foreach ($d['bahan'] ?? [] as $m) {
+                    DB::insert('INSERT INTO service_materials (service_id, product_id, qty, is_choice, choice_group) VALUES (?, ?, ?, ?, ?)', [$id, $m['product_id'], $m['qty'], (int) ($m['group'] > 0), max(1, (int) $m['group'])]);
+                }
+                $ids[$b] = $id;
+            }
+
+            return [array_key_first($ids), reset($ids)];
         });
 
-        return redirect("/layanan?cabang=$cabang&id=$id");
+        // cabang pertama di daftar = cabang yang sedang dibuka (diurutkan di form)
+        return redirect("/layanan?cabang={$pertama[0]}&id={$pertama[1]}");
     }
 
     public function update(Request $request, int $id)
@@ -139,10 +171,7 @@ class LayananController extends Controller
                 if (in_array(mb_strtolower($s->name), $ada, true)) {
                     continue;
                 }
-                $baru = DB::table('services')->insertGetId(['branch_id' => $ke, 'category_id' => $s->category_id, 'name' => $s->name, 'is_active' => $s->is_active, 'created_at' => now(), 'updated_at' => now()]);
-                DB::insert('INSERT INTO service_variants (service_id, name, duration_min, base_price, is_active, created_at, updated_at)
-                    SELECT ?, name, duration_min, base_price, is_active, NOW(), NOW() FROM service_variants WHERE service_id = ?', [$baru, $s->id]);
-                DB::insert('INSERT INTO service_materials (service_id, product_id, qty, is_choice, choice_group) SELECT ?, product_id, qty, is_choice, choice_group FROM service_materials WHERE service_id = ?', [$baru, $s->id]);
+                $this->salinLayanan($s, $ke);
                 $n++;
             }
 
@@ -169,6 +198,46 @@ class LayananController extends Controller
         }
 
         return redirect("/layanan?cabang=$ke");
+    }
+
+    // Kirim SATU layanan (durasi, harga, bahan) ke beberapa cabang sekaligus. Cabang yang sudah punya nama sama dilewati.
+    public function kirim(Request $request, int $id)
+    {
+        Cabang::izinkanLayanan($request, $id);
+        $tujuan = array_unique($request->validate(['ke' => 'required|array|min:1', 'ke.*' => ['integer', Rule::exists('branches', 'id')->where('kind', 'outlet')]], ['ke.required' => 'Pilih minimal satu cabang.'])['ke']);
+        foreach ($tujuan as $b) {
+            Cabang::izinkan($request, (int) $b);
+        }
+        $s = DB::selectOne('SELECT id, branch_id, category_id, name, is_active FROM services WHERE id = ?', [$id]);
+
+        $n = DB::transaction(function () use ($s, $tujuan) {
+            $n = 0;
+            foreach ($tujuan as $b) {
+                if ((int) $b === (int) $s->branch_id || DB::table('services')->where(['branch_id' => $b, 'name' => $s->name])->exists()) {
+                    continue;
+                }
+                $this->salinLayanan($s, (int) $b);
+                $n++;
+            }
+
+            return $n;
+        });
+        if (! $n) {
+            throw ValidationException::withMessages(['ke' => 'Tidak ada yang dikirim: cabang yang dipilih sudah punya layanan ini.']);
+        }
+
+        return back();
+    }
+
+    // Salin satu layanan beserta durasi dan bahannya ke cabang $ke; mengembalikan id layanan baru
+    private function salinLayanan(object $s, int $ke): int
+    {
+        $baru = DB::table('services')->insertGetId(['branch_id' => $ke, 'category_id' => $s->category_id, 'name' => $s->name, 'is_active' => $s->is_active, 'created_at' => now(), 'updated_at' => now()]);
+        DB::insert('INSERT INTO service_variants (service_id, name, duration_min, base_price, is_active, created_at, updated_at)
+            SELECT ?, name, duration_min, base_price, is_active, NOW(), NOW() FROM service_variants WHERE service_id = ?', [$baru, $s->id]);
+        DB::insert('INSERT INTO service_materials (service_id, product_id, qty, is_choice, choice_group) SELECT ?, product_id, qty, is_choice, choice_group FROM service_materials WHERE service_id = ?', [$baru, $s->id]);
+
+        return $baru;
     }
 
     // Cabang tujuan dari isian form (bukan ?cabang=): harus outlet

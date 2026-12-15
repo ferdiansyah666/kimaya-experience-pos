@@ -8,7 +8,7 @@ export type Bahan = { id: number; product_id: number; product: string; sku: stri
 export type ProdukOpt = { id: number; sku: string; name: string; unit: string };
 export type BahanAda = { product_id: number; is_choice: boolean | number; choice_group: number };
 const kelompokDari = (ada: BahanAda[]) => [...new Set(ada.filter((b) => b.is_choice).map((b) => Number(b.choice_group)))].sort((a, b) => a - b);
-const namaKelompok = (g: number) => (g === 0 ? 'Tetap' : `Bahan ${g}`);
+export const namaKelompok = (g: number) => (g === 0 ? 'Tetap' : `Bahan ${g}`);
 
 const linkCls = 'whitespace-nowrap text-[13px] font-semibold text-pri';
 const mini = 'rounded-full border border-[#DADADA] px-3 py-1 text-[12px] font-semibold';
@@ -23,7 +23,7 @@ function Konfirmasi({ title, sub, onYes, onClose }: { title: string; sub: string
 }
 
 // Dropdown ke bawah dengan kolom cari (nama atau SKU); klik di luar menutup
-const SelectProduk = ({ products, value, onChange }: { products: ProdukOpt[]; value: string; onChange: (v: string) => void }) => {
+export const SelectProduk = ({ products, value, onChange }: { products: ProdukOpt[]; value: string; onChange: (v: string) => void }) => {
     const [buka, setBuka] = useState(false);
     const [q, setQ] = useState('');
     const dipilih = products.find((p) => String(p.id) === value);
