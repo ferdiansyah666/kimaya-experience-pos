@@ -6,7 +6,7 @@ import AppLayout from '@/Layouts/AppLayout';
 import { hpTampil, num, rp, rpRingkas, tglPendek } from '@/lib/format';
 import type { Paged, SharedProps } from '@/types';
 import { Kpi } from '../Voucher/shared';
-import { CabangPill } from '@/Pages/Analitik/shared';
+import { BulanPills, CabangPill } from '@/Pages/Analitik/shared';
 
 type Peran = 'terapis' | 'cs';
 // CS (tanpa izin rinci) hanya menerima nama + total komisi; kolom lain tidak dikirim server
@@ -34,6 +34,7 @@ export default function Komisi({ branches, cabang, dari, sampai, peran, kpi, sta
             action={
                 <>
                     <CabangPill branches={branches} cabang={cabang} semua={false} onChange={(v) => visit({ cabang: v, staf: null })} />
+                    <BulanPills dari={dari} sampai={sampai} />
                     <div className="flex h-12 items-center gap-2 rounded-full bg-white px-5 text-[14px] font-medium">
                         <input type="date" value={dari} max={sampai} onChange={(e) => e.target.value && visit({ dari: e.target.value, dpage: null })} className="bg-transparent outline-none" />
                         <span className="text-[#8C8C8C]">s.d.</span>

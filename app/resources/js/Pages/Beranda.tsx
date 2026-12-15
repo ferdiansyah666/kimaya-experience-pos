@@ -5,7 +5,7 @@ import { visit } from '@/Components/Filter';
 import { Badge, Icon } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { num, rp, rpRingkas, tglHari, tglLokal } from '@/lib/format';
-import { CabangPill, KpiCard, SelectPill, type Tone } from '@/Pages/Analitik/shared';
+import { BulanPills, CabangPill, KpiCard, SelectPill, type Tone } from '@/Pages/Analitik/shared';
 import type { SharedProps } from '@/types';
 
 type Seri = { tgl: string; penjualan: number; agenda: number };
@@ -148,6 +148,7 @@ export default function Beranda({ branches, cabang, hari, dari, sampai, kartu, s
             action={
                 <>
                     <CabangPill branches={branches} cabang={cabang} />
+                    <BulanPills dari={dari} sampai={sampai} />
                     {/* hari 0 = rentang bebas: "Pilih tanggal" memulai dari rentang yang sedang tampil, lalu dua isian tanggal muncul */}
                     <SelectPill icon="agenda" value={hari || 'pilih'} onChange={(v) => visit(v === 'pilih' ? { hari: null, dari, sampai } : { hari: v, dari: null, sampai: null })}>
                         {[7, 14, 30].map((n) => <option key={n} value={n}>{n} hari terakhir</option>)}

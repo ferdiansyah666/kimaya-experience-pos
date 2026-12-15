@@ -69,10 +69,31 @@ export const rentangLabel = (dari: string, sampai: string) => {
     return `${sama ? Number(dari.slice(8)) : tglLokal(dari, dari.slice(0, 4) !== sampai.slice(0, 4))} - ${tglLokal(sampai, true)}`;
 };
 
+// Jalan pintas "Bulan ini" (tgl 1 s.d. hari ini) dan "Bulan lalu" (tgl 1 s.d. akhir bulan lalu), tanggal WIB.
+// Tombol menyala bila rentang yang sedang tampil sama persis.
+export function BulanPills({ dari, sampai }: { dari: string; sampai: string }) {
+    const hari = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+    const [y, m] = hari.split('-').map(Number);
+    const tgl = (t: number) => new Date(t).toISOString().slice(0, 10);
+    const pilihan: [string, string, string][] = [
+        ['Bulan ini', `${hari.slice(0, 8)}01`, hari],
+        ['Bulan lalu', tgl(Date.UTC(y, m - 2, 1)), tgl(Date.UTC(y, m - 1, 0))],
+    ];
+    return (
+        <>
+            {pilihan.map(([label, d, s]) => (
+                <button key={label} type="button" onClick={() => visit({ hari: null, dari: d, sampai: s })} className={`h-12 whitespace-nowrap rounded-full px-5 text-[14px] font-medium ${dari === d && sampai === s ? 'bg-pri text-white' : 'bg-white'}`}>{label}</button>
+            ))}
+        </>
+    );
+}
+
 // Pill rentang tanggal: klik membuka dua isian tanggal
 export function RentangPill({ dari, sampai }: { dari: string; sampai: string }) {
     const [buka, setBuka] = useState(false);
     return (
+        <>
+        <BulanPills dari={dari} sampai={sampai} />
         <div className="relative">
             <button type="button" onClick={() => setBuka(!buka)} className={`${pill} min-w-[210px]`}>
                 <span className="text-pri"><Icon name="agenda" /></span><span className="flex-1 text-left">{rentangLabel(dari, sampai)}</span><span className="text-[#5F5F5F]"><Icon name="caret" /></span>
@@ -85,6 +106,7 @@ export function RentangPill({ dari, sampai }: { dari: string; sampai: string }) 
                 </div>
             )}
         </div>
+        </>
     );
 }
 
