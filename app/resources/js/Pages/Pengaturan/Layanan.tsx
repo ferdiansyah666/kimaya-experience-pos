@@ -26,7 +26,7 @@ type Props = {
 };
 
 const rp = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
-const linkCls = 'text-[13px] font-semibold text-pri';
+const linkCls = 'whitespace-nowrap rounded-full border border-[#DADADA] bg-white px-4 py-1.5 text-[13px] font-semibold hover:bg-[#F7F7F7]';
 
 export default function LayananPage({ services, service, variants, materials, bahanAda, products, branches, cabang, jumlah, categories, kategoriCabang, filter }: Props) {
     const { can, errors } = usePage<SharedProps>().props as SharedProps & { errors: Record<string, string> };
@@ -88,7 +88,7 @@ export default function LayananPage({ services, service, variants, materials, ba
                                     <Badge tone={service.is_active ? 'green' : 'grey'}>{service.is_active ? 'Aktif' : 'Nonaktif'}</Badge>
                                 </div>
                                 {can.layananUbah && (
-                                    <div className="flex gap-4">
+                                    <div className="flex gap-2">
                                         {branches.length > 1 && <button onClick={() => setKirim(true)} className={linkCls}>Kirim ke cabang lain</button>}
                                         <button onClick={() => setLayanan(service)} className={linkCls}>Edit layanan</button>
                                     </div>

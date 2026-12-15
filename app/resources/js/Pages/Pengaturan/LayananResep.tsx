@@ -10,7 +10,7 @@ export type BahanAda = { product_id: number; is_choice: boolean | number; choice
 const kelompokDari = (ada: BahanAda[]) => [...new Set(ada.filter((b) => b.is_choice).map((b) => Number(b.choice_group)))].sort((a, b) => a - b);
 export const namaKelompok = (g: number) => (g === 0 ? 'Tetap' : `Bahan ${g}`);
 
-const linkCls = 'whitespace-nowrap text-[13px] font-semibold text-pri';
+const linkCls = 'whitespace-nowrap rounded-full border border-[#DADADA] bg-white px-4 py-1.5 text-[13px] font-semibold hover:bg-[#F7F7F7]';
 const mini = 'rounded-full border border-[#DADADA] px-3 py-1 text-[12px] font-semibold';
 const miniHapus = 'rounded-full bg-[#FDE8E6] px-3 py-1 text-[12px] font-semibold text-[#E5483B]';
 
