@@ -27,12 +27,21 @@ class LayananTest extends TestCase
         return $this->actingAs(User::factory()->create(['role' => $role]));
     }
 
+    // isian form Layanan baru yang sah (satu durasi, tanpa bahan) untuk satu cabang
+    private function form(string $name, string $cat, int $cabang, array $o = []): array
+    {
+        return array_merge(['name' => $name, 'category' => $cat, 'cabang' => [$cabang], 'varian' => [['duration_min' => 30, 'base_price' => 100000]]], $o);
+    }
+
+    // Form baru selalu membuat satu durasi; dibuang di sini supaya tes durasi/paket mulai dari layanan kosong
     private function buat(string $name = 'Balinese Massage', string $cat = 'Massage', ?int $cabang = null): int
     {
         $cabang ??= $this->a;
-        $this->post('/layanan', ['branch_id' => $cabang, 'name' => $name, 'category' => $cat, 'is_active' => true])->assertSessionHasNoErrors();
+        $this->post('/layanan', $this->form($name, $cat, $cabang))->assertSessionHasNoErrors();
+        $id = (int) DB::table('services')->where(['branch_id' => $cabang, 'name' => $name])->value('id');
+        DB::table('service_variants')->where('service_id', $id)->delete();
 
-        return (int) DB::table('services')->where(['branch_id' => $cabang, 'name' => $name])->value('id');
+        return $id;
     }
 
     private function varian(array $o = []): array
@@ -47,7 +56,7 @@ class LayananTest extends TestCase
         $this->buat('Traditional Massage', 'Massage');
         $this->buat('Hair Creambath', 'Hair');
         $this->assertSame(['Massage', 'Hair'], DB::table('service_categories')->orderBy('sort_order')->pluck('name')->all());
-        $this->post('/layanan', ['branch_id' => $this->a, 'name' => 'balinese massage', 'category' => 'Massage'])->assertSessionHasErrors('name'); // nama unik dalam cabang
+        $this->post('/layanan', $this->form('balinese massage', 'Massage', $this->a))->assertSessionHasErrors('name'); // nama unik dalam cabang
         $this->put("/layanan/$id", ['name' => 'Balinese Massage', 'category' => 'Hair', 'is_active' => false])->assertSessionHasNoErrors();
         $svc = DB::table('services')->find($id);
         $this->assertSame([0, 'Hair'], [(int) $svc->is_active, DB::table('service_categories')->where('id', $svc->category_id)->value('name')]);
@@ -72,9 +81,9 @@ class LayananTest extends TestCase
         $this->assertSame('Balinese Massage', DB::table('services')->where('id', $b)->value('name'));
         $this->assertSame('Balinese Massage 60 menit', DB::table('service_variants')->where('service_id', $b)->value('name'));
 
-        $this->post('/layanan', ['name' => 'Tanpa cabang', 'category' => 'Massage'])->assertSessionHasErrors('branch_id');
+        $this->post('/layanan', $this->form('Tanpa cabang', 'Massage', $this->a, ['cabang' => []]))->assertSessionHasErrors('cabang');
         $online = DB::table('branches')->insertGetId(['code' => 'ONL', 'name' => 'Online', 'kind' => 'online', 'created_at' => now(), 'updated_at' => now()]);
-        $this->post('/layanan', ['branch_id' => $online, 'name' => 'X', 'category' => 'Massage'])->assertSessionHasErrors('branch_id');
+        $this->post('/layanan', $this->form('X', 'Massage', $online))->assertSessionHasErrors('cabang.0');
     }
 
     public function test_validasi_varian_menit_unik_per_layanan_durasi_harga(): void
@@ -267,7 +276,8 @@ class LayananTest extends TestCase
         $this->assertSame(0, DB::table('service_variants')->where('service_id', $id)->count());
 
         // cabang lain: semua ditolak dan data tidak berubah
-        $this->post('/layanan', ['branch_id' => $this->b, 'name' => 'Curang', 'category' => 'Massage'])->assertForbidden();
+        $this->post('/layanan', $this->form('Curang', 'Massage', $this->b))->assertForbidden();
+        $this->post('/layanan', $this->form('Curang', 'Massage', $this->a, ['cabang' => [$this->a, $this->b]]))->assertForbidden();   // satu cabang lain di daftar sudah cukup menolak seluruhnya
         $this->put("/layanan/$milikB", ['name' => 'Ganti', 'category' => 'Massage', 'is_active' => false])->assertForbidden();
         $this->post("/layanan/$milikB/varian", $this->varian(['duration_min' => 90]))->assertForbidden();
         $this->put("/varian/$varianB", $this->varian(['base_price' => 1]))->assertForbidden();
