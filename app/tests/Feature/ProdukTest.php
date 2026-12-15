@@ -103,14 +103,16 @@ class ProdukTest extends TestCase
         $this->assertSame(0, DB::table('stock_movements')->count()); // semua ditolak: stok tidak tersentuh
     }
 
-    public function test_cs_restock_selalu_ke_cabangnya_sendiri_dan_hanya_melihat_cabangnya(): void
+    // CS hanya melihat produk dan stok cabangnya; restock admin saja (keputusan user 15 Des)
+    public function test_cs_tidak_bisa_restock_dan_hanya_melihat_cabangnya(): void
     {
         $this->as('admin');
         $p = $this->produk();
+        Stok::ubah($p, $this->a, 'restock', 3, null);
         Stok::ubah($p, $this->b, 'restock', 9, null);
         $this->as('cs', $this->a);
 
-        $this->post('/produk/restock', ['branch_id' => $this->b, 'tanggal' => '2026-11-20', 'items' => [['product_id' => $p, 'qty' => 3]]])->assertSessionHasNoErrors(); // branch_id isian diabaikan
+        $this->post('/produk/restock', ['branch_id' => $this->a, 'tanggal' => '2026-11-20', 'items' => [['product_id' => $p, 'qty' => 5]]])->assertForbidden();
         $this->assertSame(3, (int) DB::table('product_stocks')->where(['product_id' => $p, 'branch_id' => $this->a])->value('qty'));
         $this->assertSame(9, (int) DB::table('product_stocks')->where(['product_id' => $p, 'branch_id' => $this->b])->value('qty'));
 
@@ -185,7 +187,8 @@ class ProdukTest extends TestCase
         $this->post('/produk', ['sku' => 'Z'])->assertForbidden();
 
         $this->as('cs', $this->a);
-        $this->get('/produk/restock')->assertOk();
+        $this->get('/produk/restock')->assertForbidden();
+        $this->post('/produk/restock', $item)->assertForbidden();
         $this->post('/produk', ['sku' => 'Z'])->assertForbidden();
         $this->put("/produk/$p", ['sku' => 'Z'])->assertForbidden();
         $this->delete("/produk/$p")->assertForbidden();

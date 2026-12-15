@@ -78,7 +78,7 @@ export default function LayananPage({ services, service, variants, materials, ba
 
                 <div className="min-w-0 border-l border-[#EEE] pl-5">
                     {!service ? (
-                        <p className="py-16 text-center text-[14px] text-[#8C8C8C]">Belum ada layanan di {namaCabang}. Tambahkan lewat tombol Layanan baru, atau salin dari cabang lain.</p>
+                        <p className="py-16 text-center text-[14px] text-[#8C8C8C]">Belum ada layanan di {namaCabang}. {can.layananUbah ? 'Tambahkan lewat tombol Layanan baru, atau salin dari cabang lain.' : 'Layanan ditambahkan oleh Admin.'}</p>
                     ) : (
                         <>
                             <div className="flex items-center justify-between">

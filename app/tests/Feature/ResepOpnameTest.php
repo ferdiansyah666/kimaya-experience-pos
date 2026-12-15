@@ -145,17 +145,17 @@ class ResepOpnameTest extends TestCase
         $this->post('/produk/opname', ['branch_id' => $this->a, 'items' => [['product_id' => $this->minyak, 'qty' => 1]]])->assertForbidden();
     }
 
-    public function test_cs_opname_hanya_di_cabangnya_sendiri(): void
+    // Opname admin saja (keputusan user 15 Des): CS ditolak di server dan stok tidak berubah
+    public function test_cs_tidak_bisa_opname(): void
     {
         $admin = $this->as('admin');
         Stok::ubah($this->minyak, $this->a, 'restock', 100, $admin->id, null, now());
         Stok::ubah($this->minyak, $this->b, 'restock', 100, $admin->id, null, now());
 
         $this->as('cs', $this->a);
-        $this->get('/produk/opname')->assertOk();
-        // CS cabang A mencoba mengirim cabang B: isian diabaikan, yang berubah tetap cabang A
-        $this->post('/produk/opname', ['branch_id' => $this->b, 'items' => [['product_id' => $this->minyak, 'qty' => 70]]])->assertRedirect("/produk/pergerakan?cabang={$this->a}&jenis=opname");
-        $this->assertSame(70, (int) DB::table('product_stocks')->where(['product_id' => $this->minyak, 'branch_id' => $this->a])->value('qty'));
+        $this->get('/produk/opname')->assertForbidden();
+        $this->post('/produk/opname', ['branch_id' => $this->a, 'items' => [['product_id' => $this->minyak, 'qty' => 70]]])->assertForbidden();
+        $this->assertSame(100, (int) DB::table('product_stocks')->where(['product_id' => $this->minyak, 'branch_id' => $this->a])->value('qty'));
         $this->assertSame(100, (int) DB::table('product_stocks')->where(['product_id' => $this->minyak, 'branch_id' => $this->b])->value('qty'));
         // CS tetap tidak boleh mengubah produk atau harga
         $this->put("/produk/{$this->minyak}", ['sku' => 'X', 'name' => 'X', 'unit' => 'ml', 'cost' => 1])->assertForbidden();

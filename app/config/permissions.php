@@ -35,11 +35,11 @@ return [
     // Izin aksi di luar menu. Dipakai middleware `akses:<kunci>` dan dikirim ke UI sebagai `can`.
     'abilities' => [
         'pengaturan_ubah' => ['admin'],
-        'layanan_ubah' => ['cs', 'admin'],      // tambah/ubah layanan, durasi (harga), bahan, salin dari cabang lain, dan paket; CS hanya cabangnya sendiri (akses penuh seperti Admin)
+        'layanan_ubah' => ['admin'],            // tambah/ubah layanan, durasi (harga), bahan, salin/kirim ke cabang lain, dan paket; CS hanya melihat (keputusan user 15 Des)
         'produk_ubah' => ['admin'],
         'staf_ubah' => ['cs', 'admin'],  // tambah/ubah terapis & CS, jam kerja, libur; CS hanya cabangnya, tanpa pindah cabang (5 Des)     // tambah/ubah/hapus produk; CS hanya lihat
-        'restock' => ['cs', 'admin'],   // CS hanya di cabangnya sendiri
-        'opname' => ['cs', 'admin'],   // CS hanya di cabangnya sendiri
+        'restock' => ['admin'],   // CS hanya melihat produk dan pergerakan stok (keputusan user 15 Des)
+        'opname' => ['admin'],    // idem
         'customer_ubah' => ['cs', 'admin'],  // tambah/ubah customer
         'customer_hapus' => ['admin'],       // hapus, gabung duplikat, sesuaikan poin
         'agenda_ubah' => ['cs', 'admin'],    // buat/ubah agenda, ganti status, atur libur terapis (CS hanya cabangnya)
