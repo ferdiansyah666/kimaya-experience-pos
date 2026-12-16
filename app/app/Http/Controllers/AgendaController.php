@@ -384,6 +384,30 @@ class AgendaController extends Controller
         return back();
     }
 
+    // Ganti customer agenda yang salah pilih. Hanya selama masih terbuka dan BELUM dibayar (setelah dibayar customer ada di faktur, ubah lewat faktur).
+    // WA konfirmasi/pengingat dianggap belum terkirim karena nomor tujuannya berganti.
+    public function gantiCustomer(Request $request, int $id)
+    {
+        $a = $this->milik($request, $id);
+        abort_unless(in_array($a->status, ['booked', 'arrived', 'in_progress'], true), 422, 'Agenda ini sudah ditutup.');
+        $baru = (int) $request->validate(['customer_id' => 'required|integer|exists:customers,id'])['customer_id'];
+
+        DB::transaction(function () use ($request, $a, $id, $baru) {
+            DB::selectOne('SELECT id FROM appointments WHERE id = ? FOR UPDATE', [$id]);
+            if (DB::selectOne("SELECT 1 AS x FROM sales WHERE appointment_id = ? AND status = 'completed'", [$id])) {
+                throw ValidationException::withMessages(['customer_id' => 'Agenda sudah dibayar, customer diubah lewat faktur.']);
+            }
+            if ((int) $a->customer_id === $baru) {
+                return;
+            }
+            DB::update('UPDATE appointments SET customer_id = ?, confirmation_sent_at = NULL, reminder_sent_at = NULL, updated_at = NOW() WHERE id = ?', [$baru, $id]);
+            Cabang::daftar($baru, (int) $a->branch_id);
+            Audit::catat($request->user()->id, 'agenda.ganti_customer', 'appointments', $id, ['customer_id' => (int) $a->customer_id], ['customer_id' => $baru]);
+        });
+
+        return back();
+    }
+
     // Pindah hari dan jam mulai seluruh agenda (Dipesan / Hadir, termasuk yang sudah dibayar dari kasir). Layanan disusun ulang berurutan
     // dari jam baru dengan durasi masing-masing; bentrok terapis memblokir. Harga, bahan, dan faktur tidak berubah.
     // WA konfirmasi/pengingat dianggap belum terkirim lagi karena waktunya berubah.
@@ -569,7 +593,7 @@ class AgendaController extends Controller
         if (! $a) {
             return null;
         }
-        $c = DB::selectOne('SELECT notes, member_id, zenwel_visits FROM customers WHERE id = ?', [$a->customer_id]);
+        $c = DB::selectOne('SELECT notes, member_id, zenwel_visits, gender, birth_date, email, address FROM customers WHERE id = ?', [$a->customer_id]);
         $selesai = (int) DB::selectOne("SELECT COUNT(*) AS n FROM appointments WHERE customer_id = ? AND status = 'done' AND origin = 'pos' AND id <> ?", [$a->customer_id, $id])->n;
 
         // pilihan bahan per layanan, dikelompokkan (hanya kelompok 2+), dipakai pop-up Mulai dikerjakan
@@ -589,7 +613,7 @@ class AgendaController extends Controller
         return [
             'id' => $a->id, 'number' => $a->number, 'tgl' => Jadwal::wib($a->start_at)->toDateString(), 'status' => $a->status, 'source' => $a->source, 'notes' => $a->notes, 'total' => (int) $a->total,
             'bayar' => $this->belumBayar($a->status) && ! $a->dibayar, 'dibayar' => (bool) $a->dibayar, 'alasan' => $alasan, 'faktur' => $a->dibayar ? DB::selectOne("SELECT id, invoice_no FROM sales WHERE appointment_id = ? AND status = 'completed' ORDER BY id DESC LIMIT 1", [$id]) : null,
-            'customer' => ['id' => $a->customer_id, 'name' => $a->customer, 'phone' => $a->phone, 'member' => (bool) $c->member_id, 'notes' => $c->notes, 'kunjungan' => (int) $c->zenwel_visits + $selesai + 1],
+            'customer' => ['id' => $a->customer_id, 'name' => $a->customer, 'phone' => $a->phone, 'member' => (bool) $c->member_id, 'member_id' => $c->member_id, 'gender' => $c->gender, 'birth_date' => $c->birth_date, 'email' => $c->email, 'address' => $c->address, 'notes' => $c->notes, 'kunjungan' => (int) $c->zenwel_visits + $selesai + 1],
             'items' => array_map(fn ($i) => [
                 'id' => $i->id, 'variant_id' => (int) $i->variant_id, 'therapist_id' => (int) $i->therapist_id, 'bahan' => array_map('intval', array_column(json_decode($i->options ?? '[]', true), 'product_id')), 'pilihan' => $pilihan[$i->service_id] ?? [], 'service' => $i->service, 'durasi' => (int) $i->duration_min, 'terapis' => $i->terapis, 'price' => (int) $i->price,
                 'jam' => $this->jam($i->start_at).' - '.$this->jam($i->end_at), 'mulai' => Jadwal::wib($i->start_at)->format('H:i'), 'selesai' => Jadwal::wib($i->end_at)->format('H:i'),

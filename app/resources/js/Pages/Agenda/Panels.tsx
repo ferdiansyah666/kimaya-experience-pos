@@ -55,7 +55,7 @@ const kelompokkanBundle = (items: Detail['items']): Detail['items'][number][][] 
 
 export function DetailPanel({ s, form, onClose }: { s: Detail; form: FormData | null; onClose: () => void }) {
     const { can, auth } = usePage<SharedProps>().props;
-    const [modal, setModal] = useState<'batal' | 'hapus' | 'layanan' | 'mulai' | 'jadwal' | null>(null);
+    const [modal, setModal] = useState<'batal' | 'hapus' | 'layanan' | 'mulai' | 'jadwal' | 'editCust' | 'gantiCust' | null>(null);
     const [hapus, setHapus] = useState<Detail['items'][number] | null>(null);
     const [hapusBundle, setHapusBundle] = useState<Detail['items'] | null>(null);
     const [ubah, setUbah] = useState<Detail['items'][number] | null>(null);
@@ -78,10 +78,16 @@ export function DetailPanel({ s, form, onClose }: { s: Detail; form: FormData | 
                 </div>
             </div>
 
-            <div className="mt-4 rounded-2xl bg-[#F8F8F8] p-4">
-                <div className="flex items-center gap-2"><span className="text-[17px] font-semibold">{s.customer.name}</span>{s.customer.member && <Badge tone="gold">Member</Badge>}</div>
-                <div className="text-[13px] text-[#5F5F5F]">{hpTampil(s.customer.phone)} · kunjungan ke-{s.customer.kunjungan}</div>
-                {s.customer.notes && <div className="mt-1 text-[13px] text-[#E5483B]">Catatan: {s.customer.notes}</div>}
+            <div className="mt-4 flex items-start justify-between gap-3 rounded-2xl bg-[#F8F8F8] p-4">
+                <div className="min-w-0">
+                    <div className="flex items-center gap-2"><span className="text-[17px] font-semibold">{s.customer.name}</span>{s.customer.member && <Badge tone="gold">Member</Badge>}</div>
+                    <div className="text-[13px] text-[#5F5F5F]">{hpTampil(s.customer.phone)} · kunjungan ke-{s.customer.kunjungan}</div>
+                    {s.customer.notes && <div className="mt-1 text-[13px] text-[#E5483B]">Catatan: {s.customer.notes}</div>}
+                </div>
+                <div className="flex shrink-0 gap-2">
+                    {can.customerUbah && <IconBtn icon="edit" label="Edit data customer" onClick={() => setModal('editCust')} />}
+                    {can.agendaUbah && buka && !s.dibayar && <IconBtn icon="user" label="Ganti customer" onClick={() => setModal('gantiCust')} />}
+                </div>
             </div>
 
             <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-[#E4E4E4] px-4 py-3">
@@ -190,8 +196,55 @@ export function DetailPanel({ s, form, onClose }: { s: Detail; form: FormData | 
             {ubahJam && <UbahJam s={s} item={ubahJam} onClose={() => setUbahJam(null)} />}
             {gantiTerapis && form && <GantiTerapis s={s} item={gantiTerapis} terapis={form.terapis} onClose={() => setGantiTerapis(null)} />}
             {modal === 'jadwal' && <UbahJadwal s={s} onClose={() => setModal(null)} />}
+            {modal === 'editCust' && <CustomerForm cust={s.customer} onClose={() => setModal(null)} />}
+            {modal === 'gantiCust' && <GantiCustomer s={s} onClose={() => setModal(null)} />}
             {modal === 'layanan' && form && <TambahLayanan s={s} form={form} onClose={() => setModal(null)} />}
         </Panel>
+    );
+}
+
+// Ganti customer agenda yang salah pilih (sebelum dibayar): cari seperti di Agenda baru atau + Baru, pilih, lalu Simpan.
+function GantiCustomer({ s, onClose }: { s: Detail; onClose: () => void }) {
+    const { errors } = usePage<SharedProps>().props;
+    type C = { id: number; name: string; phone: string | null; member_id: string | null };
+    const [q, setQ] = useState('');
+    const [hasil, setHasil] = useState<C[]>([]);
+    const [pil, setPil] = useState<C | null>(null);
+    const [baru, setBaru] = useState(false);
+
+    useEffect(() => {
+        if (pil || q.trim().length < 2) { setHasil([]); return; }
+        const t = setTimeout(() => fetch(`/customer/cari?q=${encodeURIComponent(q)}`, { headers: { Accept: 'application/json' } }).then((r) => r.json()).then((r: C[]) => setHasil(r.filter((c) => c.id !== s.customer.id))), 300);
+        return () => clearTimeout(t);
+    }, [q, pil]);
+
+    return (
+        <Modal title="Ganti customer" sub={`${s.number} · sekarang ${s.customer.name}`} onClose={onClose}>
+            {pil ? (
+                <div className="flex items-center justify-between rounded-2xl bg-[#F8F8F8] p-4">
+                    <div><div className="text-[16px] font-semibold">{pil.name}{pil.member_id && <span className="ml-2 text-[12px] font-semibold text-[#B7791F]">Member</span>}</div><div className="text-[13px] text-[#5F5F5F]">{hpTampil(pil.phone)}</div></div>
+                    <button type="button" onClick={() => setPil(null)} className="text-[13px] font-semibold text-pri">Ubah</button>
+                </div>
+            ) : (
+                <>
+                    <div className="flex gap-2">
+                        <input autoFocus className={inputCls} placeholder="Cari nama atau nomor HP" value={q} onChange={(e) => setQ(e.target.value)} />
+                        <button type="button" onClick={() => setBaru(true)} title="Tambah customer baru" className="flex h-11 shrink-0 items-center gap-1 rounded-xl bg-pri-tint px-4 text-[13px] font-semibold text-pri"><Icon name="plus" className="size-4" /> Baru</button>
+                    </div>
+                    <div className="mt-1 space-y-1">
+                        {hasil.map((c) => <button key={c.id} type="button" onClick={() => setPil(c)} className="flex w-full items-center justify-between rounded-xl bg-[#F8F8F8] px-4 py-2.5 text-left text-[13px]"><span><b>{c.name}</b> <span className="text-[#8C8C8C]">{hpTampil(c.phone)}</span></span>{c.member_id && <span className="text-[12px] font-semibold text-[#B7791F]">Member</span>}</button>)}
+                        {q.trim().length >= 2 && hasil.length === 0 && <p className="px-1 text-[12px] text-[#8C8C8C]">Tidak ada. Klik + Baru untuk menambahkan.</p>}
+                    </div>
+                </>
+            )}
+            {errors.customer_id && <p className="mt-2 text-[12px] text-[#E5483B]">{errors.customer_id}</p>}
+            <p className="mt-2 text-[12px] text-[#8C8C8C]">WA konfirmasi dan pengingat dianggap belum terkirim lagi karena nomor tujuannya berganti.</p>
+            <div className="mt-5 grid grid-cols-2 gap-3">
+                <Btn tone="line" onClick={onClose}>Batal</Btn>
+                <Btn disabled={!pil} onClick={() => router.post(`/agenda/${s.id}/customer`, { customer_id: pil!.id }, { preserveScroll: true, onSuccess: onClose })}>Simpan</Btn>
+            </div>
+            {baru && <CustomerForm cust={null} onClose={() => setBaru(false)} onSaved={(c) => { setBaru(false); setPil(c); }} />}
+        </Modal>
     );
 }
 

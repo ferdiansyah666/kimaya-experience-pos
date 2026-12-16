@@ -504,6 +504,39 @@ class AgendaTest extends TestCase
         $this->post("/agenda/$id/terapis/$item", ['therapist_id' => $this->aya])->assertStatus(422);
     }
 
+    public function test_ganti_customer_hanya_sebelum_dibayar_dan_mengosongkan_penanda_wa(): void
+    {
+        $this->as('cs');
+        $id = $this->agenda('10:00', 60, 'arrived');
+        DB::table('appointments')->where('id', $id)->update(['confirmation_sent_at' => '2026-11-26 02:00:00', 'reminder_sent_at' => '2026-11-26 02:30:00']);
+        $baru = DB::table('customers')->insertGetId(['name' => 'Dewi Pengganti', 'phone' => '6281200000001', 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->post("/agenda/$id/customer", ['customer_id' => 999999])->assertSessionHasErrors('customer_id');   // customer tidak ada
+        $this->post("/agenda/$id/customer", ['customer_id' => $baru])->assertSessionDoesntHaveErrors();
+        $a = DB::table('appointments')->where('id', $id)->first();
+        $this->assertSame($baru, (int) $a->customer_id);
+        $this->assertNull($a->confirmation_sent_at);
+        $this->assertNull($a->reminder_sent_at);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'agenda.ganti_customer', 'record_id' => $id]);
+        $this->assertSame($this->a, (int) DB::table('customers')->where('id', $baru)->value('branch_id'));   // cabang pertama terdaftar
+
+        // sudah dibayar: ditolak, customer tetap
+        DB::table('sales')->insert(['invoice_no' => 'INV-GC', 'subtotal' => 200000, 'discount_total' => 0, 'grand_total' => 200000, 'branch_id' => $this->a, 'customer_id' => $baru, 'appointment_id' => $id, 'status' => 'completed', 'sold_at' => now(), 'cashier_id' => User::factory()->create()->id, 'created_at' => now(), 'updated_at' => now()]);
+        $this->post("/agenda/$id/customer", ['customer_id' => $this->cust])->assertSessionHasErrors('customer_id');
+        $this->assertSame($baru, (int) DB::table('appointments')->where('id', $id)->value('customer_id'));
+
+        // agenda ditutup: ditolak
+        $tutup = $this->agenda('13:00', 60, 'done');
+        $this->post("/agenda/$tutup/customer", ['customer_id' => $baru])->assertStatus(422);
+    }
+
+    public function test_cs_tidak_bisa_ganti_customer_agenda_cabang_lain(): void
+    {
+        $this->as('cs');
+        $id = $this->agenda('10:00', 60, 'booked', $this->cici, null, $this->b);
+        $this->post("/agenda/$id/customer", ['customer_id' => $this->cust])->assertNotFound();
+    }
+
     public function test_pindah_hari_dan_jam_menyusun_ulang_layanan_dan_mengosongkan_penanda_wa(): void
     {
         $this->as('cs');
