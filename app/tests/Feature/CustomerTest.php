@@ -203,7 +203,7 @@ class CustomerTest extends TestCase
     public function test_tab_ulang_tahun_dan_kartu_benefit_belum_dan_sudah_diklaim(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-11-26 10:00:00', 'Asia/Jakarta'));
-        $this->as('cs');
+        $this->as('admin');   // Admin: tab ulang tahun CS dibatasi cabang (customer contoh ini tanpa cabang)
         $aktif = $this->cust(['name' => 'Ulang Tahun', 'member_id' => 'MC-2', 'birth_date' => '1992-11-10']);
         $this->cust(['name' => 'Bukan Jendela', 'member_id' => 'MC-3', 'birth_date' => '1990-12-02']);
         $this->cust(['name' => 'Non Member', 'birth_date' => '1992-11-10']);
@@ -218,7 +218,7 @@ class CustomerTest extends TestCase
     public function test_filter_sql_ulang_tahun_sama_dengan_hitungan_php_untuk_29_februari(): void
     {
         Carbon::setTestNow(Carbon::parse('2027-03-05 10:00:00', 'Asia/Jakarta'));
-        $this->as('cs');
+        $this->as('admin');   // Admin: tab ulang tahun CS dibatasi cabang (customer contoh ini tanpa cabang)
         $id = $this->cust(['member_id' => 'MC-4', 'birth_date' => '1992-02-29']);
         $this->assertNotNull(Member::jendela('1992-02-29'));
         $this->get('/customer?tab=ulangtahun')->assertInertia(fn (Assert $p) => $p->where('customers.rows.0.id', $id));

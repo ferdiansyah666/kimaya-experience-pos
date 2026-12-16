@@ -1,5 +1,6 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
+import UlangTahunPopup from '@/Components/UlangTahunPopup';
 import { icons } from '@/lib/icons';
 import type { SharedProps } from '@/types';
 
@@ -67,6 +68,7 @@ export default function AppLayout({ title, subtitle, action, back, children }: {
                 </div>
                 <div className="mt-4 sm:mt-6">{children}</div>
             </main>
+            <UlangTahunPopup />
         </div>
     );
 }

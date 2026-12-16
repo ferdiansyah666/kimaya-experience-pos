@@ -155,6 +155,7 @@ Route::middleware('auth')->group(function () {
     Route::middleware('akses:customer')->prefix('customer')->group(function () {
         Route::get('/', [CustomerController::class, 'index'])->name('customer');
         Route::get('cari', [CustomerController::class, 'cari']);
+        Route::get('ulang-tahun-hari-ini', [CustomerController::class, 'ulangTahunHariIni']);
         Route::get('{id}', [CustomerController::class, 'show'])->whereNumber('id');
         Route::post('{id}/compliment', [CustomerController::class, 'compliment'])->whereNumber('id')->middleware('akses:voucher_compliment');
         Route::post('faktur/{id}/ajukan', [FakturController::class, 'ajukan'])->whereNumber('id')->middleware('akses:sale_ajukan');
@@ -168,6 +169,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/', [CustomerController::class, 'store']);
             Route::post('cepat', [CustomerController::class, 'storeCepat']);
             Route::put('{id}', [CustomerController::class, 'update'])->whereNumber('id');
+            Route::post('{id}/follow-wa', [CustomerController::class, 'followWa'])->whereNumber('id');
         });
         Route::middleware('akses:customer_hapus')->group(function () {
             Route::delete('{id}', [CustomerController::class, 'destroy'])->whereNumber('id');
@@ -300,7 +302,6 @@ Route::middleware('auth')->group(function () {
     });
 
     Route::get('/', [BerandaController::class, 'index'])->middleware('akses:beranda')->name('beranda');
-    Route::post('ultah/{id}', [BerandaController::class, 'ultahTerkirim'])->whereNumber('id')->middleware('akses:agenda_ubah');
 
     // ---- Menu utama yang belum dibangun: halaman 'Segera'
     foreach (config('permissions.menus') as $key => $menu) {

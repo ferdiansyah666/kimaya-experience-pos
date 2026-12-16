@@ -43,6 +43,14 @@ class Member
         return null;
     }
 
+    // Tanggal ulang tahun tahun $tahun dalam SQL (awal jendela benefit); 29 Feb di tahun non-kabisat = 28 Feb
+    public static function sqlMulai(string $kolomLahir, int $tahun): string
+    {
+        $bln = "LPAD(MONTH($kolomLahir), 2, '0')";
+
+        return "DATE(CONCAT($tahun, '-', $bln, '-', LPAD(LEAST(DAY($kolomLahir), DAY(LAST_DAY(CONCAT($tahun, '-', $bln, '-01')))), 2, '0')))";
+    }
+
     // Versi SQL untuk filter daftar: member yang jendelanya aktif hari ini. Mengembalikan [potongan SQL, binding].
     public static function sqlJendela(string $kolomLahir, ?int $bulan = null): array
     {
@@ -51,12 +59,26 @@ class Member
         $atau = [];
         $bind = [];
         foreach ([self::hariIni()->year, self::hariIni()->year - 1] as $y) {
-            $bln = "LPAD(MONTH($kolomLahir), 2, '0')";
-            $mulai = "DATE(CONCAT($y, '-', $bln, '-', LPAD(LEAST(DAY($kolomLahir), DAY(LAST_DAY(CONCAT($y, '-', $bln, '-01')))), 2, '0')))";
+            $mulai = self::sqlMulai($kolomLahir, $y);
             $atau[] = "(? BETWEEN $mulai AND DATE_ADD($mulai, INTERVAL $bulan MONTH))";
             $bind[] = $hari;
         }
 
         return ['('.implode(' OR ', $atau).')', $bind];
     }
+
+    // Untuk member yang jendelanya sedang berlaku (lihat sqlJendela): [tahun ulang tahun (kunci klaim dan penanda WA), tanggal ulang tahunnya]
+    public static function sqlUlangTahun(string $kolomLahir): array
+    {
+        $y = self::hariIni()->year;
+        $hari = self::hariIni()->toDateString();
+        $ini = self::sqlMulai($kolomLahir, $y);
+
+        return ["IF($ini <= '$hari', $y, $y - 1)", "IF($ini <= '$hari', $ini, ".self::sqlMulai($kolomLahir, $y - 1).')'];
+    }
+
+    // Cabang member (alias customers = c): cabang terdaftar; bila kosong (kebanyakan member impor Zenwel) cabang agenda terakhir, lalu cabang penjualan terakhir. Kosong semua = tanpa cabang.
+    public const SQL_CABANG = "COALESCE(c.branch_id,
+        (SELECT a.branch_id FROM appointments a WHERE a.customer_id = c.id AND a.status <> 'cancelled' ORDER BY a.start_at DESC, a.id DESC LIMIT 1),
+        (SELECT s.branch_id FROM sales s WHERE s.customer_id = c.id AND s.status = 'completed' ORDER BY s.sold_at DESC, s.id DESC LIMIT 1))";
 }

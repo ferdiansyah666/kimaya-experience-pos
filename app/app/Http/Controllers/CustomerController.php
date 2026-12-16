@@ -45,25 +45,86 @@ class CustomerController extends Controller
                 $bind[] = "%$hp%";
             }
         }
+        $u = $request->user();
+        $select = 'c.id, c.name, c.phone, c.gender, c.birth_date, c.email, c.address, c.notes, c.member_id, b.name AS branch, '.self::SALDO.' AS points, '.self::KUNJUNGAN_AKHIR.' AS last_visit, '.self::TOTAL.' AS total_sales';
+        $from = 'FROM customers c LEFT JOIN branches b ON b.id = c.branch_id';
+        $order = 'last_visit DESC, c.id DESC';
         if ($tab === 'member') {
             $where[] = 'c.member_id IS NOT NULL';
         } elseif ($tab === 'ulangtahun') {
+            // member yang masa benefit ulang tahunnya masih berlaku; CS hanya member cabangnya (cabang cadangan: lihat Member::SQL_CABANG).
+            // Yang belum di-follow WA dan belum klaim di atas, lalu ulang tahun terbaru.
             [$sql, $b] = Member::sqlJendela('c.birth_date');
             $where[] = "c.member_id IS NOT NULL AND c.birth_date IS NOT NULL AND $sql";
             array_push($bind, ...$b);
+            if ($u->role === 'cs') {
+                $where[] = Member::SQL_CABANG.' = ?';
+                $bind[] = (int) $u->branch_id;
+            }
+            [$tahun, $mulai] = Member::sqlUlangTahun('c.birth_date');
+            $klaim = "EXISTS (SELECT 1 FROM birthday_claims k WHERE k.customer_id = c.id AND k.year = $tahun)";
+            $select .= ", w.sent_at AS wa_at, $klaim AS klaim, $mulai AS lahir_mulai, ".Member::SQL_CABANG.' AS cabang_id';
+            $from .= " LEFT JOIN birthday_wa_sent w ON w.customer_id = c.id AND w.year = $tahun";
+            $order = "(w.customer_id IS NOT NULL OR $klaim), lahir_mulai DESC, c.name";
         }
 
-        $list = Page::of(
-            'c.id, c.name, c.phone, c.gender, c.birth_date, c.email, c.address, c.notes, c.member_id, b.name AS branch, '.self::SALDO.' AS points, '.self::KUNJUNGAN_AKHIR.' AS last_visit, '.self::TOTAL.' AS total_sales',
-            'FROM customers c LEFT JOIN branches b ON b.id = c.branch_id WHERE '.implode(' AND ', $where),
-            $bind, 'last_visit DESC, c.id DESC', (int) $request->query('page', 1),
-        );
+        $list = Page::of($select, $from.' WHERE '.implode(' AND ', $where), $bind, $order, (int) $request->query('page', 1));
+        if ($tab === 'ulangtahun') {
+            $cabang = DB::table('branches')->pluck('name', 'id');
+            $treatment = [];
+            $list['rows'] = array_map(fn ($r) => $this->barisUlangTahun($r, $cabang, $treatment), $list['rows']);
+        }
 
         return Inertia::render('Customer/Index', [
             'customers' => $list,
             'total' => (int) DB::selectOne('SELECT COUNT(*) AS n FROM customers')->n,
             'filter' => ['q' => $q, 'tab' => $tab],
         ]);
+    }
+
+    // Baris tab Ulang tahun: nama cabang member + tautan wa.me berisi ajakan klaim benefit (null bila tanpa HP). $treatment = cache per cabang.
+    private function barisUlangTahun(object $r, $cabang, array &$treatment): object
+    {
+        $id = $r->cabang_id ? (int) $r->cabang_id : null;
+        $treatment[$id] ??= ($v = Member::hadiahUltah($id))
+            ? (($t = DB::selectOne('SELECT s.name, v.duration_min FROM service_variants v JOIN services s ON s.id = v.service_id WHERE v.id = ?', [$v])) ? "{$t->name} {$t->duration_min} menit" : 'treatment ulang tahun')
+            : 'treatment ulang tahun';
+        $r->cabang_nama = $cabang[$r->cabang_id] ?? null;
+        $r->klaim = (bool) $r->klaim;
+        $r->wa = Wa::url($r->phone, Wa::pesan('ulang_tahun', [
+            'nama' => $r->name, 'cabang' => $r->cabang_nama ?? 'Kimaya Experience', 'treatment' => $treatment[$id],
+            'berlaku' => Voucher::tgl(Member::jendela($r->birth_date)['until'] ?? null),
+        ]));
+
+        return $r;
+    }
+
+    // JSON untuk pop-up harian: member ber-HP yang berulang tahun HARI INI (CS hanya cabangnya). belum = belum di-follow WA dan belum klaim.
+    public function ulangTahunHariIni(Request $request)
+    {
+        $u = $request->user();
+        $y = Member::hariIni()->year;
+        $rows = DB::select('SELECT c.name, bc.name AS cabang, (w.customer_id IS NOT NULL OR EXISTS (SELECT 1 FROM birthday_claims k WHERE k.customer_id = c.id AND k.year = ?)) AS selesai
+            FROM customers c LEFT JOIN branches bc ON bc.id = '.Member::SQL_CABANG.' LEFT JOIN birthday_wa_sent w ON w.customer_id = c.id AND w.year = ?
+            WHERE c.member_id IS NOT NULL AND c.phone IS NOT NULL AND c.birth_date IS NOT NULL AND '.Member::sqlMulai('c.birth_date', $y).' = ?'
+            .($u->role === 'cs' ? ' AND '.Member::SQL_CABANG.' = ?' : '').' ORDER BY c.name',
+            [$y, $y, Member::hariIni()->toDateString(), ...($u->role === 'cs' ? [(int) $u->branch_id] : [])]);
+        $belum = array_values(array_filter($rows, fn ($r) => ! $r->selesai));
+
+        return response()->json(['total' => count($rows), 'belum' => count($belum), 'contoh' => array_map(fn ($r) => ['nama' => $r->name, 'cabang' => $r->cabang], array_slice($belum, 0, 5))]);
+    }
+
+    // CS menekan Follow WA: tandai member sudah di-follow pada masa benefit ulang tahun ini (CS hanya member cabangnya)
+    public function followWa(Request $request, int $id)
+    {
+        $u = $request->user();
+        $c = DB::selectOne('SELECT c.birth_date, '.Member::SQL_CABANG.' AS cabang FROM customers c WHERE c.id = ? AND c.member_id IS NOT NULL', [$id]);
+        abort_unless($c && ($u->role !== 'cs' || (int) $c->cabang === (int) $u->branch_id), 404);
+        $j = Member::jendela($c->birth_date);
+        abort_unless($j, 422, 'Masa benefit ulang tahun member ini sudah lewat.');
+        DB::insert('INSERT IGNORE INTO birthday_wa_sent (customer_id, year, sent_at, sent_by) VALUES (?, ?, NOW(), ?)', [$id, $j['year'], $u->id]);
+
+        return back();
     }
 
     // Halaman rincian satu customer (profil, poin, voucher, benefit ulang tahun).
