@@ -44,14 +44,14 @@ Berlaku sampai {berlaku} di {cabang}. Tunjukkan kode ini ke kasir saat datang.
 
 Salam hangat,
 Kimaya Experience",
-            'ulang_tahun' => "Halo {nama}, selamat ulang tahun dari {cabang}!
+            'ulang_tahun' => "Halo {nama}, selamat ulang tahun! Semoga tahun ini penuh hal baik, dan jangan lupa sisihkan waktu untuk dirimu sendiri.
 
-Sebagai member Magic Card, kamu berhak mendapat {treatment} gratis. Benefit ini berlaku sampai {berlaku}.
+Dari {cabang}, ada hadiah untukmu: {treatment} gratis khusus member Magic Card, berlaku sampai {berlaku}.
 
-Balas pesan ini untuk menjadwalkan kunjunganmu, dan sampaikan ke CS kami bahwa kamu ingin klaim benefit ulang tahun.
+Mau kami jadwalkan? Balas pesan ini dengan hari dan jam yang kamu mau, nanti CS kami atur dan siapkan hadiahmu saat kamu datang.
 
 Salam hangat,
-Kimaya Experience",
+{cabang}",
             'updated_at' => null, 'updated_by' => null,
         ],
     ];
