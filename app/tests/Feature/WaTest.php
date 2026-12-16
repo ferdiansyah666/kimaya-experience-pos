@@ -23,14 +23,16 @@ class WaTest extends TestCase
             'konfirmasi' => 'Halo {nama}, reservasi di {cabang} pada {tanggal} {jam}, {layanan} dengan {terapis}.',
             'pengingat' => 'Halo {nama}, besok {tanggal} {jam} di {cabang}: {layanan} dengan {terapis}.',
             'voucher' => 'Halo {nama}, kode {kode} berlaku sampai {berlaku} di {cabang}.',
+            'ulang_tahun' => 'Halo {nama}, selamat ulang tahun dari {cabang}. Klaim {treatment} sebelum {berlaku}.',
         ], $o);
     }
 
-    public function test_teks_bawaan_tampil_tiga_template_dengan_placeholder_masing_masing(): void
+    public function test_teks_bawaan_tampil_empat_template_dengan_placeholder_masing_masing(): void
     {
         $this->as('admin');
         $this->get('/pengaturan/wa')->assertInertia(fn (Assert $p) => $p
-            ->has('templates', 3)->where('templates.0.key', 'konfirmasi')->where('templates.2.vars', ['nama', 'kode', 'berlaku', 'cabang'])
+            ->has('templates', 4)->where('templates.0.key', 'konfirmasi')->where('templates.2.vars', ['nama', 'kode', 'berlaku', 'cabang'])
+            ->where('templates.3.key', 'ulang_tahun')->where('templates.3.text', fn ($t) => str_contains($t, '{treatment}') && str_contains($t, '{berlaku}'))
             ->where('updated.at', null)->where('sample.nama', 'Rina Wijaya')
             ->where('templates.0.text', fn ($t) => str_contains($t, '{nama}') && ! str_contains($t, "\r")));
     }

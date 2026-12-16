@@ -25,7 +25,7 @@ class CustomerController extends Controller
     private const TOTAL = "CAST(c.zenwel_total_sales + COALESCE((SELECT SUM(s.grand_total) FROM sales s WHERE s.customer_id = c.id AND s.status = 'completed' AND s.origin = 'pos'), 0) AS SIGNED)";
     private const KUNJUNGAN_AKHIR = "NULLIF(GREATEST(COALESCE(c.zenwel_last_visit_at, '1970-01-01'), COALESCE((SELECT MAX(s.sold_at) FROM sales s WHERE s.customer_id = c.id AND s.status = 'completed' AND s.origin = 'pos'), '1970-01-01')), '1970-01-01')";
 
-    public const REFERENSI = ['point_ledger', 'birthday_claims', 'appointments', 'sales', 'voucher_codes', 'shop_orders', 'member_accounts', 'zenwel_points'];
+    public const REFERENSI = ['point_ledger', 'birthday_claims', 'birthday_wa_sent', 'appointments', 'sales', 'voucher_codes', 'shop_orders', 'member_accounts', 'zenwel_points'];
 
     private const SALDO = '(SELECT CAST(COALESCE(SUM(l.points), 0) AS SIGNED) FROM point_ledger l WHERE l.customer_id = c.id)';
 

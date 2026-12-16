@@ -16,10 +16,11 @@ class WaController extends Controller
         'konfirmasi' => ['label' => 'Konfirmasi reservasi', 'sub' => 'Setelah agenda disimpan', 'vars' => ['nama', 'cabang', 'tanggal', 'jam', 'layanan', 'terapis']],
         'pengingat' => ['label' => 'Pengingat H-1', 'sub' => 'Daftar "Reservasi besok"', 'vars' => ['nama', 'cabang', 'tanggal', 'jam', 'layanan', 'terapis']],
         'voucher' => ['label' => 'Kode voucher', 'sub' => 'Dari struk penjualan voucher', 'vars' => ['nama', 'kode', 'berlaku', 'cabang']],
+        'ulang_tahun' => ['label' => 'Ulang tahun member', 'sub' => 'Kartu "Ulang tahun hari ini" di Beranda', 'vars' => ['nama', 'cabang', 'treatment', 'berlaku']],
     ];
 
     // Contoh isian untuk pratinjau; nanti diganti data agenda terakhir bila sudah ada.
-    private const SAMPLE = ['nama' => 'Rina Wijaya', 'tanggal' => 'Kam, 26 Nov 2026', 'jam' => '14.00', 'layanan' => 'Balinese Massage 90 menit', 'terapis' => 'Laila', 'kode' => 'KEV-7H2K-9PQM', 'berlaku' => '18 Feb 2027'];
+    private const SAMPLE = ['nama' => 'Rina Wijaya', 'tanggal' => 'Kam, 26 Nov 2026', 'jam' => '14.00', 'layanan' => 'Balinese Massage 90 menit', 'terapis' => 'Laila', 'kode' => 'KEV-7H2K-9PQM', 'berlaku' => '18 Feb 2027', 'treatment' => 'Balinese Massage 60 menit'];
 
     public function index()
     {

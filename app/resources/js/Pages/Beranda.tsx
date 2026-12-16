@@ -1,10 +1,10 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import type { CabangOpt } from '@/Components/CabangScope';
 import { visit } from '@/Components/Filter';
 import { Badge, Icon } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
-import { num, rp, rpRingkas, tglHari, tglLokal } from '@/lib/format';
+import { hpTampil, num, rp, rpRingkas, tglHari, tglLokal } from '@/lib/format';
 import { BulanPills, CabangPill, KpiCard, SelectPill, type Tone } from '@/Pages/Analitik/shared';
 import type { SharedProps } from '@/types';
 
@@ -12,10 +12,11 @@ type Seri = { tgl: string; penjualan: number; agenda: number };
 type Akan = { tgl: string; ok: number; batal: number };
 type Aktivitas = { id: number; status: string; customer: string; layanan: string | null; terapis: string | null; tambahan: number; nilai: number | null };
 type Top = { nama: string; n: number; arah: number };
+type Ultah = { id: number; nama: string; hp: string; cabang: string | null; klaim: boolean; terkirim: string | null; wa: string | null };
 type Props = {
     branches: CabangOpt[]; cabang: number | null; hari: number; dari: string; sampai: string;
     kartu: { penjualan: number; agenda: number; akan: number; ok: number; batal: number };
-    seri: Seri[]; akan: Akan[]; aktivitas: Aktivitas[]; layanan: Top[]; produk: Top[];
+    seri: Seri[]; akan: Akan[]; ultah: Ultah[]; aktivitas: Aktivitas[]; layanan: Top[]; produk: Top[];
 };
 
 const STATUS: Record<string, [string, 'green' | 'gold' | 'red' | 'blue' | 'grey']> = {
@@ -131,7 +132,34 @@ function Teratas({ judul, data }: { judul: string; data: Top[] }) {
     );
 }
 
-export default function Beranda({ branches, cabang, hari, dari, sampai, kartu, seri, akan, aktivitas, layanan, produk }: Props) {
+// Kartu "Ulang tahun hari ini": member yang berulang tahun. Tombol Kirim WA membuka wa.me berisi ajakan klaim benefit, lalu menandai baris (centang + jam)
+function UlangTahun({ ultah, semuaCabang, bisa }: { ultah: Ultah[]; semuaCabang: boolean; bisa: boolean }) {
+    return (
+        <section className="mt-5 rounded-3xl bg-white p-6">
+            <h2 className="text-[18px] font-semibold">Ulang tahun hari ini <span className="text-[14px] font-medium text-[#8C8C8C]">({ultah.length} member)</span></h2>
+            <p className="mb-2 text-[12px] text-[#8C8C8C]">Kirim ucapan lewat WA dan ajak klaim benefit ulang tahun.</p>
+            <div className="grid grid-cols-1 gap-x-8 md:grid-cols-2">
+                {ultah.map((u) => (
+                    <div key={u.id} className="flex items-center justify-between gap-3 border-b border-[#F0F0F0] py-2.5">
+                        <div className="min-w-0">
+                            <div className="truncate text-[14px] font-semibold">{u.nama}</div>
+                            <div className="truncate text-[12px] text-[#8C8C8C]">{hpTampil(u.hp)}{semuaCabang && u.cabang ? ` · ${u.cabang}` : ''}</div>
+                        </div>
+                        {u.terkirim
+                            ? <span className="flex shrink-0 items-center gap-1 text-[12px] font-medium text-[#2EAE74]"><Icon name="check" className="size-4" /> Terkirim {u.terkirim}</span>
+                            : u.klaim
+                                ? <span className="shrink-0 text-[12px] text-[#8C8C8C]">Sudah klaim</span>
+                                : u.wa && bisa
+                                    ? <a href={u.wa} target="_blank" rel="noreferrer" onClick={() => router.post(`/ultah/${u.id}`, {}, { preserveScroll: true, preserveState: true })} className="shrink-0 rounded-full bg-[#25B866] px-4 py-1.5 text-[13px] font-semibold text-white">Kirim WA</a>
+                                    : null}
+                    </div>
+                ))}
+            </div>
+        </section>
+    );
+}
+
+export default function Beranda({ branches, cabang, hari, dari, sampai, kartu, seri, akan, ultah, aktivitas, layanan, produk }: Props) {
     const bisaAgenda = usePage<SharedProps>().props.menu.some((m) => m.key === 'agenda'); // Owner hanya punya Beranda dan Analitik
     const periode = `${tglLokal(dari)} - ${tglLokal(sampai, true)}`;
     const cards: [string, string, string, string, Tone][] = [
@@ -168,6 +196,8 @@ export default function Beranda({ branches, cabang, hari, dari, sampai, kartu, s
             <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-5">
                 {cards.map(([label, nilai, ket, ikon, tone]) => <KpiCard key={label} label={label} value={nilai} sub={ket} icon={ikon} tone={tone} />)}
             </div>
+
+            {ultah.length > 0 && <UlangTahun ultah={ultah} semuaCabang={!cabang} bisa={bisaAgenda} />}
 
             <div className="mt-5 grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,3fr)] gap-5">
                 <section className="rounded-3xl bg-white p-6">

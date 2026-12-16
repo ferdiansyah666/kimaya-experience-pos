@@ -300,6 +300,7 @@ Route::middleware('auth')->group(function () {
     });
 
     Route::get('/', [BerandaController::class, 'index'])->middleware('akses:beranda')->name('beranda');
+    Route::post('ultah/{id}', [BerandaController::class, 'ultahTerkirim'])->whereNumber('id')->middleware('akses:agenda_ubah');
 
     // ---- Menu utama yang belum dibangun: halaman 'Segera'
     foreach (config('permissions.menus') as $key => $menu) {

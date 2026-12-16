@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Support\Setting;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -133,5 +134,61 @@ class BerandaTest extends TestCase
             ->where('layanan.0', ['nama' => 'Balinese 60', 'n' => 3, 'arah' => 1])
             ->where('produk.0', ['nama' => 'Balinese 60', 'n' => 2, 'arah' => 0])
             ->where('aktivitas.0.id', $ag)->where('aktivitas.0.layanan', 'Balinese 60')->where('aktivitas.0.nilai', 200000)->where('aktivitas.0.tambahan', 0));
+    }
+
+    // ---------- ulang tahun hari ini (26 Nov WIB)
+
+    private function member(string $nama, string $hp, ?string $lahir, ?int $cabang, ?string $kartu = 'MC-'): int
+    {
+        return DB::table('customers')->insertGetId(['name' => $nama, 'phone' => $hp, 'birth_date' => $lahir, 'branch_id' => $cabang, 'member_id' => $kartu ? $kartu.$hp : null, 'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    public function test_ulang_tahun_hanya_member_ber_hp_per_cabang_dengan_ajakan_klaim(): void
+    {
+        Setting::put('membership', [...Setting::get('membership'), 'birthday_variants' => [$this->a => $this->v]]);
+        $ina = $this->member('Ina Ultah', '6281100000001', '1990-11-26', $this->a);
+        $this->member('Bukan Member', '6281100000002', '1990-11-26', $this->a, null);                 // tanpa Magic Card
+        $this->member('Lain Hari', '6281100000003', '1990-11-27', $this->a);                          // lahir besok
+        $this->member('Cabang B', '6281100000004', '1985-11-26', $this->b);
+        $this->member('Tanpa Cabang', '6281100000005', '1985-11-26', null);
+
+        $this->actingAs($this->cs)->get('/')->assertInertia(fn (Assert $p) => $p
+            ->has('ultah', 1)->where('ultah.0.id', $ina)->where('ultah.0.terkirim', null)->where('ultah.0.klaim', false)
+            ->where('ultah.0.wa', fn ($u) => str_contains(rawurldecode($u), 'Ina Ultah') && str_contains(rawurldecode($u), 'Balinese Massage 60 menit') && str_contains(rawurldecode($u), '26 Des 2026') && str_contains(rawurldecode($u), 'Kimaya A')));
+
+        // Admin semua cabang melihat semuanya (termasuk yang tanpa cabang); cabang B belum mengatur treatment -> tulisan umum
+        $this->actingAs($this->admin)->get('/?cabang=0')->assertInertia(fn (Assert $p) => $p->has('ultah', 3)
+            ->where('ultah.0.wa', fn ($u) => str_contains(rawurldecode($u), 'treatment ulang tahun') && str_contains(rawurldecode($u), 'Kimaya B')));
+        $this->actingAs($this->admin)->get("/?cabang={$this->b}")->assertInertia(fn (Assert $p) => $p->has('ultah', 1));
+    }
+
+    public function test_ulang_tahun_ditandai_terkirim_dan_klaim_dan_owner_tidak_melihat(): void
+    {
+        $ina = $this->member('Ina Ultah', '6281100000001', '1990-11-26', $this->a);
+        $ani = $this->member('Ani Klaim', '6281100000002', '1991-11-26', $this->a);
+        DB::table('birthday_claims')->insert(['customer_id' => $ani, 'year' => 2026]);
+
+        $this->actingAs($this->cs)->post("/ultah/$ina")->assertRedirect();
+        $this->actingAs($this->cs)->post("/ultah/$ina")->assertRedirect();                          // dua kali tetap satu catatan
+        $this->assertSame(1, DB::table('birthday_wa_sent')->where('customer_id', $ina)->count());
+        $this->actingAs($this->cs)->get('/')->assertInertia(fn (Assert $p) => $p->where('ultah.0.nama', 'Ani Klaim')->where('ultah.0.klaim', true)
+            ->where('ultah.1.nama', 'Ina Ultah')->where('ultah.1.terkirim', fn ($t) => (bool) preg_match('/^\\d{2}\\.\\d{2}$/', (string) $t)));
+
+        // CS tidak bisa menandai member cabang lain
+        $b = $this->member('Cabang B', '6281100000004', '1985-11-26', $this->b);
+        $this->actingAs($this->cs)->post("/ultah/$b")->assertNotFound();
+        // Owner hanya memantau: tanpa kartu, tanpa aksi
+        $owner = User::factory()->create(['role' => 'owner']);
+        $this->actingAs($owner)->get('/')->assertInertia(fn (Assert $p) => $p->has('ultah', 0));
+        $this->actingAs($owner)->post("/ultah/$ina")->assertForbidden();
+    }
+
+    public function test_lahir_29_februari_dirayakan_28_februari_tahun_bukan_kabisat(): void
+    {
+        Carbon::setTestNow('2027-02-28 03:00:00');                                                   // 2027 bukan kabisat
+        $this->member('Kabisat', '6281100000009', '1992-02-29', $this->a);
+        $this->actingAs($this->cs)->get('/')->assertInertia(fn (Assert $p) => $p->has('ultah', 1)->where('ultah.0.nama', 'Kabisat'));
+        Carbon::setTestNow('2028-02-28 03:00:00');                                                   // 2028 kabisat: tunggu tanggal 29
+        $this->actingAs($this->cs)->get('/')->assertInertia(fn (Assert $p) => $p->has('ultah', 0));
     }
 }

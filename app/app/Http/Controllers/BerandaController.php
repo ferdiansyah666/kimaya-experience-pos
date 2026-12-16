@@ -4,7 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Support\Cabang;
 use App\Support\Jadwal;
+use App\Support\Member;
 use App\Support\Periode;
+use App\Support\Voucher;
+use App\Support\Wa;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -64,7 +67,7 @@ class BerandaController extends Controller
             'branches' => $request->user()->role === 'cs' ? DB::select('SELECT id, name FROM branches WHERE id = ?', [$cabang]) : DB::select('SELECT id, name FROM branches ORDER BY name'),
             'cabang' => $cabang, 'hari' => $n, 'dari' => $dari, 'sampai' => $hari,
             'kartu' => ['penjualan' => array_sum($jual), 'agenda' => array_sum($nilai), 'akan' => $ok + $batal, 'ok' => $ok, 'batal' => $batal],
-            'seri' => $seri, 'akan' => $akan,
+            'seri' => $seri, 'akan' => $akan, 'ultah' => $request->user()->role === 'owner' ? [] : $this->ultah($cabang),
             'aktivitas' => DB::select("SELECT a.id, a.status, a.start_at, c.name AS customer,
                     (SELECT v.name FROM appointment_items i JOIN service_variants v ON v.id = i.variant_id WHERE i.appointment_id = a.id ORDER BY i.start_at, i.id LIMIT 1) AS layanan,
                     (SELECT t.name FROM appointment_items i JOIN therapists t ON t.id = i.therapist_id WHERE i.appointment_id = a.id ORDER BY i.start_at, i.id LIMIT 1) AS terapis,
@@ -75,6 +78,47 @@ class BerandaController extends Controller
             'layanan' => $this->teratas('service', $a, $b, $pa, $pb, $cabang),
             'produk' => $this->teratas('product', $a, $b, $pa, $pb, $cabang),
         ]);
+    }
+
+    // Member yang ulang tahun hari ini (WIB), per cabang customer (cabang kosong = semua; customer tanpa cabang hanya muncul di semua cabang).
+    // Tiap baris membawa tautan wa.me dari template "ulang_tahun" yang mengajak klaim benefit; terkirim = jam WA ditekan, klaim = benefit tahun ini sudah dipakai.
+    // Lahir 29 Feb dirayakan 28 Feb pada tahun bukan kabisat (sama dengan Member::jendela).
+    private function ultah(?int $cabang): array
+    {
+        $h = Member::hariIni();
+        $hari = $h->month === 2 && $h->day === 28 && ! $h->isLeapYear() ? [28, 29] : [$h->day];
+        $rows = DB::select('SELECT c.id, c.name, c.phone, c.birth_date, c.branch_id, b.name AS cabang, w.sent_at,
+                (SELECT COUNT(*) FROM birthday_claims k WHERE k.customer_id = c.id AND k.year = ?) AS klaim
+            FROM customers c LEFT JOIN branches b ON b.id = c.branch_id LEFT JOIN birthday_wa_sent w ON w.customer_id = c.id AND w.year = ?
+            WHERE c.member_id IS NOT NULL AND c.phone IS NOT NULL AND MONTH(c.birth_date) = ? AND DAY(c.birth_date) IN ('.implode(',', array_fill(0, count($hari), '?')).')'
+            .($cabang ? ' AND c.branch_id = ?' : '').' ORDER BY c.name LIMIT 100', [$h->year, $h->year, $h->month, ...$hari, ...($cabang ? [$cabang] : [])]);
+
+        $treatment = [];   // per cabang: treatment gratis ulang tahun, atau tulisan umum bila cabang belum mengaturnya
+        return array_map(function ($c) use (&$treatment) {
+            $treatment[$c->branch_id] ??= ($v = Member::hadiahUltah($c->branch_id ? (int) $c->branch_id : null))
+                ? (($r = DB::selectOne('SELECT s.name, v.duration_min FROM service_variants v JOIN services s ON s.id = v.service_id WHERE v.id = ?', [$v])) ? "{$r->name} {$r->duration_min} menit" : 'treatment ulang tahun')
+                : 'treatment ulang tahun';
+
+            return [
+                'id' => $c->id, 'nama' => $c->name, 'hp' => $c->phone, 'cabang' => $c->cabang, 'klaim' => (int) $c->klaim > 0,
+                'terkirim' => $c->sent_at ? Jadwal::wib($c->sent_at)->format('H.i') : null,
+                'wa' => Wa::url($c->phone, Wa::pesan('ulang_tahun', [
+                    'nama' => $c->name, 'cabang' => $c->cabang ?? 'Kimaya Experience', 'treatment' => $treatment[$c->branch_id],
+                    'berlaku' => Voucher::tgl(Member::jendela($c->birth_date)['until'] ?? null),
+                ])),
+            ];
+        }, $rows);
+    }
+
+    // Dipanggil saat CS menekan Kirim WA: menandai member ini sudah diberi ucapan tahun ini (CS hanya member cabangnya)
+    public function ultahTerkirim(Request $request, int $id)
+    {
+        $u = $request->user();
+        $c = DB::selectOne('SELECT branch_id FROM customers WHERE id = ? AND member_id IS NOT NULL', [$id]);
+        abort_unless($c && ($u->role !== 'cs' || (int) $c->branch_id === (int) $u->branch_id), 404);
+        DB::insert('INSERT IGNORE INTO birthday_wa_sent (customer_id, year, sent_at, sent_by) VALUES (?, ?, NOW(), ?)', [$id, Member::hariIni()->year, $u->id]);
+
+        return back();
     }
 
     // 5 item terlaris (jumlah terjual) + arah dibanding periode sebelumnya yang sama panjang: naik 1, turun -1, sama 0
