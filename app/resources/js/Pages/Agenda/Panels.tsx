@@ -67,6 +67,8 @@ export function DetailPanel({ s, form, onClose }: { s: Detail; form: FormData | 
     const kurang = s.items.filter((i) => !bahanLengkap(i.bahan.map(String), i.pilihan));   // layanan yang bahannya belum dipilih: wajib diisi sebelum Mulai dikerjakan
     const langkah = tutup ? s.logs.map((l) => l.status) : (['booked', 'arrived', 'in_progress', 'done'] as const);
     const catatWa = () => router.post(`/agenda/${s.id}/wa`, { jenis: s.waJenis }, { preserveScroll: true, preserveState: true });
+    const [proses, setProses] = useState(false);   // tombol maju dikunci selama permintaan jalan: ketukan dobel tidak terkirim dua kali
+    const kirimMaju = () => router.post(`/agenda/${s.id}/maju`, {}, { preserveScroll: true, onStart: () => setProses(true), onFinish: () => setProses(false) });
 
     return (
         <Panel title="Detail agenda" sub={`${s.number} · ${sumberLabel(s.source)}`} onClose={onClose}>
@@ -181,7 +183,7 @@ export function DetailPanel({ s, form, onClose }: { s: Detail; form: FormData | 
                 <div className="mt-6 space-y-3">
                     {s.wa && <a href={s.wa} target="_blank" rel="noreferrer" onClick={catatWa} className="grid h-12 place-items-center rounded-2xl bg-[#E3F6EC] text-[14px] font-semibold text-[#2EAE74]">{s.waJenis === 'konfirmasi' ? 'Kirim WA konfirmasi' : 'Kirim WA pengingat'}</a>}
                     <div className="grid grid-cols-2 gap-3">
-                        {maju && <button onClick={() => (s.status === 'arrived' && kurang.length > 0 ? setModal('mulai') : router.post(`/agenda/${s.id}/maju`, {}, { preserveScroll: true }))} className="h-12 rounded-full border border-pri text-[14px] font-semibold text-pri">{maju}</button>}
+                        {maju && <button disabled={proses} onClick={() => (s.status === 'arrived' && kurang.length > 0 ? setModal('mulai') : kirimMaju())} className="h-12 rounded-full border border-pri text-[14px] font-semibold text-pri disabled:opacity-60">{maju}</button>}
                         {s.bayar && auth.user?.role === 'cs' && <a href={`/kasir?agenda=${s.id}`} className="grid h-12 place-items-center rounded-full bg-pri text-[14px] font-semibold text-white">Bayar</a>}
                     </div>
                 </div>
@@ -321,6 +323,7 @@ function MulaiModal({ s, items, onClose }: { s: Detail; items: Detail['items']; 
     const [bahan, setBahan] = useState<Record<number, string[]>>(() => Object.fromEntries(items.map((i) => [i.id, i.bahan.map(String)])));
     const lengkap = items.every((i) => bahanLengkap(bahan[i.id] ?? [], i.pilihan));
     const kirim = Object.fromEntries(Object.entries(bahan).map(([k, v]) => [k, v.map(Number)]));
+    const [proses, setProses] = useState(false);   // kunci tombol selama permintaan jalan (ketukan dobel di layar sentuh)
     return (
         <Modal title="Pilih bahan treatment" sub={`${s.customer.name} · wajib diisi sebelum mulai dikerjakan`} onClose={onClose}>
             <div className="space-y-3">
@@ -332,7 +335,7 @@ function MulaiModal({ s, items, onClose }: { s: Detail; items: Detail['items']; 
             </div>
             <div className="mt-5 grid grid-cols-2 gap-3">
                 <Btn tone="line" onClick={onClose}>Batal</Btn>
-                <Btn disabled={!lengkap} onClick={() => router.post(`/agenda/${s.id}/maju`, { bahan: kirim }, { preserveScroll: true, onSuccess: onClose })}>Mulai dikerjakan</Btn>
+                <Btn disabled={!lengkap || proses} onClick={() => router.post(`/agenda/${s.id}/maju`, { bahan: kirim }, { preserveScroll: true, onStart: () => setProses(true), onSuccess: onClose, onFinish: () => setProses(false) })}>Mulai dikerjakan</Btn>
             </div>
         </Modal>
     );

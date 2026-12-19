@@ -138,7 +138,7 @@ class AgendaController extends Controller
         if ($a->status === 'in_progress' && $this->dibayar($id)) {
             $next = 'done';   // sudah dibayar dari kasir: tidak ada pembayaran lagi yang menutupnya
         }
-        abort_unless($next, 422, 'Status agenda ini tidak bisa dimajukan.');
+        abort_unless($next, 422, 'Status agenda ini sudah berubah (mungkin sudah diproses). Tekan F5 untuk melihat status terbaru.');
         // bahan[itemId] = daftar product_id (satu per kelompok bahan pilihan), diisi dari pop-up Mulai dikerjakan
         $d = $request->validate(['bahan' => 'nullable|array', 'bahan.*' => 'nullable', 'bahan.*.*' => 'nullable|integer']);
         // per layanan: daftar product_id (satu per kelompok bahan); satu angka = format lama, tetap diterima

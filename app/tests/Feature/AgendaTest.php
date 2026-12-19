@@ -315,6 +315,19 @@ class AgendaTest extends TestCase
         $this->assertSame(['arrived', 'in_progress'], DB::table('appointment_logs')->where('appointment_id', $id)->orderBy('id')->pluck('status')->all());
     }
 
+    // Klik ke-2 (ketukan dobel) ditolak server; dari layar (Inertia) pesannya kembali sebagai errors.aksi, bukan halaman "Oops" 422 mentah
+    public function test_penolakan_dari_layar_kembali_sebagai_pesan_bukan_halaman_error(): void
+    {
+        $this->as('cs');
+        $id = $this->agenda('10:00', 60, 'in_progress');
+
+        $this->post("/agenda/$id/maju")->assertStatus(422);   // permintaan biasa (bukan dari layar) tetap 422
+        $this->withHeader('X-Inertia', 'true')->post("/agenda/$id/maju")   // header ini menempel ke permintaan berikutnya, jadi paling akhir
+            ->assertRedirect()
+            ->assertSessionHasErrors('aksi');
+        $this->assertStringContainsString('F5', session('errors')->first('aksi'));
+    }
+
     public function test_batal_cukup_konfirmasi_tanpa_alasan_dan_mengikuti_aturan_status(): void
     {
         $cs = $this->as('cs');

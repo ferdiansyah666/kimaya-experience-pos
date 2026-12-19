@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import UlangTahunPopup from '@/Components/UlangTahunPopup';
 import { icons } from '@/lib/icons';
 import type { SharedProps } from '@/types';
@@ -9,8 +9,11 @@ const ROLE_LABEL = { cs: 'CS', admin: 'Admin', owner: 'Owner' };
 // Sidebar: ikon saja (80px), tombol > melebarkan jadi ikon + nama menu (240px); pilihan diingat di localStorage. Isi menu dari props `menu` (sudah difilter per role di server).
 // Di bawah lg (1024px) sidebar disembunyikan: bar atas dengan tombol menu membukanya sebagai laci (selalu lebar); laci tertutup sendiri saat pindah halaman karena layout dipasang ulang.
 export default function AppLayout({ title, subtitle, action, back, children }: { title: string; subtitle?: ReactNode; action?: ReactNode; back?: { href: string; label: string }; children?: ReactNode }) {
-    const { auth, menu } = usePage<SharedProps>().props;
+    const { auth, menu, errors } = usePage<SharedProps>().props;
     const user = auth.user!;
+    // pesan penolakan server (abort 422) dari klik tombol; hilang bila ditutup atau saat pindah/ulang permintaan
+    const [aksiTutup, setAksiTutup] = useState('');
+    useEffect(() => router.on('start', () => setAksiTutup('')), []);
     const path = usePage().url.split('?')[0];
     const [buka, setBuka] = useState(() => typeof localStorage !== 'undefined' && localStorage.getItem('sidebar') === 'lebar');
     const ubah = () => { localStorage.setItem('sidebar', buka ? 'ikon' : 'lebar'); setBuka(!buka); };
@@ -69,6 +72,12 @@ export default function AppLayout({ title, subtitle, action, back, children }: {
                 <div className="mt-4 sm:mt-6">{children}</div>
             </main>
             <UlangTahunPopup />
+            {errors.aksi && aksiTutup !== errors.aksi && (
+                <div role="alert" className="fixed inset-x-4 top-4 z-[60] mx-auto flex max-w-md items-start gap-3 rounded-2xl border border-[#F3C9C5] bg-[#FDECEA] p-4 text-[13px] text-[#9B2C22] shadow-lg">
+                    <span className="min-w-0 flex-1">{errors.aksi}</span>
+                    <button onClick={() => setAksiTutup(errors.aksi)} className="shrink-0 font-semibold">Tutup</button>
+                </div>
+            )}
         </div>
     );
 }

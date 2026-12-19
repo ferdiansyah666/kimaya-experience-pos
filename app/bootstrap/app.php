@@ -4,6 +4,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -23,4 +24,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+        // abort(422, 'pesan') dari aksi Inertia (klik tombol): pesannya tampil di layar lewat errors.aksi, bukan halaman "Oops" mentah
+        $exceptions->render(fn (HttpException $e, Request $request) => $request->header('X-Inertia') && $e->getStatusCode() === 422
+            ? back()->withErrors(['aksi' => $e->getMessage()])
+            : null);
     })->create();
