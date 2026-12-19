@@ -977,4 +977,71 @@ class VoucherTest extends TestCase
             $this->assertStringContainsString(rawurlencode('semua cabang'), $wa);
         });
     }
+
+    // ---------- voucher untuk produk
+
+    protected function produkTpl(array $o, array $layanan = []): string
+    {
+        $id = $this->tpl($o, $layanan);
+        DB::table('voucher_template_products')->insert(['template_id' => $id, 'product_id' => $this->produk]);
+
+        return $this->kode($id);
+    }
+
+    public function test_template_menyimpan_produk_berlaku_dan_gratis_boleh_hanya_produk(): void
+    {
+        $this->actingAs($this->admin);
+        $dasar = ['name' => 'Lotion 30K', 'type' => 'nominal', 'value' => 30000, 'sell_price' => 30000, 'validity_mode' => 'days', 'validity_days' => 30, 'branch_scope' => 'all', 'service_scope' => 'all', 'products' => [$this->produk], 'is_active' => true];
+        $this->post('/voucher/template', $dasar)->assertSessionDoesntHaveErrors();
+        $id = (int) DB::table('voucher_templates')->where('name', 'Lotion 30K')->value('id');
+        $this->assertSame([$this->produk], DB::table('voucher_template_products')->where('template_id', $id)->pluck('product_id')->map(fn ($x) => (int) $x)->all());
+        $this->get("/voucher/template/$id")->assertInertia(fn (Assert $p) => $p->where('template.products', [$this->produk])->has('produk', 1));
+        $this->get('/voucher/template')->assertInertia(fn (Assert $p) => $p->where('templates.rows.0.layanan', 'Body Lotion'));
+
+        // edit tanpa produk = baris produk dihapus
+        $this->put("/voucher/template/$id", [...$dasar, 'products' => []])->assertSessionDoesntHaveErrors();
+        $this->assertSame(0, DB::table('voucher_template_products')->where('template_id', $id)->count());
+
+        // gratis cukup produk; produk yang tidak dijual ditolak; gift mengabaikan produk
+        $this->post('/voucher/template', [...$dasar, 'name' => 'Gratis Lotion', 'type' => 'free_treatment', 'value' => null])->assertSessionDoesntHaveErrors();
+        $this->post('/voucher/template', [...$dasar, 'name' => 'Gratis Kosong', 'type' => 'free_treatment', 'value' => null, 'products' => [], 'service_scope' => 'some', 'services' => []])->assertSessionHasErrors('services');
+        $bahan = DB::table('products')->insertGetId(['sku' => 'B-1', 'name' => 'Oil Bahan', 'unit' => 'ml', 'is_sellable' => false, 'created_at' => now(), 'updated_at' => now()]);
+        $this->post('/voucher/template', [...$dasar, 'name' => 'Bahan', 'products' => [$bahan]])->assertSessionHasErrors('products.0');
+        $this->post('/voucher/template', [...$dasar, 'name' => 'Gift', 'type' => 'gift', 'value' => null, 'min_amount' => 100000])->assertSessionDoesntHaveErrors();
+        $gift = (int) DB::table('voucher_templates')->where('name', 'Gift')->value('id');
+        $this->assertSame(0, DB::table('voucher_template_products')->where('template_id', $gift)->count());
+    }
+
+    public function test_voucher_khusus_produk_hanya_memotong_produk_di_keranjang(): void
+    {
+        $lotion = ['type' => 'product', 'product_id' => $this->produk, 'qty' => 1];
+        $cek = fn (string $kode, array $items) => $this->hitung(['customer_id' => $this->cust, 'items' => $items, 'payments' => [$this->vc($kode)]])['vouchers'][0];
+
+        // nominal: dibatasi harga produk (Rp50.000), layanan di keranjang tidak ikut dipotong
+        $this->assertSame(30000, $cek($this->produkTpl(['value' => 30000]), [$this->layanan(), $lotion])['amount']);
+        $v = $cek($this->produkTpl(['value' => 80000]), [$this->layanan(), $lotion]);
+        $this->assertSame([50000, 30000], [$v['amount'], $v['hangus']]);
+        $this->assertStringContainsString('Tidak ada produk di keranjang', $cek($this->produkTpl(['value' => 30000]), [$this->layanan()])['error']);
+
+        // persen hanya dari produk; gratis = 1 unit produk
+        $this->assertSame(10000, $cek($this->produkTpl(['type' => 'percent', 'value' => 20]), [$this->layanan(), $lotion])['amount']);
+        $this->assertSame(50000, $cek($this->produkTpl(['type' => 'free_treatment', 'value' => null]), [$this->layanan(), [...$lotion, 'qty' => 2]])['amount']);
+
+        // treatment + produk: keduanya berlaku, layanan lain tidak
+        $campur = $this->produkTpl(['type' => 'percent', 'value' => 10], [[$this->scrub, null]]);
+        $this->assertSame(20000, $cek($campur, [$this->layanan(), $this->layanan($this->vScrub), $lotion])['amount']);
+
+        // kode lama (syarat tanpa kunci products) tetap seperti sebelumnya: layanan saja
+        $lama = $this->kode($this->tpl(['type' => 'percent', 'value' => 10]));
+        $terms = json_decode(DB::table('voucher_codes')->where('code', $lama)->value('terms'), true);
+        unset($terms['products']);
+        DB::table('voucher_codes')->where('code', $lama)->update(['terms' => json_encode($terms)]);
+        $this->assertSame(20000, $cek($lama, [$this->layanan(), $lotion])['amount']);
+
+        // dibayar sungguhan: faktur jadi, kode terpakai
+        $kode = $this->produkTpl(['value' => 30000]);
+        $this->bayar(['customer_id' => $this->cust, 'items' => [$lotion], 'payments' => [$this->vc($kode), ['method_id' => $this->metode('cash'), 'amount' => 27750]]]);
+        $this->assertSame('used', DB::table('voucher_codes')->where('code', $kode)->value('status'));
+    }
 }
+

@@ -13,12 +13,13 @@ type Props = {
         sell_price: number | null; normal_price: number | null; min_amount: number | null; max_amount: number | null; quota: number | null; sale_start_date: string | null; sale_end_date: string | null;
         cs_commission: boolean; compliment: boolean;
         validity_mode: 'days' | 'date'; validity_days: number | null; valid_until: string | null; is_active: boolean;
-        branch_ids: number[] | null; services: { service_id: number; variant_ids: number[] | null }[] | null;
+        branch_ids: number[] | null; services: { service_id: number; variant_ids: number[] | null }[] | null; products: number[];
     } | null;
     branches: { id: number; name: string }[];
     komisiVoucher: { type: 'percent' | 'fixed'; value: number } | null;   // aturan cakupan Voucher di menu Komisi
     // layanan milik cabang: per cabang -> kategori -> layanan
     layanan: { id: number; kategori: { name: string; services: { id: number; name: string; variants: Varian[] }[] }[] }[];
+    produk: { id: number; name: string; price: number }[];   // produk yang dijual, berlaku di semua cabang
 };
 
 const Rupiah = InputRp;   // komponen bersama di Components/ui
@@ -51,9 +52,11 @@ const Judul = ({ label, children, hint }: { label: string; children: ReactNode; 
     <div><div className="text-[13px] font-medium">{label}</div><div className="mt-1">{children}</div>{hint && <p className="mt-1 text-[12px] text-[#8C8C8C]">{hint}</p>}</div>
 );
 
-export default function Form({ template: t, branches, layanan, komisiVoucher: kv }: Props) {
+export default function Form({ template: t, branches, layanan, produk, komisiVoucher: kv }: Props) {
     const [q, setQ] = useState('');
     const [pilihBuka, setPilihBuka] = useState(false);
+    const [qp, setQp] = useState('');
+    const [produkBuka, setProdukBuka] = useState(false);
     const semua = layanan.flatMap((b) => b.kategori.flatMap((k) => k.services.map((sv) => ({ ...sv, branch_id: b.id }))));
     const semuaVarian = (id: number) => semua.find((sv) => sv.id === id)?.variants.map((v) => v.id) ?? [];
     const awalLayanan: Record<number, number[]> = {};
@@ -65,6 +68,7 @@ export default function Form({ template: t, branches, layanan, komisiVoucher: kv
         validity_mode: t?.validity_mode ?? 'days', validity_days: String(t?.validity_days ?? 90), valid_until: t?.valid_until ?? '',
         branch_ids: t?.branch_ids ?? ([] as number[]),   // kosong = semua cabang
         selected: awalLayanan, is_active: t?.is_active ?? true,   // tanpa layanan terpilih = semua layanan
+        products: t?.products ?? ([] as number[]),   // produk berlaku; hanya produk terpilih (tanpa treatment) = voucher khusus produk itu
         cs_commission: t?.cs_commission ?? false,
         compliment: t?.compliment ?? false,   // E-Gift Compliment: type tetap gift (saldo) / free_treatment (treatment), selalu gratis
     });
@@ -90,8 +94,10 @@ export default function Form({ template: t, branches, layanan, komisiVoucher: kv
         validity_mode: d.validity_mode, validity_days: d.validity_mode === 'days' ? ke(d.validity_days) : null, valid_until: d.validity_mode === 'date' ? d.valid_until || null : null,
         branch_scope: d.branch_ids.length ? 'some' : 'all', branch_ids: d.branch_ids,
         // ada centang (walau di cabang yang kini tidak berlaku) tetap "pilih layanan": server menolak bila kosong, tidak diam-diam jadi semua layanan
-        service_scope: !gift && (free || adaPilihan(d)) ? 'some' : 'all',
+        // gratis tanpa treatment boleh asal ada produk
+        service_scope: !gift && (adaPilihan(d) || (free && !d.products.length)) ? 'some' : 'all',
         services: gift ? [] : Object.entries(d.selected).filter(([id, v]) => v.length && berlakuDi(d).includes(milik(Number(id)))).map(([id, variants]) => ({ service_id: Number(id), variants })), is_active: d.is_active,
+        products: gift ? [] : d.products,
     }));
 
     const setLayanan = (id: number, ids: number[]) => setData('selected', { ...data.selected, [id]: ids });
@@ -106,14 +112,18 @@ export default function Form({ template: t, branches, layanan, komisiVoucher: kv
         const durasi = rows.length === 1 && ids(rows[0].id).length < rows[0].variants.length ? rows[0].variants.filter((v) => ids(rows[0].id).includes(v.id)).map((v) => v.duration_min).join(', ') + ' menit' : 'semua durasi';
         return { nama, rows, ket: cabangBerlaku.length > 1 ? `${rows.length} cabang` : durasi };
     });
+    const toggleProduk = (id: number) => setData('products', data.products.includes(id) ? data.products.filter((x) => x !== id) : [...data.products, id]);
+    const produkDipilih = produk.filter((p) => data.products.includes(p.id));
     const hapusChip = (rows: typeof terpilih) => setData('selected', { ...data.selected, ...Object.fromEntries(rows.map((r) => [r.id, []])) });
 
     // ---------- ringkasan
     const jual = Number(data.sell_price) || 0;
     const coret = Number(data.normal_price) || 0;
     const hemat = jual && coret > jual ? Math.round((1 - jual / coret) * 100) : 0;
-    const potongan = gift ? `Saldo ${rp(Number(data.min_amount) || 0)}, dipakai bertahap` : free ? 'Gratis 1 treatment' : `Potongan ${nilaiTeks(data.type, Number(data.value) || 0, Number(data.max_discount) || null)}`;
-    const untuk = gift ? 'Semua layanan & produk' : !free && !terpilih.length ? 'Semua layanan' : chip.map((c) => c.nama).join(', ') || 'Pilih layanan';
+    const potongan = gift ? `Saldo ${rp(Number(data.min_amount) || 0)}, dipakai bertahap` : free ? (terpilih.length || !produkDipilih.length ? 'Gratis 1 treatment' : 'Gratis 1 produk') : `Potongan ${nilaiTeks(data.type, Number(data.value) || 0, Number(data.max_discount) || null)}`;
+    // tanpa treatment terpilih: semua layanan, kecuali bila ada produk terpilih (voucher khusus produk)
+    const untuk = gift ? 'Semua layanan & produk'
+        : [...(terpilih.length ? chip.map((c) => c.nama) : !free && !produkDipilih.length ? ['Semua layanan'] : []), ...produkDipilih.map((p) => p.name)].join(', ') || 'Pilih treatment atau produk';
     const cabangTeks = data.branch_ids.length ? branches.filter((b) => data.branch_ids.includes(b.id)).map((b) => pendek(b.name)).join(', ') : 'Semua cabang';
     const berlaku = data.validity_mode === 'days' ? `${data.validity_days || 0} hari sejak terbit` : data.valid_until ? `s/d ${tglLokal(data.valid_until, true)}` : '-';
     const periode = data.sale_start_date || data.sale_end_date
@@ -230,8 +240,37 @@ export default function Form({ template: t, branches, layanan, komisiVoucher: kv
                                 </div>
                             )}
                             <p className="mt-2 text-[12px] text-[#8C8C8C]">
-                                {free ? 'Voucher gratis treatment wajib memilih layanan yang berlaku.' : 'Kosong = berlaku untuk semua layanan.'} Varian yang tidak dicentang tidak bisa dipakai (tidak ada upgrade durasi).
+                                {free ? 'Voucher gratis wajib memilih treatment atau produk yang berlaku.' : 'Treatment dan produk kosong = berlaku untuk semua layanan.'} Varian yang tidak dicentang tidak bisa dipakai (tidak ada upgrade durasi).
                             </p>
+                        </div>
+
+                        <div>
+                            <div className="text-[13px] font-medium">Produk</div>
+                            <div className="mt-1 flex flex-wrap gap-2">
+                                {produkDipilih.map((p) => (
+                                    <span key={p.id} className="inline-flex items-center gap-2 rounded-xl bg-[#F4F4F4] px-3 py-2 text-[13px]">
+                                        <b className="font-semibold">{p.name}</b><span className="text-[#8C8C8C]">{rp(p.price)}</span>
+                                        <button type="button" onClick={() => toggleProduk(p.id)} className="text-[#8C8C8C] hover:text-[#E5483B]" aria-label={`Hapus ${p.name}`}>x</button>
+                                    </span>
+                                ))}
+                                <button type="button" onClick={() => setProdukBuka(!produkBuka)} className="h-9 rounded-xl border border-[#DADADA] px-3 text-[13px] font-medium hover:border-pri hover:text-pri">{produkBuka ? 'Tutup daftar' : '+ Pilih produk'}</button>
+                            </div>
+                            {err('products') && <p className="mt-2 text-[12px] text-[#E5483B]">{err('products')}</p>}
+                            {produkBuka && (
+                                <div className="mt-3 rounded-2xl border border-[#EEE] p-4">
+                                    <CariLokal value={qp} onChange={setQp} placeholder="Cari produk" />
+                                    <div className="mt-3 max-h-[360px] space-y-2 overflow-y-auto rounded-2xl bg-[#F8F8F8] p-4">
+                                        {produk.length === 0 && <p className="text-[13px] text-[#8C8C8C]">Belum ada produk yang dijual.</p>}
+                                        {produk.filter((p) => cocok(p.name, qp)).map((p) => (
+                                            <label key={p.id} className="flex items-center gap-3 text-[14px] font-medium">
+                                                <input type="checkbox" className="size-5 accent-[#2563EB]" checked={data.products.includes(p.id)} onChange={() => toggleProduk(p.id)} />
+                                                <span className="flex-1">{p.name}</span><span className="text-[13px] font-normal text-[#8C8C8C]">{rp(p.price)}</span>
+                                            </label>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                            <p className="mt-2 text-[12px] text-[#8C8C8C]">Pilih bila voucher berlaku untuk produk tertentu. Hanya produk yang dipilih (tanpa treatment) = voucher khusus produk itu.</p>
                         </div>
                         </>)}
                     </Bagian>

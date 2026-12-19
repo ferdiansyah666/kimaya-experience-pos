@@ -72,7 +72,7 @@ export default function Cek({ kode, detail: d, galat, terakhir }: Props) {
                             </div>
                             <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4">
                                 <Info label="Tipe & nilai">{d.nilai}</Info>
-                                <Info label="Treatment berlaku">{d.layanan}</Info>
+                                <Info label="Berlaku untuk">{d.layanan}</Info>
                                 <Info label="Cabang berlaku">{d.cabang}</Info>
                                 <Info label="Asal">{d.asal.jenis === 'Dijual' ? <>Dijual &middot; <Link href={`/customer/faktur/${d.asal.sale_id}`} className="text-pri">{d.asal.invoice}</Link></> : <>Gratis &middot; oleh {d.asal.oleh}{d.asal.alasan && <span className="block text-[12px] font-normal text-[#8C8C8C]">{d.asal.alasan}</span>}</>}</Info>
                                 <Info label="Diterbitkan">{d.terbit} &middot; oleh {d.issuer}</Info>

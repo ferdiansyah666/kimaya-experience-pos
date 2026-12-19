@@ -80,7 +80,8 @@ class Voucher
 
     // ---------------------------------------------------------------- template dan penerbitan
 
-    // Salinan syarat template: type, value, max_discount, min_transaction, branch_ids (null = semua), services (null = semua)
+    // Salinan syarat template: type, value, max_discount, min_transaction, branch_ids (null = semua), services (null = semua),
+    // products (null = tidak dibatasi produk; berisi id produk = voucher hanya untuk layanan/produk yang dipilih)
     public static function syarat(object $t): array
     {
         $svc = null;
@@ -102,6 +103,7 @@ class Voucher
             'min_transaction' => $t->min_transaction === null ? null : (int) $t->min_transaction,
             'branch_ids' => $t->all_branches ? null : array_map('intval', array_column(DB::select('SELECT branch_id FROM voucher_template_branches WHERE template_id = ?', [$t->id]), 'branch_id')),
             'services' => $svc,
+            'products' => array_map('intval', array_column(DB::select('SELECT product_id FROM voucher_template_products WHERE template_id = ? ORDER BY product_id', [$t->id]), 'product_id')) ?: null,
             'description' => $t->description,
             'compliment' => (bool) ($t->is_compliment ?? false),   // E-Gift Compliment: label saja, aturan pakai = tipe dasarnya
         ];
@@ -154,7 +156,7 @@ class Voucher
     public static function terbitOnline(object $item, array $terms, string $berlaku, array $o): void
     {
         $nama = $terms['name'];
-        $syarat = array_intersect_key($terms, array_flip(['type', 'value', 'max_discount', 'min_transaction', 'branch_ids', 'services', 'description']));
+        $syarat = array_intersect_key($terms, array_flip(['type', 'value', 'max_discount', 'min_transaction', 'branch_ids', 'services', 'products', 'description']));
         $gift = $syarat['type'] === 'gift';
         if ($gift) {
             $syarat['value'] = (int) $item->price;   // nominal gift = harga varian toko
@@ -203,6 +205,18 @@ class Voucher
 
             return $nama.' '.implode('/', $durasi);
         }, $services)));
+    }
+
+    // Teks "berlaku untuk" dari syarat: layanan, ditambah nama produk bila voucher dibatasi produk
+    public static function untukTeks(array $t): string
+    {
+        $produk = $t['products'] ?? null;   // kode lama tidak punya kunci ini
+        if ($produk === null) {
+            return self::layananTeks($t['services']);
+        }
+        $nama = implode(', ', DB::table('products')->whereIn('id', $produk)->orderBy('name')->pluck('name')->all());
+
+        return $t['services'] === null ? $nama : self::layananTeks($t['services']).', '.$nama;
     }
 
     // "90 hari" atau "s/d 31 Des 2026"
@@ -258,10 +272,16 @@ class Voucher
             return $tolak('Minimal transaksi Rp '.number_format($t['min_transaction'], 0, ',', '.').'.');
         }
 
-        $layanan = array_filter($lines, fn ($l) => $l['type'] === 'service');
-        $berlaku = $t['services'] === null ? $layanan : array_filter($layanan, fn ($l) => self::cocok($t['services'], $l));
-        if ($t['services'] !== null && ! $berlaku) {
-            return $tolak('Tidak ada layanan di keranjang yang berlaku untuk voucher ini.');
+        // baris berlaku: tanpa batasan = semua layanan; dibatasi = layanan dan/atau produk yang dipilih di template
+        $produk = $t['products'] ?? null;   // kode lama tidak punya kunci ini = tidak dibatasi produk
+        $dibatasi = $t['services'] !== null || $produk !== null;
+        $berlaku = array_filter($lines, fn ($l) => match ($l['type']) {
+            'service' => $t['services'] === null ? $produk === null : self::cocok($t['services'], $l),
+            'product' => $produk !== null && in_array((int) $l['item_id'], $produk, true),
+            default => false,
+        });
+        if ($dibatasi && ! $berlaku) {
+            return $tolak('Tidak ada '.($produk === null ? 'layanan' : ($t['services'] === null ? 'produk' : 'layanan atau produk')).' di keranjang yang berlaku untuk voucher ini.');
         }
         $net = fn (array $ls) => array_sum(array_column($ls, 'net'));
         // potongan dibagi berurutan ke layanan berlaku, supaya voucher berikutnya hanya memotong sisanya
@@ -285,10 +305,10 @@ class Voucher
                 $potong = min($potong, $minta);
             }
         } elseif ($t['type'] === 'nominal') {
-            // dibatasi total layanan berlaku bila voucher dibatasi treatment
-            $potong = min($t['value'], $t['services'] === null ? $batas : min($batas, $net($berlaku)));
+            // dibatasi total baris berlaku bila voucher dibatasi treatment/produk
+            $potong = min($t['value'], $dibatasi ? min($batas, $net($berlaku)) : $batas);
             $info['hangus'] = max(0, $t['value'] - $potong);
-            $info['pakai'] = $t['services'] === null ? [] : $bagi($potong);
+            $info['pakai'] = $dibatasi ? $bagi($potong) : [];
         } elseif ($t['type'] === 'percent') {
             if (! $berlaku) {
                 return $tolak('Voucher persen hanya untuk layanan; keranjang belum punya layanan.');

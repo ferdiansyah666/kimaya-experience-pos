@@ -41,7 +41,7 @@ class VoucherController extends Controller
 
             return ['id' => (int) $t->id, 'name' => $t->name, 'type' => $t->type, 'value' => $t->value, 'max_discount' => $t->max_discount, 'sell_price' => $t->sell_price,
                 'min_amount' => $t->min_amount, 'max_amount' => $t->max_amount, 'compliment' => (bool) $t->is_compliment,
-                'masa' => Voucher::masaTeks($t), 'layanan' => Voucher::layananTeks($s['services']), 'cabang' => ucfirst(Voucher::cabangTeks($s)), 'is_active' => (bool) $t->is_active];
+                'masa' => Voucher::masaTeks($t), 'layanan' => Voucher::untukTeks($s), 'cabang' => ucfirst(Voucher::cabangTeks($s)), 'is_active' => (bool) $t->is_active];
         }, $data['rows']);
 
         $hari = Voucher::hariIni();
@@ -79,7 +79,7 @@ class VoucherController extends Controller
                 'sale_start_date' => $t->sale_start_date, 'sale_end_date' => $t->sale_end_date, 'type' => $t->type, 'value' => $t->value, 'max_discount' => $t->max_discount, 'min_transaction' => $t->min_transaction, 'sell_price' => $t->sell_price,
                 'min_amount' => $t->min_amount, 'max_amount' => $t->max_amount, 'cs_commission' => (bool) $t->cs_commission, 'compliment' => (bool) $t->is_compliment,
                 'validity_mode' => $t->validity_mode, 'validity_days' => $t->validity_days, 'valid_until' => $t->valid_until, 'is_active' => (bool) $t->is_active,
-                'branch_ids' => $s['branch_ids'], 'services' => $s['services'],
+                'branch_ids' => $s['branch_ids'], 'services' => $s['services'], 'products' => $s['products'] ?? [],
             ];
         }
         $varian = collect(DB::select('SELECT id, service_id, name, duration_min FROM service_variants WHERE is_active = 1 ORDER BY duration_min, id'))->groupBy('service_id');
@@ -94,6 +94,8 @@ class VoucherController extends Controller
             'branches' => $branches,
             'layanan' => array_map(fn ($b) => ['id' => $b->id, 'kategori' => ($svc[$b->id] ?? collect())->groupBy('kategori')
                 ->map(fn ($rows, $k) => ['name' => $k, 'services' => $rows->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'variants' => ($varian[$s->id] ?? collect())->values()])->values()])->values()], $branches),
+            // produk yang dijual (sama dengan daftar produk di Kasir); berlaku di semua cabang karena produk tidak per cabang
+            'produk' => DB::select('SELECT id, name, price FROM products WHERE is_active = 1 AND is_sellable = 1 AND price IS NOT NULL ORDER BY name'),
         ]);
     }
 
@@ -145,6 +147,10 @@ class VoucherController extends Controller
         foreach ($d['service_rows'] as [$s, $v]) {
             DB::insert('INSERT INTO voucher_template_services (template_id, service_id, variant_id) VALUES (?, ?, ?)', [$id, $s, $v]);
         }
+        DB::delete('DELETE FROM voucher_template_products WHERE template_id = ?', [$id]);
+        foreach ($d['product_ids'] as $p) {
+            DB::insert('INSERT INTO voucher_template_products (template_id, product_id) VALUES (?, ?)', [$id, $p]);
+        }
     }
 
     private function validated(Request $request, ?int $id = null): array
@@ -177,8 +183,10 @@ class VoucherController extends Controller
             'branch_scope' => 'required|in:all,some', 'branch_ids' => 'required_if:branch_scope,some|array', 'branch_ids.*' => 'exists:branches,id',
             'service_scope' => 'required|in:all,some', 'services' => 'required_if:service_scope,some|array',
             'services.*.service_id' => 'required|exists:services,id|distinct', 'services.*.variants' => 'nullable|array', 'services.*.variants.*' => 'integer',
+            'products' => 'nullable|array', 'products.*' => ['integer', 'distinct', Rule::exists('products', 'id')->where('is_sellable', 1)],
             'is_active' => 'boolean',
         ]);
+        $produk = $gift ? [] : array_map('intval', $d['products'] ?? []);   // gift selalu untuk semua layanan & produk
 
         // layanan berlaku -> baris (service, variant|NULL): semua varian aktif terpilih = satu baris NULL
         $rows = [];
@@ -211,8 +219,8 @@ class VoucherController extends Controller
                     throw ValidationException::withMessages(['services' => "$luar dipilih dari cabang yang tidak termasuk cabang berlaku voucher."]);
                 }
             }
-        } elseif ($free) {
-            throw ValidationException::withMessages(['services' => 'Voucher gratis treatment wajib memilih layanan yang berlaku.']);
+        } elseif ($free && ! $produk) {
+            throw ValidationException::withMessages(['services' => 'Voucher gratis wajib memilih treatment atau produk yang berlaku.']);
         }
 
         if ($gift) {
@@ -238,7 +246,7 @@ class VoucherController extends Controller
             'validity_mode' => $d['validity_mode'], 'validity_days' => $d['validity_mode'] === 'days' ? (int) $d['validity_days'] : null,
             'valid_until' => $d['validity_mode'] === 'date' ? $d['valid_until'] : null,
             'all_branches' => (int) ($d['branch_scope'] === 'all'), 'branch_ids' => $d['branch_scope'] === 'some' ? array_values(array_unique($d['branch_ids'])) : [],
-            'service_rows' => $rows, 'is_active' => (int) ($d['is_active'] ?? 0),
+            'service_rows' => $rows, 'product_ids' => $produk, 'is_active' => (int) ($d['is_active'] ?? 0),
         ];
     }
 
@@ -375,7 +383,7 @@ class VoucherController extends Controller
         return [
             'id' => (int) $c->id, 'code' => $c->code, 'name' => $c->name, 'state' => $state, 'nilai' => (! empty($t['compliment']) ? 'E-Gift Compliment  ·  ' : '').$nilai,
             'sekali' => $c->uses_left !== null ? ($state === 'used' || $c->uses_left === 0 ? 'voucher multi-pakai, sudah habis dipakai' : "voucher multi-pakai, sisa {$c->uses_left}x") : match ($t['type']) { 'nominal' => 'sekali pakai, sisa nilai hangus', 'gift' => 'bisa dipakai bertahap sampai saldo habis', default => 'sekali pakai' },
-            'layanan' => Voucher::layananTeks($t['services']), 'cabang' => ucfirst(Voucher::cabangTeks($t)),
+            'layanan' => Voucher::untukTeks($t), 'cabang' => ucfirst(Voucher::cabangTeks($t)),
             'min' => $t['min_transaction'] ? (int) $t['min_transaction'] : null, 'syarat' => $t['description'] ?? null,
             'asal' => $c->source === 'sold' ? ['jenis' => 'Dijual', 'invoice' => $c->sale_invoice, 'sale_id' => $c->sale_id] : ['jenis' => ! empty($t['compliment']) ? 'E-Gift Compliment' : 'Gratis', 'oleh' => $c->issuer, 'alasan' => $c->reason],
             'terbit' => Voucher::tgl($c->issued_at, true), 'issuer' => $c->issuer, 'berlaku' => Voucher::tgl($c->expires_on),

@@ -39,7 +39,7 @@ export default function Template({ templates, filter, stats, aktif }: Props) {
                 </div>
                 <div className="overflow-x-auto">
                     <table className="w-full border-separate border-spacing-0 text-[13px]">
-                        <thead><tr><Th className="!px-3">No</Th><Th className="!px-3">Nama voucher</Th><Th className="!px-3">Tipe</Th><Th className="!px-3">Nilai</Th><Th className="!px-3">Treatment berlaku</Th><Th className="!px-3">Harga jual</Th><Th className="!px-3">Masa berlaku</Th><Th className="!px-3">Cabang</Th><Th className="!px-3">Status</Th>{can.voucherKelola && <Th className="!px-3">Aksi</Th>}</tr></thead>
+                        <thead><tr><Th className="!px-3">No</Th><Th className="!px-3">Nama voucher</Th><Th className="!px-3">Tipe</Th><Th className="!px-3">Nilai</Th><Th className="!px-3">Berlaku untuk</Th><Th className="!px-3">Harga jual</Th><Th className="!px-3">Masa berlaku</Th><Th className="!px-3">Cabang</Th><Th className="!px-3">Status</Th>{can.voucherKelola && <Th className="!px-3">Aksi</Th>}</tr></thead>
                         <tbody>
                             {templates.rows.length === 0 && <tr><td colSpan={10} className="px-3 py-10 text-center text-[#8C8C8C]">Belum ada template voucher.</td></tr>}
                             {templates.rows.map((t, i) => (
