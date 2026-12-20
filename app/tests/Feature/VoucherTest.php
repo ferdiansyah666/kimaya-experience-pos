@@ -151,6 +151,28 @@ class VoucherTest extends TestCase
             ->where('c.vouchers.2.code', $pakai)->where('c.vouchers.2.status', 'used')->where('c.vouchers.0.status', 'active'));
     }
 
+    public function test_admin_memperpanjang_voucher_kedaluwarsa_dari_profil_customer(): void
+    {
+        $tpl = $this->tpl(['name' => 'Voucher 200K']);
+        $kode = Voucher::terbit($tpl, 1, ['source' => 'sold', 'user_id' => $this->admin->id, 'customer_id' => $this->cust])[0];
+        $id = DB::table('voucher_codes')->where('code', $kode)->value('id');
+        DB::table('voucher_codes')->where('id', $id)->update(['expires_on' => '2026-11-20']);   // lewat 6 hari
+        $url = "/voucher/kode/$id/perpanjang";
+
+        $this->put($url, ['expires_on' => '2026-12-31', 'reason' => 'permintaan customer'])->assertForbidden();   // CS tidak boleh
+        $this->actingAs($this->admin);
+        $this->get("/customer/{$this->cust}")->assertInertia(fn (Assert $p) => $p->where('c.vouchers.0.status', 'expired')->where('c.vouchers.0.id', $id));
+        $this->put($url, ['expires_on' => '2026-11-25', 'reason' => 'permintaan customer'])->assertSessionHasErrors(['expires_on' => 'Tanggal berlaku baru minimal hari ini.']);
+        $this->put($url, ['expires_on' => '2026-12-31', 'reason' => ''])->assertSessionHasErrors('reason');
+
+        $this->put($url, ['expires_on' => '2026-12-31', 'reason' => 'permintaan customer'])->assertSessionDoesntHaveErrors();
+        $this->get("/customer/{$this->cust}")->assertInertia(fn (Assert $p) => $p->where('c.vouchers.0.status', 'active')->where('c.vouchers.0.expires_on', '2026-12-31'));
+        $this->assertTrue(DB::table('audit_logs')->where('action', 'voucher.perpanjang')->where('record_id', $id)->exists());
+
+        DB::table('voucher_codes')->where('id', $id)->update(['status' => 'used']);   // terpakai habis tidak bisa
+        $this->put($url, ['expires_on' => '2027-01-31', 'reason' => 'permintaan customer'])->assertSessionHasErrors('expires_on');
+    }
+
     protected function metode(string $type): int
     {
         return (int) DB::table('payment_methods')->where('type', $type)->value('id');

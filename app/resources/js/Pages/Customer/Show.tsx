@@ -6,7 +6,7 @@ import AppLayout from '@/Layouts/AppLayout';
 import { hpTampil, num, rp, rpRingkas, tglLokal, tglSaja } from '@/lib/format';
 import type { SharedProps } from '@/types';
 import { HasilCompliment, type HasilBaru } from '../Voucher/shared';
-import { AdjustPoin, CustomerForm, Gabung, type Cust } from './Modals';
+import { AdjustPoin, CustomerForm, Gabung, Perpanjang, type Cust } from './Modals';
 
 type Profil = Cust & {
     id: number; branch: string | null; points: number; points_rp: number; created_at: string; member_since: string | null; zenwel_visits: number; zenwel_total_sales: number; total_sales: number;
@@ -25,6 +25,7 @@ const judul = 'text-[13px] font-semibold text-[#5F5F5F]';
 export default function CustomerShow({ c, compliment, complimentBaru }: { c: Profil; compliment: Compliment[]; complimentBaru: HasilBaru | null }) {
     const { can } = usePage<SharedProps>().props;
     const [modal, setModal] = useState<'edit' | 'poin' | 'gabung' | 'compliment' | null>(null);
+    const [perpanjang, setPerpanjang] = useState<VoucherMilik | null>(null);
     const info = [hpTampil(c.phone), c.gender === 'F' ? 'Perempuan' : c.gender === 'M' ? 'Laki-laki' : null, c.birth_date ? `lahir ${tglLokal(c.birth_date, true)}` : null].filter(Boolean).join(' · ');
     const stat = (label: string, value: string, sub: string) => (
         <div className="rounded-2xl bg-[#F8F8F8] px-3 py-3"><div className="text-[12px] text-[#8C8C8C]">{label}</div><div className="whitespace-nowrap text-[18px] font-semibold">{value}</div><div className="text-[11px] text-[#8C8C8C]">{sub}</div></div>
@@ -89,7 +90,7 @@ export default function CustomerShow({ c, compliment, complimentBaru }: { c: Pro
                         <div className={judul}>Voucher{c.vouchers.length > 0 && ` (${c.vouchers.filter((v) => v.status === 'active').length} aktif)`}</div>
                         {can.voucherCompliment && <button onClick={() => setModal('compliment')} className="text-[13px] font-semibold text-pri">+ Beri compliment</button>}
                     </div>
-                    <div className="mt-1">{c.vouchers.length ? <DaftarVoucher items={c.vouchers} /> : <p className="text-[13px] text-[#8C8C8C]">Belum punya voucher.</p>}</div>
+                    <div className="mt-1">{c.vouchers.length ? <DaftarVoucher items={c.vouchers} onPerpanjang={can.voucherKelola ? setPerpanjang : undefined} /> : <p className="text-[13px] text-[#8C8C8C]">Belum punya voucher.</p>}</div>
 
                     <div className={`mt-5 ${judul}`}>Riwayat kunjungan</div>
                     <p className="mt-1 text-[13px] text-[#8C8C8C]">
@@ -100,6 +101,7 @@ export default function CustomerShow({ c, compliment, complimentBaru }: { c: Pro
 
             {modal === 'edit' && <CustomerForm cust={c} onClose={() => setModal(null)} />}
             {modal === 'poin' && <AdjustPoin id={c.id} name={c.name} saldo={c.points} onClose={() => setModal(null)} />}
+            {perpanjang && <Perpanjang v={perpanjang} onClose={() => setPerpanjang(null)} />}
             {modal === 'gabung' && <Gabung id={c.id} name={c.name} onClose={() => setModal(null)} />}
             {modal === 'compliment' && <BeriCompliment id={c.id} name={c.name} pilihan={compliment} onClose={() => setModal(null)} />}
             <HasilCompliment hasil={complimentBaru} untuk={c.name} />

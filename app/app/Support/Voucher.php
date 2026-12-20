@@ -57,12 +57,12 @@ class Voucher
     public static function milik(int $customer, ?string $hp, bool $aktifSaja = false): array
     {
         $hari = self::hariIni();
-        $rows = DB::select("SELECT code, name, terms, price, balance, uses_left, expires_on, status, source FROM voucher_codes WHERE (customer_id = ? OR recipient_phone = ?) AND status <> 'cancelled'"
+        $rows = DB::select("SELECT id, code, name, terms, price, balance, uses_left, expires_on, status, source FROM voucher_codes WHERE (customer_id = ? OR recipient_phone = ?) AND status <> 'cancelled'"
             .($aktifSaja ? " AND status = 'active' AND expires_on >= ?" : '').' ORDER BY (status = \'active\' AND expires_on >= ?) DESC, expires_on, id',
             [$customer, $hp, ...($aktifSaja ? [$hari] : []), $hari]);
 
         return array_map(fn ($v) => [
-            'code' => $v->code, 'name' => $v->name, 'status' => self::status($v), 'source' => $v->source, 'expires' => self::tgl($v->expires_on),
+            'id' => (int) $v->id, 'code' => $v->code, 'name' => $v->name, 'status' => self::status($v), 'source' => $v->source, 'expires' => self::tgl($v->expires_on), 'expires_on' => $v->expires_on,
             'value' => json_decode($v->terms, true)['value'] ?? null, 'type' => json_decode($v->terms, true)['type'] ?? null,
             'compliment' => ! empty(json_decode($v->terms, true)['compliment']),
             'balance' => $v->balance === null ? null : (int) $v->balance, 'uses_left' => $v->uses_left === null ? null : (int) $v->uses_left,

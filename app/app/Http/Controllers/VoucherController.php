@@ -410,4 +410,25 @@ class VoucherController extends Controller
 
         return back();
     }
+
+    // Perpanjang masa berlaku satu kode, juga yang sudah kedaluwarsa. Status kedaluwarsa dihitung dari expires_on (Voucher::status),
+    // jadi cukup ganti tanggalnya; saldo dan sisa pemakaian tetap. Kode terpakai habis atau dibatalkan tidak bisa.
+    public function perpanjang(Request $request, int $id)
+    {
+        $d = $request->validate(
+            ['expires_on' => 'required|date_format:Y-m-d|after_or_equal:'.Voucher::hariIni(), 'reason' => 'required|string|min:3|max:255'],
+            ['expires_on.after_or_equal' => 'Tanggal berlaku baru minimal hari ini.'],
+        );
+        DB::transaction(function () use ($id, $d, $request) {
+            $c = DB::selectOne('SELECT id, code, status, expires_on FROM voucher_codes WHERE id = ? FOR UPDATE', [$id]);
+            abort_unless($c, 404);
+            if ($c->status !== 'active') {
+                throw ValidationException::withMessages(['expires_on' => 'Voucher yang sudah terpakai habis atau dibatalkan tidak bisa diperpanjang.']);
+            }
+            DB::update('UPDATE voucher_codes SET expires_on = ?, updated_at = NOW() WHERE id = ?', [$d['expires_on'], $id]);
+            Audit::catat($request->user()->id, 'voucher.perpanjang', 'voucher_codes', $id, ['expires_on' => $c->expires_on], ['expires_on' => $d['expires_on'], 'kode' => $c->code, 'alasan' => trim($d['reason'])]);
+        });
+
+        return back();
+    }
 }

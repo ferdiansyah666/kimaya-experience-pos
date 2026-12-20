@@ -228,6 +228,7 @@ Route::middleware('auth')->group(function () {
             Route::delete('template/{id}', [VoucherController::class, 'destroy'])->whereNumber('id');
             Route::post('terbitkan', [VoucherController::class, 'terbitkan']);
             Route::post('kode/{id}/batal', [VoucherController::class, 'batal'])->whereNumber('id');
+            Route::put('kode/{id}/perpanjang', [VoucherController::class, 'perpanjang'])->whereNumber('id');
         });
     });
 

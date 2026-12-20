@@ -1,6 +1,7 @@
 import { router, useForm } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import { InputHp } from '@/Components/InputHp';
+import type { VoucherMilik } from '@/Components/VoucherMilik';
 import { Btn, Field, inputCls, Modal } from '@/Components/ui';
 import { hpTampil, num } from '@/lib/format';
 import { postJson } from '../Kasir/shared';
@@ -87,6 +88,29 @@ export function AdjustPoin({ id, name, saldo, onClose }: { id: number; name: str
                 <p className="text-[12px] text-[#8C8C8C]">Tercatat di riwayat poin dan audit log.</p>
                 <div className="grid grid-cols-2 gap-3"><Btn type="button" tone="line" onClick={onClose}>Batal</Btn><Btn disabled={processing || !data.points || !data.note.trim()}>Simpan penyesuaian</Btn></div>
             </form>
+        </Modal>
+    );
+}
+
+// Perpanjang masa berlaku voucher (Admin), juga yang sudah kedaluwarsa. Saldo dan sisa pemakaian tetap; tercatat di audit dengan alasannya.
+export function Perpanjang({ v, onClose }: { v: VoucherMilik; onClose: () => void }) {
+    const form = useForm({ expires_on: '', reason: '' });
+    const hariIni = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });   // en-CA = format YYYY-MM-DD
+    return (
+        <Modal title="Perpanjang voucher" sub={`${v.name} · ${v.code} · sekarang berlaku s/d ${v.expires}`} onClose={onClose}>
+            <Field label="Berlaku sampai" error={form.errors.expires_on}>
+                <input type="date" className={inputCls} min={hariIni} value={form.data.expires_on} onChange={(e) => form.setData('expires_on', e.target.value)} />
+            </Field>
+            <div className="mt-3">
+                <Field label="Alasan" error={form.errors.reason}>
+                    <input className={inputCls} placeholder="Contoh: permintaan customer, sedang sakit" value={form.data.reason} onChange={(e) => form.setData('reason', e.target.value)} />
+                </Field>
+            </div>
+            <p className="mt-2 text-[12px] text-[#8C8C8C]">Saldo dan sisa pemakaian voucher tetap. Voucher yang sudah kedaluwarsa langsung bisa dipakai lagi.</p>
+            <div className="mt-5 grid grid-cols-2 gap-3">
+                <Btn type="button" tone="line" onClick={onClose}>Batal</Btn>
+                <Btn disabled={!form.data.expires_on || form.data.reason.trim().length < 3 || form.processing} onClick={() => form.put(`/voucher/kode/${v.id}/perpanjang`, { preserveScroll: true, onSuccess: onClose })}>Simpan</Btn>
+            </div>
         </Modal>
     );
 }
