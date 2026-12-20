@@ -178,8 +178,8 @@ class AgendaTest extends TestCase
         $item = ['variant_id' => $this->v60, 'therapist_id' => $this->bela];       // Bela libur rutin
         $this->getJson('/agenda/cek?'.http_build_query(['tgl' => self::HARI, 'jam' => '10:00', 'items' => [$item, ['variant_id' => $this->v90, 'therapist_id' => $this->aya]]]))
             ->assertOk()->assertExactJson([
-                ['status' => 'libur', 'start' => '10.00', 'end' => '11.00'],
-                ['status' => 'tersedia', 'start' => '11.00', 'end' => '12.30'],
+                ['status' => 'libur', 'nama' => 'Bela', 'start' => '10.00', 'end' => '11.00'],
+                ['status' => 'tersedia', 'nama' => 'Aya', 'start' => '11.00', 'end' => '12.30'],
             ]);
 
         $this->post('/agenda', $this->payload(['items' => [$item]]))->assertSessionDoesntHaveErrors();     // tetap tersimpan
@@ -515,6 +515,41 @@ class AgendaTest extends TestCase
 
         DB::table('appointments')->where('id', $id)->update(['status' => 'done']);
         $this->post("/agenda/$id/terapis/$item", ['therapist_id' => $this->aya])->assertStatus(422);
+    }
+
+    public function test_terapis_tambahan_ikut_dicek_bentrok_tampil_di_kalender_dan_bisa_diatur(): void
+    {
+        $this->as('cs');
+        $dewi = DB::table('therapists')->insertGetId(['branch_id' => $this->a, 'name' => 'Dewi', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $this->agenda('10:00', 60, 'booked', $this->bela);                                                       // Bela sibuk 10.00-11.00
+        $dua = fn (string $jam) => $this->payload(['jam' => $jam, 'items' => [['variant_id' => $this->v60, 'therapist_id' => $this->aya, 'tambahan' => [$this->bela]]]]);
+
+        // pratinjau dan simpan menyebut terapis tambahan yang bentrok
+        $this->getJson('/agenda/cek?'.http_build_query(['tgl' => self::HARI, 'jam' => '10:00', 'items' => [['variant_id' => $this->v60, 'therapist_id' => $this->aya, 'tambahan' => [$this->bela]]]]))
+            ->assertOk()->assertJsonPath('0.status', 'sibuk')->assertJsonPath('0.nama', 'Bela');
+        $this->post('/agenda', $dua('10:00'))->assertSessionHasErrors(['items.0.therapist_id' => 'Bela sudah punya agenda pada jam itu. Pilih terapis atau jam lain.']);
+        $this->post('/agenda', $dua('11:00'))->assertSessionDoesntHaveErrors();
+        $id = (int) DB::table('appointments')->max('id');
+        $item = (int) DB::table('appointment_items')->where('appointment_id', $id)->value('id');
+        $this->assertSame('sibuk', Jadwal::status($this->bela, Jadwal::utc(self::HARI, '11:30'), Jadwal::utc(self::HARI, '12:30')));   // jadi tambahan = memegang jam itu
+
+        // kalender: blok muncul di kolom Aya dan Bela; detail dan panel menyebut keduanya
+        $this->get('/agenda?tgl='.self::HARI.'&buka='.$id)->assertInertia(fn (Assert $p) => $p
+            ->where('blok', fn ($b) => collect($b)->where('agenda', $id)->pluck('terapis')->sort()->values()->all() === collect([$this->aya, $this->bela])->sort()->values()->all())
+            ->where('selected.items.0.terapis', 'Aya, Bela')->where('selected.items.0.tambahan', [$this->bela]));
+
+        // pindah jadwal membawa terapis tambahan
+        $this->post("/agenda/$id/jadwal", ['tgl' => self::HARI, 'jam' => '13:00'])->assertSessionDoesntHaveErrors();
+        $item = (int) DB::table('appointment_items')->where('appointment_id', $id)->value('id');
+        $this->assertSame([$this->bela], DB::table('appointment_item_therapists')->where('item_id', $item)->pluck('therapist_id')->map(fn ($x) => (int) $x)->all());
+
+        // atur terapis: Bela diganti Dewi; tambahan yang bentrok ditolak
+        $this->agenda('13:00', 60, 'booked', $this->cici, null, $this->b);
+        $this->post("/agenda/$id/terapis/$item", ['therapist_id' => $this->aya, 'tambahan' => [$this->cici]])->assertSessionHasErrors('therapist_id');   // cabang lain
+        $this->post("/agenda/$id/terapis/$item", ['therapist_id' => $this->aya, 'tambahan' => [$dewi]])->assertSessionDoesntHaveErrors();
+        $this->assertSame([$dewi], DB::table('appointment_item_therapists')->where('item_id', $item)->pluck('therapist_id')->map(fn ($x) => (int) $x)->all());
+        $this->post("/agenda/$id/terapis/$item", ['therapist_id' => $this->aya, 'tambahan' => []])->assertSessionDoesntHaveErrors();
+        $this->assertSame(0, DB::table('appointment_item_therapists')->where('item_id', $item)->count());
     }
 
     public function test_ganti_customer_hanya_sebelum_dibayar_dan_mengosongkan_penanda_wa(): void

@@ -9,13 +9,13 @@ import { StateBadge, type State } from '@/Pages/Voucher/shared';
 import { num, rp, tgl, tglPendek } from '@/lib/format';
 import type { SharedProps } from '@/types';
 
-type Item = { id: number; item_type: string; item_name: string; options: { group: string; product: string }[]; therapist: string | null; mulai: string | null; selesai: string | null; qty: number; price: number; discount: number; discount_kind: string; discount_reason: string | null; net_amount: number; therapist_id: number | null; commission_amount: number; commission_label: string | null; commission_corrected: number };
+type Item = { id: number; item_type: string; item_name: string; options: { group: string; product: string }[]; therapist: string | null; tambahan: string[]; mulai: string | null; selesai: string | null; qty: number; price: number; discount: number; discount_kind: string; discount_reason: string | null; net_amount: number; therapist_id: number | null; commission_amount: number; commission_label: string | null; commission_corrected: number };
 type Payment = { id: number; name: string; type: string; amount: number; tendered: number | null; points_used: number; reference: string | null; payment_method_id: number; settlement_id: number | null; voucher_name: string | null; voucher_balance: number | null };
 type Props = {
     sale: { id: number; unique_code: number; invoice_no: string; sold_at: string; branch: string; branch_address: string | null; cashier: string; cs: string | null; cs_id: number | null; status: 'completed' | 'void'; refund_status: string; note: string | null; subtotal: number; discount_total: number; service_percent: string; service_total: number; tax_percent: string; tax_total: number; price_mode: string; grand_total: number; tip_total: number; origin: 'pos' | 'zenwel' };
     items: Item[]; customer: { id: number; name: string; member_id: string | null } | null;
     payments: Payment[];
-    poin: { earned: number; balance: number } | null; komisi: Item[]; riwayat: { at: string; text: string }[];
+    poin: { earned: number; balance: number } | null; komisi: Item[]; komisiTambahan: { therapist: string; item_name: string; commission_amount: number; commission_label: string | null }[]; riwayat: { at: string; text: string }[];
     pengajuan: { type: 'void' | 'refund'; status: 'pending' | 'approved' | 'rejected' } | null;
     terapisCabang: { id: number; name: string }[];
     csCabang: { id: number; name: string }[];
@@ -214,7 +214,7 @@ function UbahPembayaran({ saleId, payment, metode, onClose }: { saleId: number; 
     );
 }
 
-export default function FakturShow({ sale, items, customer, payments, poin, komisi, riwayat, pengajuan, vouchers, waVoucher, terapisCabang, csCabang, tips, metode }: Props) {
+export default function FakturShow({ sale, items, customer, payments, poin, komisi, komisiTambahan, riwayat, pengajuan, vouchers, waVoucher, terapisCabang, csCabang, tips, metode }: Props) {
     const { can, auth } = usePage<SharedProps>().props;
     const role = auth.user?.role;
     const [ajukan, setAjukan] = useState(false);
@@ -255,7 +255,7 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
                                 <tr key={i.id} className={zebra(n)}>
                                     <td className="px-3 py-3 text-[#8C8C8C]">{n + 1}</td>
                                     <td className="px-3 py-3"><b className="text-[14px]">{i.item_name}</b><div className="text-[11px] text-[#8C8C8C]">{keterangan(i)}</div></td>
-                                    <td className="px-3 py-3 text-[#5F5F5F]"><div className="flex items-center gap-2">{i.therapist ?? '-'}{bisaUbah && i.item_type === 'service' && <button onClick={() => setGantiT(i)} className="rounded-full border border-[#DADADA] bg-white px-2 py-0.5 text-[11px] font-semibold text-[#1F1F1F]">Ganti</button>}</div></td>
+                                    <td className="px-3 py-3 text-[#5F5F5F]"><div className="flex items-center gap-2">{[i.therapist, ...i.tambahan].filter(Boolean).join(', ') || '-'}{bisaUbah && i.item_type === 'service' && <button onClick={() => setGantiT(i)} className="rounded-full border border-[#DADADA] bg-white px-2 py-0.5 text-[11px] font-semibold text-[#1F1F1F]">Ganti</button>}</div></td>
                                     <td className="px-3 py-3">{i.qty}</td>
                                     <td className="px-3 py-3 text-[#5F5F5F]">{rp(i.price)}</td>
                                     <td className="px-3 py-3 text-[#2EAE74]">{i.discount > 0 ? `-${rp(i.discount)}` : <span className="text-[#8C8C8C]">-</span>}</td>
@@ -341,7 +341,7 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
                             {waVoucher.url && <a href={waVoucher.url} target="_blank" rel="noreferrer" className="mt-3 grid h-12 place-items-center rounded-2xl bg-[#E3F6EC] text-[14px] font-semibold text-[#2EAE74]">{waVoucher.jumlah > 1 ? `Kirim ${waVoucher.jumlah} voucher via WA` : 'Kirim voucher via WA'}</a>}
                         </div>
                     )}
-                    {barisKomisi.length > 0 && (
+                    {(barisKomisi.length > 0 || komisiTambahan.length > 0) && (
                         <div>
                             <h2 className="text-[16px] font-semibold">Komisi terapis</h2>
                             <div className="mt-2 space-y-2">
@@ -355,6 +355,16 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
                                             <b className="text-[15px]">{rp(k.commission_amount)}</b>
                                             {bisaKoreksi && <button onClick={() => setKoreksi(k)} className="rounded-full border border-[#DADADA] bg-white px-3 py-1 text-[12px] font-semibold">Koreksi</button>}
                                         </div>
+                                    </div>
+                                ))}
+                                {/* terapis tambahan (treatment 2+ terapis): komisi penuh dari aturannya sendiri, tanpa tombol koreksi */}
+                                {komisiTambahan.map((k, n) => (
+                                    <div key={`t${n}`} className="flex items-center justify-between gap-3 rounded-2xl bg-[#F7F7F7] px-4 py-3">
+                                        <div className="min-w-0">
+                                            <div className="text-[14px] font-semibold">{k.therapist}<span className="ml-2 align-middle"><Badge tone="blue">Tambahan</Badge></span></div>
+                                            <div className="truncate text-[11px] text-[#8C8C8C]">{k.item_name}{k.commission_label ? ` - ${k.commission_label}` : ''}</div>
+                                        </div>
+                                        <b className="shrink-0 text-[15px]">{rp(k.commission_amount)}</b>
                                     </div>
                                 ))}
                             </div>
@@ -388,7 +398,7 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
                     <div key={i.id} className="mb-2">
                         <div className="flex justify-between gap-2"><span>{i.qty} {i.item_name}{i.options.length > 0 && ` (${i.options.map((o) => o.product).join(', ')})`}</span><span className="whitespace-nowrap">{num(i.price * i.qty)}</span></div>
                         {i.mulai && i.selesai && <div>{tglPendek(i.mulai)} - {jamWib(i.selesai)}</div>}
-                        {i.therapist && <div>with {i.therapist}</div>}
+                        {i.therapist && <div>with {[i.therapist, ...i.tambahan].join(', ')}</div>}
                         {i.discount > 0 && <div className="flex justify-between"><span>{LABEL_DISKON[i.discount_kind]}</span><span>-{num(i.discount)}</span></div>}
                     </div>
                 ))}

@@ -16,6 +16,7 @@ export type Line = {
     amount?: string;   // nominal Gift Voucher yang diketik kasir
     reason?: string;   // alasan E-Gift Compliment (wajib)
     package_item_id?: number; paket?: { key: string; name: string };   // isi paket: harga dari paket, durasi & diskon terkunci, dihapus sepaket
+    tambahan?: number[];   // terapis tambahan (treatment 2+ terapis), 0 = baris yang belum dipilih
 };
 export type Paket = { id: number; name: string; items: { id: number; variant_id: number; product_id: number | null; price: number }[] };
 export type VoucherJual = { id: number; name: string; type: 'nominal' | 'percent' | 'free_treatment' | 'gift'; value: number | null; max_discount: number | null; compliment: boolean; price: number; min: number | null; max: number | null; normal: number | null; sisa: number | null; layanan: string; masa: string };
@@ -36,7 +37,7 @@ export type Props = {
     member: { price: number; percent: number; birthdayVariant: number | null; varian: number[] };
     poin: { enabled: boolean; redeem_step: number; redeem_value: number };
     voucher: VoucherJual[]; metodeVoucher: number | null;
-    prefill: { customer_id: number; appointment_id: number | null; items: { variant_id: number; package_item_id: number | null; therapist_id: number; options: { product_id: number }[] }[] } | null;
+    prefill: { customer_id: number; appointment_id: number | null; items: { variant_id: number; package_item_id: number | null; therapist_id: number; tambahan: number[]; options: { product_id: number }[] }[] } | null;
 };
 
 export const digit = (s: string) => s.replace(/\D/g, '').replace(/^0+(?=\d)/, '');

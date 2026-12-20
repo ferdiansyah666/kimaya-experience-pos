@@ -41,8 +41,8 @@ class KomisiController extends Controller
             : DB::select("SELECT t.id, t.name, t.is_active, b.name AS branch,
                     CAST(COALESCE(x.treatment, 0) AS SIGNED) AS treatment, CAST(COALESCE(x.omzet, 0) AS SIGNED) AS omzet, CAST(COALESCE(x.komisi, 0) AS SIGNED) AS komisi
                 FROM therapists t JOIN branches b ON b.id = t.branch_id
-                LEFT JOIN (SELECT i.therapist_id, SUM(CASE WHEN i.item_type = 'service' THEN i.qty ELSE 0 END) AS treatment,
-                        SUM(CASE WHEN i.commission_amount > 0 THEN i.net_amount ELSE 0 END) AS omzet, SUM(i.commission_amount) AS komisi {$this->dasar()} GROUP BY i.therapist_id) x ON x.therapist_id = t.id
+                LEFT JOIN (SELECT k.therapist_id, SUM(CASE WHEN i.item_type = 'service' THEN i.qty ELSE 0 END) AS treatment,
+                        SUM(CASE WHEN k.commission_amount > 0 THEN i.net_amount ELSE 0 END) AS omzet, SUM(k.commission_amount) AS komisi {$this->dasar()} GROUP BY k.therapist_id) x ON x.therapist_id = t.id
                 WHERE (t.branch_id = ? AND t.is_active = 1 AND t.category = 'terapis') OR x.therapist_id IS NOT NULL
                 ORDER BY komisi DESC, t.name", [...$bind, $cabang]);
 
@@ -63,8 +63,8 @@ class KomisiController extends Controller
             $rincian = $peran === 'cs'
                 ? Page::of('i.id, i.item_name, i.item_type, i.qty, i.net_amount, i.cs_commission_amount AS commission_amount, i.cs_commission_label AS commission_label, 0 AS commission_corrected, s.id AS sale_id, s.invoice_no, s.sold_at, c.name AS customer, c.phone',
                     $this->dasarCs().' AND s.cs_id = ?', [...$bind, $terpilih->id], 's.sold_at DESC, i.id DESC', (int) $request->query('dpage', 1), null, 'dpage')
-                : Page::of('i.id, i.item_name, i.item_type, i.qty, i.net_amount, i.commission_amount, i.commission_label, i.commission_corrected, s.id AS sale_id, s.invoice_no, s.sold_at, c.name AS customer, c.phone',
-                    $this->dasar().' AND i.therapist_id = ?', [...$bind, $terpilih->id], 's.sold_at DESC, i.id DESC', (int) $request->query('dpage', 1), null, 'dpage');
+                : Page::of('i.id, i.item_name, i.item_type, i.qty, i.net_amount, k.commission_amount, k.commission_label, k.commission_corrected, s.id AS sale_id, s.invoice_no, s.sold_at, c.name AS customer, c.phone',
+                    $this->dasar().' AND k.therapist_id = ?', [...$bind, $terpilih->id], 's.sold_at DESC, i.id DESC', (int) $request->query('dpage', 1), null, 'dpage');
         }
 
         return Inertia::render('Komisi/Index', [
@@ -84,8 +84,8 @@ class KomisiController extends Controller
         $baris = $peran === 'cs'
             ? DB::select("SELECT s.sold_at, s.invoice_no, t.name AS staf, i.item_name, i.item_type, i.qty, i.net_amount, i.cs_commission_label AS commission_label, i.cs_commission_amount AS commission_amount, 0 AS commission_corrected
                 {$this->dasarCs()} AND i.cs_commission_amount > 0 ORDER BY t.name, s.sold_at, i.id", $this->bind($cabang, $dari, $sampai))
-            : DB::select("SELECT s.sold_at, s.invoice_no, t.name AS staf, i.item_name, i.item_type, i.qty, i.net_amount, i.commission_label, i.commission_amount, i.commission_corrected
-                {$this->dasar()} AND i.commission_amount > 0 ORDER BY t.name, s.sold_at, i.id", $this->bind($cabang, $dari, $sampai));
+            : DB::select("SELECT s.sold_at, s.invoice_no, t.name AS staf, i.item_name, i.item_type, i.qty, i.net_amount, k.commission_label, k.commission_amount, k.commission_corrected
+                {$this->dasar()} AND k.commission_amount > 0 ORDER BY t.name, s.sold_at, i.id", $this->bind($cabang, $dari, $sampai));
         $kode = DB::table('branches')->where('id', $cabang)->value('code');
 
         return response()->streamDownload(function () use ($baris, $peran) {
@@ -202,10 +202,14 @@ class KomisiController extends Controller
         return [$cabang, Jadwal::rentang($dari)[0], Jadwal::rentang($sampai)[1]];
     }
 
-    // Baris komisi terapis: faktur selesai (bukan void) di satu cabang dan periode, ada terapisnya, bukan penjualan voucher
+    // Baris komisi terapis: faktur selesai (bukan void) di satu cabang dan periode, ada terapisnya, bukan penjualan voucher.
+    // k = penerima komisi baris itu: terapis utama (kolom sale_items) + terapis tambahan (sale_item_therapists), satu baris per terapis.
     private function dasar(): string
     {
-        return "FROM sale_items i JOIN sales s ON s.id = i.sale_id JOIN therapists t ON t.id = i.therapist_id LEFT JOIN customers c ON c.id = s.customer_id
+        return "FROM sale_items i JOIN sales s ON s.id = i.sale_id
+            JOIN LATERAL (SELECT i.therapist_id, i.commission_amount, i.commission_label, i.commission_corrected
+                UNION ALL SELECT x.therapist_id, x.commission_amount, x.commission_label, 0 FROM sale_item_therapists x WHERE x.sale_item_id = i.id) k ON TRUE
+            JOIN therapists t ON t.id = k.therapist_id LEFT JOIN customers c ON c.id = s.customer_id
             WHERE s.status = 'completed' AND s.branch_id = ? AND s.sold_at >= ? AND s.sold_at < ? AND i.item_type <> 'voucher'";
     }
 

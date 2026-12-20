@@ -119,12 +119,12 @@ export default function Kasir(props: Props) {
             setCust(c);
             setLines(prefill.items.flatMap((i) => {
                 const p = i.package_item_id ? paket.find((x) => x.items.some((y) => y.id === i.package_item_id)) : undefined;
-                if (p) return barisPaket(p, p.items.find((y) => y.id === i.package_item_id)!, `pf-${p.id}`, i.therapist_id, i.options);
+                if (p) return barisPaket(p, p.items.find((y) => y.id === i.package_item_id)!, `pf-${p.id}`, i.therapist_id, i.options).map((l) => ({ ...l, tambahan: i.tambahan }));
                 const s = layanan.find((x) => x.variants.some((v) => v.id === i.variant_id));
                 if (!s) return [];
                 const opsi = i.options.map((o) => ({ ...o, label: s.variants.find((v) => v.id === i.variant_id)?.pilihan.find((p) => p.id === o.product_id)?.name ?? '' }));
 
-                return [nilai({ key: key(), type: 'service', service: s, variant_id: i.variant_id, name: s.name, qty: 1, therapist_id: i.therapist_id, options: opsi, discount: { kind: 'none' } }, c)];
+                return [nilai({ key: key(), type: 'service', service: s, variant_id: i.variant_id, name: s.name, qty: 1, therapist_id: i.therapist_id, tambahan: i.tambahan, options: opsi, discount: { kind: 'none' } }, c)];
             }));
         });
     }, []);
@@ -138,7 +138,7 @@ export default function Kasir(props: Props) {
     }, [cari]);
 
     // ---- kiriman ke server (pratinjau dan simpan memakai bentuk yang sama)
-    const itemsBody = lines.map((l) => ({ type: l.type, variant_id: l.variant_id, package_item_id: l.package_item_id, product_id: l.product_id, voucher_id: l.voucher_id, amount: l.amount ? Number(l.amount) : undefined, reason: l.reason, qty: l.qty, therapist_id: l.therapist_id, options: l.options.map((o) => ({ product_id: o.product_id })), discount: l.discount }));
+    const itemsBody = lines.map((l) => ({ type: l.type, variant_id: l.variant_id, package_item_id: l.package_item_id, product_id: l.product_id, voucher_id: l.voucher_id, amount: l.amount ? Number(l.amount) : undefined, reason: l.reason, qty: l.qty, therapist_id: l.therapist_id, tambahan: l.tambahan?.filter(Boolean), options: l.options.map((o) => ({ product_id: o.product_id })), discount: l.discount }));
     const body = () => ({
         customer_id: cust?.id ?? null, appointment_id: prefill?.appointment_id ?? null, cs_id: csId ? Number(csId) : null, note, jadwal: jadwal || null, selesai: selesai || null, items: itemsBody, trx: trx.kind === 'none' ? null : trx,
         payments: [...(metodeVoucher ? vchs.filter((v) => isiKode(v.code)).map((v) => ({ method_id: metodeVoucher, code: v.code, amount: v.jumlah ? Number(v.jumlah) : undefined })) : []), ...bayar.filter((b) => Number(b.amount) > 0).map((b) => ({
@@ -336,7 +336,18 @@ export default function Kasir(props: Props) {
                                     </div>
                                     {l.paket && row('Durasi', <span className="font-semibold">{l.service!.variants.find((v) => v.id === l.variant_id)?.durasi} menit</span>)}
                                     {l.type === 'service' && !l.paket && row('Durasi', <select value={l.variant_id} onChange={(e) => ubah(l.key, { variant_id: Number(e.target.value) })} className={sel}>{l.service!.variants.map((v) => <option key={v.id} value={v.id}>{v.durasi} menit - {rp(v.price)}</option>)}</select>)}
-                                    {l.type === 'service' && row('Terapis', <select value={l.therapist_id ?? ''} onChange={(e) => ubah(l.key, { therapist_id: e.target.value ? Number(e.target.value) : null })} className={sel}><option value="">Pilih terapis</option>{terapis.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>)}
+                                    {l.type === 'service' && row('Terapis', <select value={l.therapist_id ?? ''} onChange={(e) => { const id = e.target.value ? Number(e.target.value) : null; ubah(l.key, { therapist_id: id, tambahan: l.tambahan?.filter((x) => x !== id) }); }} className={sel}><option value="">Pilih terapis</option>{terapis.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>)}
+                                    {/* terapis tambahan: treatment yang dikerjakan 2+ terapis, masing-masing dapat komisi penuh */}
+                                    {l.type === 'service' && (l.tambahan ?? []).map((t, k) => row('', (
+                                        <div className="flex items-center gap-2">
+                                            <select value={t || ''} aria-label={`Terapis tambahan ${k + 1}`} onChange={(e) => ubah(l.key, { tambahan: l.tambahan!.map((x, n) => (n === k ? Number(e.target.value) : x)) })} className={`${sel} min-w-0 flex-1`}>
+                                                <option value="">Pilih terapis</option>
+                                                {terapis.filter((x) => x.id !== l.therapist_id).map((x) => <option key={x.id} value={x.id} disabled={l.tambahan!.includes(x.id) && x.id !== t}>{x.name}</option>)}
+                                            </select>
+                                            <button type="button" aria-label="Hapus terapis tambahan" onClick={() => ubah(l.key, { tambahan: l.tambahan!.filter((_, n) => n !== k) })} className="text-[#8C8C8C]"><Icon name="close" className="size-4" /></button>
+                                        </div>
+                                    )))}
+                                    {l.type === 'service' && !!l.therapist_id && (l.tambahan?.length ?? 0) < Math.min(5, terapis.length - 1) && row('', <button type="button" onClick={() => ubah(l.key, { tambahan: [...(l.tambahan ?? []), 0] })} className="justify-self-start text-[12px] font-semibold text-pri">+ Terapis</button>)}
                                     {l.paket && row('Harga', <b className="text-right text-[15px]">{hr ? rp(hr.gross) : ''}</b>)}
                                     {l.type !== 'membership' && !l.paket && row('Jumlah', (
                                         <div className="flex items-center justify-between">

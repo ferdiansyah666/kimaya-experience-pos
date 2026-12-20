@@ -177,7 +177,7 @@ class KasirController extends Controller
             'selesai' => 'nullable|date_format:H:i',   // jam selesai sebenarnya (WIB) bila molor; kosong = dari durasi
             'items' => 'nullable|array|max:40', 'items.*.type' => 'required|in:service,product,membership,voucher',
             'items.*.variant_id' => 'nullable|integer', 'items.*.product_id' => 'nullable|integer', 'items.*.voucher_id' => 'nullable|integer', 'items.*.qty' => 'nullable|integer', 'items.*.reason' => 'nullable|string|max:255', 'items.*.amount' => 'nullable|integer|min:0|max:1000000000',
-            'items.*.therapist_id' => 'nullable|integer', 'items.*.package_item_id' => 'nullable|integer', 'items.*.options' => 'nullable|array', 'items.*.options.*.product_id' => 'required|integer',
+            'items.*.therapist_id' => 'nullable|integer', 'items.*.tambahan' => 'nullable|array|max:5', 'items.*.tambahan.*' => 'integer', 'items.*.package_item_id' => 'nullable|integer', 'items.*.options' => 'nullable|array', 'items.*.options.*.product_id' => 'required|integer',
             'items.*.discount' => 'nullable|array', 'items.*.discount.kind' => 'nullable|in:none,member,birthday,preset,manual',
             'items.*.discount.type_id' => 'nullable|integer', 'items.*.discount.mode' => 'nullable|in:percent,nominal', 'items.*.discount.value' => 'nullable|integer|min:0|max:1000000000', 'items.*.discount.reason' => 'nullable|string|max:255',
             'trx' => 'nullable|array', 'trx.kind' => 'nullable|in:none,preset,manual', 'trx.type_id' => 'nullable|integer', 'trx.mode' => 'nullable|in:percent,nominal', 'trx.value' => 'nullable|integer|min:0|max:1000000000', 'trx.reason' => 'nullable|string|max:255',
@@ -214,8 +214,9 @@ class KasirController extends Controller
         if ($aid = (int) $request->query('agenda')) {
             $a = DB::selectOne("SELECT id, customer_id FROM appointments WHERE id = ? AND branch_id = ? AND status IN ('arrived', 'in_progress')", [$aid, $cabang]);
             abort_unless($a, 404);
-            $items = array_map(fn ($i) => ['type' => 'service', 'variant_id' => (int) $i->variant_id, 'package_item_id' => $i->package_item_id ? (int) $i->package_item_id : null, 'therapist_id' => (int) $i->therapist_id, 'qty' => 1, 'options' => json_decode($i->options ?? '[]', true)],
-                DB::select('SELECT variant_id, package_item_id, therapist_id, options FROM appointment_items WHERE appointment_id = ? ORDER BY start_at, id', [$aid]));
+            $rows = DB::select('SELECT id, variant_id, package_item_id, therapist_id, options FROM appointment_items WHERE appointment_id = ? ORDER BY start_at, id', [$aid]);
+            $tb = Agenda::tambahan(array_column($rows, 'id'));
+            $items = array_map(fn ($i) => ['type' => 'service', 'variant_id' => (int) $i->variant_id, 'package_item_id' => $i->package_item_id ? (int) $i->package_item_id : null, 'therapist_id' => (int) $i->therapist_id, 'tambahan' => $tb[$i->id] ?? [], 'qty' => 1, 'options' => json_decode($i->options ?? '[]', true)], $rows);
 
             return ['customer_id' => (int) $a->customer_id, 'appointment_id' => (int) $a->id, 'items' => $items];
         }

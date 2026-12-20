@@ -9,7 +9,8 @@ export type Detail = {
     id: number; number: string; tgl: string; status: Status; source: string; notes: string | null; total: number; bayar: boolean; dibayar: boolean; faktur: { id: number; invoice_no: string } | null; alasan: string | null;
     customer: { id: number; name: string; phone: string | null; member: boolean; member_id: string | null; gender: 'F' | 'M' | null; birth_date: string | null; email: string | null; address: string | null; notes: string | null; kunjungan: number };
     // package_id: isi paket ini (tidak bisa diedit/dihapus satuan, hanya bersama seluruh isi paketnya); null = layanan biasa
-    items: { id: number; variant_id: number; therapist_id: number; bahan: number[]; pilihan: GrupBahan[]; service: string; durasi: number; terapis: string; price: number; package_id: number | null; paket_nama: string | null; jam: string; mulai: string; selesai: string; bentrok: string[]; opsi: string[] }[];
+    // tambahan = id terapis tambahan (treatment 2+ terapis); terapis = nama semua terapis, utama dulu
+    items: { id: number; variant_id: number; therapist_id: number; tambahan: number[]; bahan: number[]; pilihan: GrupBahan[]; service: string; durasi: number; terapis: string; price: number; package_id: number | null; paket_nama: string | null; jam: string; mulai: string; selesai: string; bentrok: string[]; opsi: string[] }[];
     logs: { status: Status; jam: string; oleh: string | null }[];
     wa: string | null; waJenis: 'konfirmasi' | 'pengingat';
 };

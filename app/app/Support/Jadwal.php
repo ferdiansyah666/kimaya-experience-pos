@@ -11,6 +11,9 @@ class Jadwal
 {
     public const TZ = 'Asia/Jakarta';
 
+    // Layanan agenda i dipegang terapis ? (utama atau tambahan). Bind terapis dua kali.
+    public const PEGANG = '(i.therapist_id = ? OR EXISTS (SELECT 1 FROM appointment_item_therapists x WHERE x.item_id = i.id AND x.therapist_id = ?))';
+
     // 'Y-m-d' + 'H:i' WIB -> 'Y-m-d H:i:s' UTC
     public static function utc(string $ymd, string $hm): string
     {
@@ -39,7 +42,9 @@ class Jadwal
     // Panggil di dalam transaksi sebelum status().
     public static function kunci(array $therapistIds): void
     {
-        foreach (array_unique($therapistIds) as $id) {
+        $ids = array_unique(array_map('intval', $therapistIds));
+        sort($ids);   // urutan tetap supaya dua transaksi tidak saling menunggu (deadlock)
+        foreach ($ids as $id) {
             DB::selectOne('SELECT id FROM therapists WHERE id = ? FOR UPDATE', [$id]);
         }
     }
@@ -49,8 +54,8 @@ class Jadwal
     public static function status(int $therapist, string $startUtc, string $endUtc, ?int $kecualiAgenda = null): string
     {
         $bentrok = DB::selectOne("SELECT 1 AS x FROM appointment_items i JOIN appointments a ON a.id = i.appointment_id
-            WHERE i.therapist_id = ? AND a.status NOT IN ('cancelled', 'no_show') AND i.start_at < ? AND i.end_at > ? AND a.id <> ? LIMIT 1",
-            [$therapist, $endUtc, $startUtc, (int) $kecualiAgenda]);
+            WHERE ".self::PEGANG." AND a.status NOT IN ('cancelled', 'no_show') AND i.start_at < ? AND i.end_at > ? AND a.id <> ? LIMIT 1",
+            [$therapist, $therapist, $endUtc, $startUtc, (int) $kecualiAgenda]);
         if ($bentrok) {
             return 'sibuk';
         }

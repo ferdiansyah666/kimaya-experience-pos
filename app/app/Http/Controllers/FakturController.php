@@ -21,9 +21,12 @@ class FakturController extends Controller
         abort_unless($s && ($u->role !== 'cs' || (int) $s->branch_id === (int) $u->branch_id), 404);
 
         $items = DB::select('SELECT i.*, t.name AS therapist FROM sale_items i LEFT JOIN therapists t ON t.id = i.therapist_id WHERE i.sale_id = ? ORDER BY i.id', [$id]);
+        // terapis tambahan per baris (treatment 2+ terapis) beserta komisinya
+        $tambahan = collect(DB::select('SELECT x.sale_item_id, x.commission_amount, x.commission_label, t.name AS therapist, i.item_name FROM sale_item_therapists x JOIN therapists t ON t.id = x.therapist_id JOIN sale_items i ON i.id = x.sale_item_id WHERE i.sale_id = ? ORDER BY t.name', [$id]));
         foreach ($items as $i) {
             $i->options = $i->options ? json_decode($i->options, true) : [];
             $i->mulai = $i->selesai = null;
+            $i->tambahan = $tambahan->where('sale_item_id', $i->id)->pluck('therapist')->values()->all();
         }
         // jam tiap layanan untuk struk: dari agenda yang tertaut, dipasangkan berurutan (satu baris agenda per unit qty)
         if ($s->appointment_id) {
@@ -97,6 +100,8 @@ class FakturController extends Controller
             'sale' => $s, 'items' => $items, 'payments' => $bayar, 'customer' => $cust,
             'poin' => $cust ? ['earned' => (int) array_sum(array_map(fn ($l) => $l->type === 'earn' ? $l->points : 0, $ledger)), 'balance' => (int) DB::selectOne('SELECT COALESCE(SUM(points), 0) AS s FROM point_ledger WHERE customer_id = ?', [$cust->id])->s] : null,
             'komisi' => $cs ? [] : array_values(array_filter($items, fn ($i) => $i->therapist && $i->commission_amount > 0)),
+            // komisi terapis tambahan: hanya ditampilkan (koreksi lewat terapis utama belum mencakupnya)
+            'komisiTambahan' => $cs ? [] : $tambahan->map(fn ($x) => ['therapist' => $x->therapist, 'item_name' => $x->item_name, 'commission_amount' => (int) $x->commission_amount, 'commission_label' => $x->commission_label])->values()->all(),
             // terapis cabang faktur untuk Ganti terapis (CS juga) dan Koreksi komisi (Admin); CS bertugas untuk Ubah info transaksi
             'terapisCabang' => DB::select("SELECT id, name FROM therapists WHERE branch_id = ? AND is_active = 1 AND category = 'terapis' ORDER BY name", [$s->branch_id]),
             'csCabang' => DB::select("SELECT id, name FROM therapists WHERE branch_id = ? AND is_active = 1 AND category = 'cs' ORDER BY name", [$s->branch_id]),
@@ -137,12 +142,23 @@ class FakturController extends Controller
             if ((int) $i->therapist_id === (int) $terapis && (int) $i->commission_amount === (int) $d['commission_amount']) {
                 throw ValidationException::withMessages(['commission_amount' => 'Tidak ada yang berubah.']);
             }
+            if ($terapis) {
+                $this->bukanTambahan($item, (int) $terapis);
+            }
 
             DB::update('UPDATE sale_items SET therapist_id = ?, commission_amount = ?, commission_corrected = 1 WHERE id = ?', [$terapis, $d['commission_amount'], $item]);
             Audit::catat($u->id, 'komisi.koreksi', 'sale_items', $item, ['terapis' => $i->therapist_id, 'komisi' => (int) $i->commission_amount], ['terapis' => $terapis, 'komisi' => (int) $d['commission_amount'], 'invoice' => $s->invoice_no, 'item' => $i->item_name, 'alasan' => trim($d['reason'])]);
         });
 
         return back();
+    }
+
+    // Satu terapis tidak boleh jadi utama sekaligus tambahan di baris yang sama (komisinya terhitung dua kali)
+    private function bukanTambahan(int $item, int $terapis): void
+    {
+        if (DB::selectOne('SELECT 1 AS x FROM sale_item_therapists WHERE sale_item_id = ? AND therapist_id = ?', [$item, $terapis])) {
+            throw ValidationException::withMessages(['therapist_id' => 'Terapis ini sudah tercatat sebagai terapis tambahan di treatment ini.']);
+        }
     }
 
     // Faktur selesai yang boleh dikoreksi: cabang sendiri untuk CS, bukan Zenwel, bukan void. Dikunci FOR UPDATE.
@@ -178,6 +194,7 @@ class FakturController extends Controller
             if ((int) $i->therapist_id === (int) $baru->id) {
                 throw ValidationException::withMessages(['therapist_id' => 'Terapis tidak berubah.']);
             }
+            $this->bukanTambahan($item, (int) $baru->id);
             DB::update('UPDATE sale_items SET therapist_id = ? WHERE id = ?', [$baru->id, $item]);
             if ($s->appointment_id) {
                 DB::update('UPDATE appointment_items SET therapist_id = ? WHERE appointment_id = ? AND variant_id = ? AND therapist_id <=> ? ORDER BY start_at, id LIMIT 1', [$baru->id, $s->appointment_id, $i->item_id, $i->therapist_id]);

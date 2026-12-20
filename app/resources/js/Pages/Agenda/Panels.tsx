@@ -21,6 +21,26 @@ function PilihBahan({ pilihan, value, onChange, kosong, className = inputCls }: 
     );
 }
 
+// Terapis tambahan untuk treatment yang dikerjakan 2+ terapis: satu dropdown per terapis. Terapis utama dan yang sudah dipilih
+// tidak bisa dipilih lagi; "" = baris yang belum diisi (diabaikan saat dikirim). ujung = lebar kolom tombol hapus agar sejajar.
+function TerapisTambahan({ terapis, utama, value, onChange, cls, ujung = 'shrink-0' }: { terapis: { id: number; name: string }[]; utama: string; value: string[]; onChange: (v: string[]) => void; cls: string; ujung?: string }) {
+    const sisa = terapis.filter((t) => String(t.id) !== utama);
+    return (
+        <>
+            {value.map((v, k) => (
+                <div key={k} className="mt-2 flex items-center gap-3">
+                    <select className={`${cls} flex-1`} value={v} aria-label={`Terapis tambahan ${k + 1}`} onChange={(e) => onChange(value.map((x, n) => (n === k ? e.target.value : x)))}>
+                        <option value="">Pilih terapis</option>
+                        {sisa.map((t) => <option key={t.id} value={t.id} disabled={value.includes(String(t.id)) && String(t.id) !== v}>{t.name}</option>)}
+                    </select>
+                    <div className={`flex justify-end ${ujung}`}><button type="button" onClick={() => onChange(value.filter((_, n) => n !== k))} title="Hapus terapis tambahan" aria-label="Hapus terapis tambahan" className="grid size-8 place-items-center rounded-full bg-[#F4F4F4] text-[#5F5F5F] hover:text-[#E5483B]"><Icon name="close" className="size-4" /></button></div>
+                </div>
+            ))}
+            {utama && value.length < Math.min(5, sisa.length) && <button type="button" onClick={() => onChange([...value, ''])} className="mt-2 text-[12px] font-semibold text-pri">+ Terapis</button>}
+        </>
+    );
+}
+
 // Panel geser dari kanan (detail agenda dan agenda baru), klik latar untuk menutup
 const Panel = ({ title, sub, onClose, children }: { title: string; sub?: string; onClose: () => void; children: React.ReactNode }) => (
     <div className="fixed inset-0 z-40 flex justify-end bg-[#1F1A1666]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -120,7 +140,7 @@ export function DetailPanel({ s, form, onClose }: { s: Detail; form: FormData | 
                                     {can.agendaUbah && !tutup && (
                                         <div className="flex shrink-0 gap-2">
                                             <IconBtn icon="clock" label="Ubah jam" onClick={() => setUbahJam(i)} />
-                                            {buka && form && <IconBtn icon="user" label="Ganti terapis" onClick={() => setGantiTerapis(i)} />}
+                                            {buka && form && <IconBtn icon="user" label="Atur terapis" onClick={() => setGantiTerapis(i)} />}
                                         </div>
                                     )}
                                 </div>
@@ -149,7 +169,7 @@ export function DetailPanel({ s, form, onClose }: { s: Detail; form: FormData | 
                                 <div className="mt-3 flex justify-end gap-2 border-t border-[#F0F0F0] pt-3">
                                     {bisaUbah && <IconBtn icon="edit" label={s.dibayar ? (i.bahan.length ? 'Ganti bahan' : 'Pilih bahan') : 'Ubah layanan'} onClick={() => setUbah(i)} />}
                                     {can.agendaUbah && !tutup && <IconBtn icon="clock" label="Ubah jam" onClick={() => setUbahJam(i)} />}
-                                    {can.agendaUbah && buka && form && <IconBtn icon="user" label="Ganti terapis" onClick={() => setGantiTerapis(i)} />}
+                                    {can.agendaUbah && buka && form && <IconBtn icon="user" label="Atur terapis" onClick={() => setGantiTerapis(i)} />}
                                     {can.agendaUbah && buka && !s.dibayar && s.items.length > 1 && <IconBtn icon="trash" label="Hapus layanan" merah onClick={() => setHapus(i)} />}
                                 </div>
                             )}
@@ -277,22 +297,28 @@ function UbahJam({ s, item, onClose }: { s: Detail; item: Detail['items'][number
     );
 }
 
-// Ganti terapis satu layanan (juga yang sedang dikerjakan atau sudah dibayar). Bentrok jam ditolak server dan pesannya tampil di sini.
+// Atur terapis satu layanan: ganti terapis utama dan/atau terapis tambahan (juga yang sedang dikerjakan atau sudah dibayar).
+// Bentrok jam ditolak server dan pesannya tampil di sini.
 function GantiTerapis({ s, item, terapis, onClose }: { s: Detail; item: Detail['items'][number]; terapis: { id: number; name: string }[]; onClose: () => void }) {
     const { errors } = usePage<SharedProps>().props;
-    const [baru, setBaru] = useState('');
+    const [utama, setUtama] = useState(String(item.therapist_id));
+    const [tambahan, setTambahan] = useState(item.tambahan.map(String));
+    const kirim = tambahan.filter(Boolean).map(Number);
+    const sama = utama === String(item.therapist_id) && [...kirim].sort().join() === [...item.tambahan].sort().join();
     return (
-        <Modal title="Ganti terapis" sub={`${item.service} ${item.durasi} menit · ${item.jam} · sekarang ${item.terapis}`} onClose={onClose}>
-            <Field label="Terapis pengganti" error={errors.therapist_id}>
-                <select className={inputCls} value={baru} onChange={(e) => setBaru(e.target.value)}>
-                    <option value="">Pilih terapis</option>
-                    {terapis.filter((t) => t.id !== item.therapist_id).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+        <Modal title="Atur terapis" sub={`${item.service} ${item.durasi} menit · ${item.jam} · sekarang ${item.terapis}`} onClose={onClose}>
+            <Field label="Terapis utama" error={errors.therapist_id}>
+                <select className={inputCls} value={utama} onChange={(e) => { setUtama(e.target.value); setTambahan(tambahan.filter((x) => x !== e.target.value)); }}>
+                    {terapis.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                 </select>
             </Field>
-            {s.dibayar && <p className="mt-2 text-[12px] text-[#8C8C8C]">Agenda sudah dibayar: terapis di faktur ikut berganti, nilai komisinya tetap.</p>}
+            <div className="mt-4 text-[13px] font-medium">Terapis tambahan</div>
+            <p className="text-[12px] text-[#8C8C8C]">Untuk treatment yang dikerjakan lebih dari 1 terapis. Jadwal semua terapis ikut terisi.</p>
+            <TerapisTambahan terapis={terapis} utama={utama} value={tambahan} onChange={setTambahan} cls={inputCls} />
+            {s.dibayar && <p className="mt-3 text-[12px] text-[#8C8C8C]">Agenda sudah dibayar: terapis di faktur ikut berganti. Komisi terapis utama tetap; terapis tambahan yang baru dihitung dari aturan komisinya.</p>}
             <div className="mt-5 grid grid-cols-2 gap-3">
                 <Btn tone="line" onClick={onClose}>Batal</Btn>
-                <Btn disabled={!baru} onClick={() => router.post(`/agenda/${s.id}/terapis/${item.id}`, { therapist_id: Number(baru) }, { preserveScroll: true, onSuccess: onClose })}>Simpan</Btn>
+                <Btn disabled={!utama || sama} onClick={() => router.post(`/agenda/${s.id}/terapis/${item.id}`, { therapist_id: Number(utama), tambahan: kirim }, { preserveScroll: true, onSuccess: onClose })}>Simpan</Btn>
             </div>
         </Modal>
     );
@@ -459,24 +485,27 @@ function TambahLayanan({ s, form, onClose }: { s: Detail; form: FormData; onClos
 // bahan = pilihan bahan (diisi di Agenda, wajib sebelum Mulai dikerjakan); package_item_id+harga = isi paket, harga terkunci beda dari harga normal variannya
 const jamCls = 'h-10 min-w-0 flex-1 rounded-xl border border-[#E4E4E4] bg-white px-2 text-[13px] text-[#1A1A1A] outline-none focus:border-pri';
 // mulai/selesai 'HH:mm' = jam sendiri per layanan (mis. 2 treatment bersamaan); kosong = menyambung layanan sebelumnya / dari durasi
-type Item = { variant_id: string; therapist_id: string; bahan: string[]; mulai: string; selesai: string; package_item_id?: number; harga?: number };
-const kosong = (): Item => ({ variant_id: '', therapist_id: '', bahan: [], mulai: '', selesai: '' });
+// tambahan = terapis tambahan (id string, "" = belum dipilih) untuk treatment yang dikerjakan 2+ terapis
+type Item = { variant_id: string; therapist_id: string; tambahan: string[]; bahan: string[]; mulai: string; selesai: string; package_item_id?: number; harga?: number };
+const kosong = (): Item => ({ variant_id: '', therapist_id: '', tambahan: [], bahan: [], mulai: '', selesai: '' });
 const itemDariPaket = (p: Paket, i: Paket['items'][number]): Item => ({ ...kosong(), variant_id: String(i.variant_id), bahan: i.product_id ? [String(i.product_id)] : [], package_item_id: i.id, harga: i.price });
 const payloadItem = (i: Item) => ({
-    variant_id: Number(i.variant_id), therapist_id: Number(i.therapist_id),
+    variant_id: Number(i.variant_id), therapist_id: Number(i.therapist_id), tambahan: i.tambahan.filter(Boolean).map(Number),
     options: i.bahan.map((id) => ({ product_id: Number(id) })), package_item_id: i.package_item_id ?? null,
     mulai: i.mulai || null, selesai: i.selesai || null,
 });
 
-function LayananRow({ idx, it, variants, terapis, paket, onPilihPaket, status, waktu, error, jam, onChange, onRemove }: {
-    idx: number; it: Item; variants: Varian[]; terapis: { id: number; name: string }[]; paket?: Paket[]; onPilihPaket?: (p: Paket) => void; status?: string; waktu?: string; error?: string;
+// penyebab = nama terapis yang membuat status bentrok/libur (bisa terapis tambahan), dari /agenda/cek
+function LayananRow({ idx, it, variants, terapis, paket, onPilihPaket, status, penyebab, waktu, error, jam, onChange, onRemove }: {
+    idx: number; it: Item; variants: Varian[]; terapis: { id: number; name: string }[]; paket?: Paket[]; onPilihPaket?: (p: Paket) => void; status?: string; penyebab?: string | null; waktu?: string; error?: string;
     jam?: boolean; onChange: (i: Item) => void; onRemove?: () => void;
 }) {
     const [pilih, setPilih] = useState(false);
     const v = variants.find((x) => String(x.id) === it.variant_id);
     const peringatan = status && !['tersedia', 'sibuk'].includes(status);
     const salah = status === 'sibuk' || !!error;
-    const nama = terapis.find((t) => String(t.id) === it.therapist_id)?.name;
+    const utama = terapis.find((t) => String(t.id) === it.therapist_id)?.name;
+    const nama = penyebab ?? utama;
     return (
         <div className={`rounded-2xl border p-3 ${salah || peringatan ? 'border-[#E5483B]' : 'border-[#E4E4E4]'}`}>
             <div className="flex items-center justify-between"><span className="text-[12px] font-semibold text-[#8C8C8C]">Layanan {idx + 1}</span>{onRemove && <button type="button" onClick={onRemove} className="text-[12px] font-semibold text-[#E5483B]">Hapus</button>}</div>
@@ -497,12 +526,13 @@ function LayananRow({ idx, it, variants, terapis, paket, onPilihPaket, status, w
                 </div>
             )}
             <div className="mt-2 flex items-center gap-3">
-                <select className={`${inputCls} h-10 flex-1 ${salah || peringatan ? 'border-[#E5483B] text-[#E5483B]' : ''}`} value={it.therapist_id} onChange={(e) => onChange({ ...it, therapist_id: e.target.value })}>
+                <select className={`${inputCls} h-10 flex-1 ${salah || peringatan ? 'border-[#E5483B] text-[#E5483B]' : ''}`} value={it.therapist_id} onChange={(e) => onChange({ ...it, therapist_id: e.target.value, tambahan: it.tambahan.filter((x) => x !== e.target.value) })}>
                     <option value="">Pilih terapis</option>
-                    {terapis.map((t) => <option key={t.id} value={t.id}>{t.name}{String(t.id) === it.therapist_id && status ? ` (${STATUS_TERAPIS[status]})` : ''}</option>)}
+                    {terapis.map((t) => <option key={t.id} value={t.id}>{t.name}{String(t.id) === it.therapist_id && status && nama === utama ? ` (${STATUS_TERAPIS[status]})` : ''}</option>)}
                 </select>
                 <span className="w-24 shrink-0 text-right text-[13px] font-semibold">{waktu}</span>
             </div>
+            <TerapisTambahan terapis={terapis} utama={it.therapist_id} value={it.tambahan} onChange={(t) => onChange({ ...it, tambahan: t })} cls={`${inputCls} h-10`} ujung="w-24 shrink-0" />
             {status === 'sibuk' && <p className="mt-1 text-[12px] text-[#E5483B]">{nama} sudah punya agenda pada jam itu. Pilih terapis atau jam lain.</p>}
             {peringatan && <p className="mt-1 text-[12px] text-[#E5483B]">{nama} {status === 'luar_jam' ? 'di luar jam kerja' : status} pada waktu ini. Pilih terapis lain atau tetap simpan.</p>}
             {error && status !== 'sibuk' && <p className="mt-1 text-[12px] text-[#E5483B]">{error}</p>}
@@ -532,7 +562,7 @@ export function FormPanel({ form, cabang, cabangNama, tgl, today, rentang, onClo
     const [sumber, setSumber] = useState<(typeof SUMBER)[number][0]>('walk_in');
     const [items, setItems] = useState<Item[]>([kosong()]);
     const [notes, setNotes] = useState('');
-    const [cek, setCek] = useState<{ status: string; start: string; end: string }[]>([]);
+    const [cek, setCek] = useState<{ status: string; nama: string | null; start: string; end: string }[]>([]);
     const [proses, setProses] = useState(false);
     const [custBaru, setCustBaru] = useState(false);
 
@@ -548,13 +578,14 @@ export function FormPanel({ form, cabang, cabangNama, tgl, today, rentang, onClo
     const lengkap = items.findIndex((i) => !i.variant_id || !i.therapist_id);
     const siap = lengkap === -1 ? items : items.slice(0, lengkap);
     const akhir = lengkap === -1 ? selesai : '';   // jam selesai hanya untuk layanan terakhir, jadi dipakai setelah semua baris lengkap
-    const kunci = JSON.stringify([tanggal, jam, akhir, cabang, siap.map((i) => [i.variant_id, i.therapist_id, i.mulai, i.selesai])]);
+    const kunci = JSON.stringify([tanggal, jam, akhir, cabang, siap.map((i) => [i.variant_id, i.therapist_id, i.tambahan, i.mulai, i.selesai])]);
     useEffect(() => {
         if (!siap.length || !tanggal || !jam) { setCek([]); return; }
         const p = new URLSearchParams({ cabang: String(cabang), tgl: tanggal, jam });
         if (akhir) p.set('selesai', akhir);
         siap.forEach((i, n) => {
             p.set(`items[${n}][variant_id]`, i.variant_id); p.set(`items[${n}][therapist_id]`, i.therapist_id);
+            i.tambahan.filter(Boolean).forEach((t, k) => p.set(`items[${n}][tambahan][${k}]`, t));
             if (i.mulai) p.set(`items[${n}][mulai]`, i.mulai);
             if (i.selesai) p.set(`items[${n}][selesai]`, i.selesai);
         });
@@ -615,7 +646,7 @@ export function FormPanel({ form, cabang, cabangNama, tgl, today, rentang, onClo
             <div className="mt-3 text-[13px] font-medium">Layanan</div>
             <div className="mt-1 space-y-3">
                 {items.map((it, n) => (
-                    <LayananRow key={n} idx={n} it={it} variants={form.variants} terapis={form.terapis} paket={form.paket} onPilihPaket={tambahPaket} status={cek[n]?.status} waktu={cek[n] ? `${cek[n].start} - ${cek[n].end}` : ''} jam={items.length > 1}
+                    <LayananRow key={n} idx={n} it={it} variants={form.variants} terapis={form.terapis} paket={form.paket} onPilihPaket={tambahPaket} status={cek[n]?.status} penyebab={cek[n]?.nama} waktu={cek[n] ? `${cek[n].start} - ${cek[n].end}` : ''} jam={items.length > 1}
                         error={errors[`items.${n}.variant_id`] ?? errors[`items.${n}.therapist_id`] ?? errors[`items.${n}.options`] ?? errors[`items.${n}.selesai`]} onChange={(i) => set(n, i)} onRemove={items.length > 1 ? () => setItems(items.filter((_, k) => k !== n)) : undefined} />
                 ))}
             </div>

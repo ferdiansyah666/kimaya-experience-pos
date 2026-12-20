@@ -164,6 +164,11 @@ class Penjualan
                     $sale, $l['type'], $l['item_id'], $l['package_id'] ?? null, $l['name'], $l['options'] ? json_encode($l['options']) : null, $jualan ? null : $l['therapist_id'], $l['qty'], $l['price'],
                     $l['discount'], $l['kind'], $l['type_id'], $l['reason'], $l['net'], $komisi, $label, $kCs, $lCs,
                 ]);
+                $baris = (int) DB::getPdo()->lastInsertId();
+                foreach ($l['tambahan'] ?? [] as $t) {
+                    [$k, $lb] = Komisi::hitung('service', $l['item_id'], $t, $l['qty'], $l['net']);
+                    DB::insert('INSERT INTO sale_item_therapists (sale_item_id, therapist_id, commission_amount, commission_label) VALUES (?, ?, ?, ?)', [$baris, $t, $k, $lb]);
+                }
                 self::potongStok($l, $cabang, $user->id, $sale, $invoice);
                 if ($l['type'] === 'voucher' && ! empty($l['compliment'])) {
                     $c = DB::selectOne('SELECT name, phone FROM customers WHERE id = ?', [$custId]);
@@ -252,7 +257,7 @@ class Penjualan
                 return;
             }
             for ($n = 0; $n < max(1, (int) ($it['qty'] ?? 1)); $n++) {
-                $items[] = ['variant_id' => $it['variant_id'], 'therapist_id' => $it['therapist_id'], 'options' => $it['options'] ?? [], 'package_item_id' => $it['package_item_id'] ?? null];
+                $items[] = ['variant_id' => $it['variant_id'], 'therapist_id' => $it['therapist_id'], 'tambahan' => $it['tambahan'] ?? [], 'options' => $it['options'] ?? [], 'package_item_id' => $it['package_item_id'] ?? null];
             }
         }
         if (! $items) {
@@ -260,7 +265,7 @@ class Penjualan
         }
 
         $mulai = ($j = $in['jadwal'] ?? null) ? Carbon::createFromFormat('Y-m-d\TH:i', $j, Jadwal::TZ)->utc() : now()->startOfMinute();
-        Jadwal::kunci(array_column($items, 'therapist_id'));
+        Jadwal::kunci(Agenda::terapisSemua($items));
         $rows = Agenda::selesai(Agenda::susun($cabang, $mulai->toDateTimeString(), $items), $in['selesai'] ?? null);
         Agenda::tolakSibuk($rows);
 
@@ -300,7 +305,9 @@ class Penjualan
         if ($stok) {
             $out[] = 'Stok dikembalikan ('.implode(', ', array_column($stok, 'name')).')';
         }
-        foreach (DB::select('SELECT t.name, CAST(SUM(i.commission_amount) AS SIGNED) AS total FROM sale_items i JOIN therapists t ON t.id = i.therapist_id WHERE i.sale_id = ? AND i.commission_amount > 0 GROUP BY t.id, t.name', [$id]) as $k) {
+        foreach (DB::select('SELECT t.name, CAST(SUM(k.amount) AS SIGNED) AS total FROM (SELECT therapist_id, commission_amount AS amount FROM sale_items WHERE sale_id = ?
+                UNION ALL SELECT x.therapist_id, x.commission_amount FROM sale_item_therapists x JOIN sale_items i ON i.id = x.sale_item_id WHERE i.sale_id = ?) k
+            JOIN therapists t ON t.id = k.therapist_id WHERE k.amount > 0 GROUP BY t.id, t.name', [$id, $id]) as $k) {
             $out[] = "Komisi {$k->name} Rp ".number_format($k->total, 0, ',', '.').' dibatalkan';
         }
         $kcs = DB::selectOne('SELECT t.name, CAST(SUM(i.cs_commission_amount) AS SIGNED) AS total FROM sale_items i JOIN sales s ON s.id = i.sale_id JOIN therapists t ON t.id = s.cs_id WHERE i.sale_id = ? GROUP BY t.id, t.name HAVING total > 0', [$id]);
@@ -410,6 +417,13 @@ class Penjualan
                 $l['therapist_id'] = $tid;
             } else {
                 $masalah[] = "Pilih terapis untuk {$l['name']}.";
+            }
+            // terapis tambahan (treatment 2+ terapis): masing-masing dapat komisi penuh dari aturannya sendiri
+            $l['tambahan'] = array_values(array_diff(array_unique(array_map('intval', $it['tambahan'] ?? [])), [(int) $l['therapist_id']]));
+            foreach ($l['tambahan'] as $t) {
+                if (! DB::selectOne('SELECT id FROM therapists WHERE id = ? AND branch_id = ? AND is_active = 1 AND category = \'terapis\'', [$t, $cabang])) {
+                    throw ValidationException::withMessages(["items.$i.tambahan" => 'Terapis tambahan tidak ditemukan di cabang ini.']);
+                }
             }
             $l['options'] = self::opsi($i, $l, $cabang, $it['options'] ?? [], $masalah, $bahanNanti);
         } elseif ($it['type'] === 'product') {

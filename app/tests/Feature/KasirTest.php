@@ -10,6 +10,7 @@ use App\Support\Setting;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 // Mesin kasir (Support\Penjualan) lewat HTTP: harga, diskon, pajak, poin, stok, komisi, agenda.
@@ -318,6 +319,36 @@ class KasirTest extends TestCase
         $this->assertSame(95, (int) DB::table('product_stocks')->where(['product_id' => $this->bahan, 'branch_id' => $this->a])->value('qty'));   // resep -5
         $this->assertSame(250000, (int) DB::table('sale_payments')->value('tendered'));
         $this->assertSame(0, Poin::saldo($this->cust));              // non-member tidak dapat poin
+    }
+
+    public function test_terapis_tambahan_komisi_penuh_dari_aturannya_sendiri_dan_ikut_agenda_laporan_faktur(): void
+    {
+        $bela = DB::table('therapists')->insertGetId(['branch_id' => $this->a, 'name' => 'Bela', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('commission_rules')->insert(['scope' => 'service', 'recipient' => 'terapis', 'therapist_id' => $bela, 'type' => 'percent', 'value' => 10, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->bayarLayananTunai(['items' => [$this->layanan(['tambahan' => [$this->cici]])]])->assertSessionHasErrors('items.0.tambahan');   // cabang lain
+        // ganda dan yang sama dengan terapis utama dibuang
+        $this->bayarLayananTunai(['items' => [$this->layanan(['tambahan' => [$bela, $bela, $this->aya]])]])->assertRedirect()->assertSessionDoesntHaveErrors();
+
+        $s = DB::table('sales')->first();
+        $this->assertSame(231000, (int) $s->grand_total);                                    // harga treatment tetap sekali
+        $i = DB::table('sale_items')->first();
+        $this->assertSame(10000, (int) $i->commission_amount);                               // Aya 5%
+        $this->assertSame([[$bela, 20000]], DB::table('sale_item_therapists')->where('sale_item_id', $i->id)->get()->map(fn ($x) => [(int) $x->therapist_id, (int) $x->commission_amount])->all());   // Bela 10% penuh
+        $item = DB::table('appointment_items')->where('appointment_id', $s->appointment_id)->value('id');
+        $this->assertSame([$bela], DB::table('appointment_item_therapists')->where('item_id', $item)->pluck('therapist_id')->map(fn ($x) => (int) $x)->all());
+
+        // Bela kini memegang jam itu: transaksi lain yang memakai Bela sebagai tambahan pada jam sama ditolak, namanya disebut
+        $dewi = DB::table('therapists')->insertGetId(['branch_id' => $this->a, 'name' => 'Dewi', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $this->bayarLayananTunai(['items' => [$this->layanan(['therapist_id' => $dewi, 'tambahan' => [$bela]])]])->assertSessionHasErrors(['items.0.therapist_id' => 'Bela sudah punya agenda pada jam itu. Pilih terapis atau jam lain.']);
+        $this->assertSame(1, DB::table('sales')->count());
+
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->get("/komisi?cabang={$this->a}&dari=2026-11-26&sampai=2026-11-26")->assertInertia(fn (Assert $p) => $p
+            ->where('kpi.komisi', 30000)->where('staf.rows.0.name', 'Bela')->where('staf.rows.0.komisi', 20000)->where('staf.rows.0.treatment', 1));
+        $this->get("/komisi?cabang={$this->a}&dari=2026-11-26&sampai=2026-11-26&staf=$bela")->assertInertia(fn (Assert $p) => $p->where('rincian.total', 1)->where('rincian.rows.0.commission_amount', 20000));
+        $this->get("/customer/faktur/{$s->id}")->assertInertia(fn (Assert $p) => $p->where('items.0.tambahan', ['Bela'])->where('komisiTambahan.0.commission_amount', 20000));
+        $this->assertContains('Komisi Bela Rp 20.000 dibatalkan', Penjualan::dampakVoid($s->id));
     }
 
     public function test_nomor_faktur_berurutan(): void
