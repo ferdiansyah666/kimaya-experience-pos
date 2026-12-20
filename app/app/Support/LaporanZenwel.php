@@ -434,8 +434,10 @@ trait LaporanZenwel
         $dari = 'FROM sale_items i JOIN sales s ON s.id = i.sale_id JOIN branches b ON b.id = s.branch_id LEFT JOIN customers cu ON cu.id = s.customer_id';
         $a = "SELECT t.name AS staf, $kolom, i.commission_label AS label, CAST(i.commission_amount AS SIGNED) * ".self::TANDA." AS komisi $dari JOIN therapists t ON t.id = i.therapist_id $w AND i.commission_amount > 0";
         $d = "SELECT t.name AS staf, $kolom, i.cs_commission_label AS label, CAST(i.cs_commission_amount AS SIGNED) * ".self::TANDA." AS komisi $dari JOIN therapists t ON t.id = s.cs_id $w AND i.cs_commission_amount > 0";
+        // terapis tambahan (treatment 2+ terapis): satu baris komisi per terapis, sama dengan menu Komisi
+        $x = "SELECT t.name AS staf, $kolom, x.commission_label AS label, CAST(x.commission_amount AS SIGNED) * ".self::TANDA." AS komisi $dari JOIN sale_item_therapists x ON x.sale_item_id = i.id JOIN therapists t ON t.id = x.therapist_id $w AND x.commission_amount > 0";
 
-        return ["FROM ($a UNION ALL $d) k", [...$b, ...$b]];
+        return ["FROM ($a UNION ALL $d UNION ALL $x) k", [...$b, ...$b, ...$b]];
     }
 
     private static function r_komisiringkas(LaporanCtx $c): array

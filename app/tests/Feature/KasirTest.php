@@ -347,6 +347,10 @@ class KasirTest extends TestCase
         $this->get("/komisi?cabang={$this->a}&dari=2026-11-26&sampai=2026-11-26")->assertInertia(fn (Assert $p) => $p
             ->where('kpi.komisi', 30000)->where('staf.rows.0.name', 'Bela')->where('staf.rows.0.komisi', 20000)->where('staf.rows.0.treatment', 1));
         $this->get("/komisi?cabang={$this->a}&dari=2026-11-26&sampai=2026-11-26&staf=$bela")->assertInertia(fn (Assert $p) => $p->where('rincian.total', 1)->where('rincian.rows.0.commission_amount', 20000));
+        $rentang = "cabang={$this->a}&dari=2026-11-26&sampai=2026-11-26";
+        $this->get("/analitik/komisiringkas?$rentang")->assertInertia(fn (Assert $p) => $p->where('kpi.1.1', 30000));   // Analitik = menu Komisi
+        $this->get("/analitik/agenda?$rentang")->assertInertia(fn (Assert $p) => $p->where('bagian.0.data.rows.0.terapis', 'Aya, Bela'));
+        $this->get("/?cabang={$this->a}")->assertInertia(fn (Assert $p) => $p->where('aktivitas.0.terapis', 'Aya, Bela'));
         $this->get("/customer/faktur/{$s->id}")->assertInertia(fn (Assert $p) => $p->where('items.0.tambahan', ['Bela'])->where('komisiTambahan.0.commission_amount', 20000));
         $this->assertContains('Komisi Bela Rp 20.000 dibatalkan', Penjualan::dampakVoid($s->id));
     }

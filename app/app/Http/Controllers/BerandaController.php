@@ -67,7 +67,8 @@ class BerandaController extends Controller
             'seri' => $seri, 'akan' => $akan,
             'aktivitas' => DB::select("SELECT a.id, a.status, a.start_at, c.name AS customer,
                     (SELECT v.name FROM appointment_items i JOIN service_variants v ON v.id = i.variant_id WHERE i.appointment_id = a.id ORDER BY i.start_at, i.id LIMIT 1) AS layanan,
-                    (SELECT t.name FROM appointment_items i JOIN therapists t ON t.id = i.therapist_id WHERE i.appointment_id = a.id ORDER BY i.start_at, i.id LIMIT 1) AS terapis,
+                    (SELECT GROUP_CONCAT(t.name ORDER BY t.id = f.therapist_id DESC, t.name SEPARATOR ', ') FROM (SELECT id, therapist_id FROM appointment_items WHERE appointment_id = a.id ORDER BY start_at, id LIMIT 1) f
+                        JOIN therapists t ON t.id = f.therapist_id OR t.id IN (SELECT x.therapist_id FROM appointment_item_therapists x WHERE x.item_id = f.id)) AS terapis,
                     (SELECT COUNT(*) - 1 FROM appointment_items i WHERE i.appointment_id = a.id) AS tambahan,
                     (SELECT CAST(SUM(v.base_price) AS SIGNED) FROM appointment_items i JOIN service_variants v ON v.id = i.variant_id WHERE i.appointment_id = a.id) AS nilai
                 FROM appointments a JOIN customers c ON c.id = a.customer_id
