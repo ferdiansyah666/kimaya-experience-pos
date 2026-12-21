@@ -61,7 +61,7 @@ class BerandaController extends Controller
         $batal = array_sum(array_column($akan, 'batal'));
 
         return Inertia::render('Beranda', [
-            'branches' => $request->user()->role === 'cs' ? DB::select('SELECT id, name FROM branches WHERE id = ?', [$cabang]) : DB::select('SELECT id, name FROM branches ORDER BY name'),
+            'branches' => Cabang::terkunci($request->user()) ? DB::select('SELECT id, name FROM branches WHERE id = ?', [$cabang]) : DB::select('SELECT id, name FROM branches ORDER BY name'),
             'cabang' => $cabang, 'hari' => $n, 'dari' => $dari, 'sampai' => $hari,
             'kartu' => ['penjualan' => array_sum($jual), 'agenda' => array_sum($nilai), 'akan' => $ok + $batal, 'ok' => $ok, 'batal' => $batal],
             'seri' => $seri, 'akan' => $akan,

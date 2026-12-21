@@ -148,7 +148,7 @@ class SettlementController extends Controller
     {
         $u = $request->user();
         $s = DB::selectOne('SELECT s.*, b.name AS branch, b.code, u.name AS by_name FROM settlements s JOIN branches b ON b.id = s.branch_id JOIN users u ON u.id = s.settled_by WHERE s.id = ?', [$id]);
-        abort_unless($s && ($u->role !== 'cs' || (int) $s->branch_id === (int) $u->branch_id), 404);
+        abort_unless($s && (! Cabang::terkunci($u) || (int) $s->branch_id === (int) $u->branch_id), 404);
 
         return $s;
     }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\Audit;
+use App\Support\Cabang;
 use App\Support\Jadwal;
 use App\Support\Voucher;
 use App\Support\Wa;
@@ -18,7 +19,7 @@ class FakturController extends Controller
     {
         $u = $request->user();
         $s = DB::selectOne('SELECT s.*, b.name AS branch, b.address AS branch_address, u.name AS cashier, cs.name AS cs FROM sales s JOIN branches b ON b.id = s.branch_id JOIN users u ON u.id = s.cashier_id LEFT JOIN therapists cs ON cs.id = s.cs_id WHERE s.id = ?', [$id]);
-        abort_unless($s && ($u->role !== 'cs' || (int) $s->branch_id === (int) $u->branch_id), 404);
+        abort_unless($s && (! Cabang::terkunci($u) || (int) $s->branch_id === (int) $u->branch_id), 404);
 
         $items = DB::select('SELECT i.*, t.name AS therapist FROM sale_items i LEFT JOIN therapists t ON t.id = i.therapist_id WHERE i.sale_id = ? ORDER BY i.id', [$id]);
         // terapis tambahan per baris (treatment 2+ terapis) beserta komisinya

@@ -164,6 +164,22 @@ class AnalitikTest extends TestCase
         $this->get("/analitik/keuangan?cabang={$this->b}")->assertInertia(fn (Assert $p) => $p->where('kpi.0.1', 0));
     }
 
+    // Owner cabang (users.branch_id terisi) hanya memantau cabangnya: laporan, daftar cabang, struk faktur, dan settlement cabang lain tertutup. Owner pusat tetap semua cabang.
+    public function test_owner_cabang_hanya_melihat_cabangnya(): void
+    {
+        $faktur = $this->jual($this->layanan(), 200000);   // cabang A
+        $ownerA = User::factory()->create(['role' => 'owner', 'branch_id' => $this->a]);
+        $ownerB = User::factory()->create(['role' => 'owner', 'branch_id' => $this->b]);
+
+        $this->actingAs($ownerA)->get("/analitik/keuangan?cabang={$this->b}")->assertInertia(fn (Assert $p) => $p->where('cabang', $this->a)->where('kpi.0.1', 200000)->where('branches', fn ($b) => collect($b)->pluck('id')->all() === [$this->a]));
+        $this->actingAs($ownerB)->get("/analitik/keuangan?cabang={$this->a}")->assertInertia(fn (Assert $p) => $p->where('cabang', $this->b)->where('kpi.0.1', 0));
+        $this->get('/')->assertInertia(fn (Assert $p) => $p->where('cabang', $this->b)->where('branches', fn ($b) => collect($b)->pluck('id')->all() === [$this->b]));
+        $this->get("/customer/faktur/$faktur")->assertNotFound();
+        $this->get('/analitik/settlement')->assertInertia(fn (Assert $p) => $p->where('cabang', $this->b));
+        $this->actingAs($ownerA)->get("/customer/faktur/$faktur")->assertOk();
+        $this->actingAs($this->owner)->get('/analitik/keuangan')->assertInertia(fn (Assert $p) => $p->where('cabang', null)->where('kpi.0.1', 200000));
+    }
+
     public function test_keuangan_pembayaran_diskon_dan_perjam(): void
     {
         $this->jual($this->layanan(), 200000);

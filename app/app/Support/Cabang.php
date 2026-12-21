@@ -18,23 +18,30 @@ class Cabang
         return (int) session('cabang', 0);
     }
 
+    // Terkunci ke satu cabang: CS (wajib punya cabang) dan Owner cabang. Admin dan Owner pusat (branch_id kosong) melihat semua cabang.
+    public static function terkunci($u): bool
+    {
+        return in_array($u->role, ['cs', 'owner'], true) && $u->branch_id !== null;
+    }
+
     // $online true hanya untuk Analitik/Settlement: cabang Online bukan tempat operasional (kasir, agenda, komisi, pengaturan).
     public static function pilih(Request $request, bool $online = false): array
     {
         $u = $request->user();
-        $branches = $u->role === 'cs'
+        $kunci = self::terkunci($u);
+        $branches = $kunci
             ? DB::select('SELECT id, name FROM branches WHERE id = ?', [$u->branch_id])
             : DB::select('SELECT id, name FROM branches'.($online ? '' : " WHERE kind = 'outlet'").' ORDER BY name');
-        $dipilih = collect($branches)->firstWhere('id', $u->role === 'cs' ? 0 : self::ingat($request))->id ?? ($branches[0]->id ?? 0);
+        $dipilih = collect($branches)->firstWhere('id', $kunci ? 0 : self::ingat($request))->id ?? ($branches[0]->id ?? 0);
 
         return [$branches, (int) $dipilih];
     }
 
-    // Aksi tulis pada data milik satu cabang: CS hanya boleh di cabangnya sendiri (Admin bebas)
+    // Aksi tulis pada data milik satu cabang: akun terkunci hanya boleh di cabangnya sendiri (Admin bebas)
     public static function izinkan(Request $request, int $branchId): void
     {
         $u = $request->user();
-        abort_if($u->role === 'cs' && (int) $u->branch_id !== $branchId, 403, 'Hanya untuk cabang Anda sendiri.');
+        abort_if(self::terkunci($u) && (int) $u->branch_id !== $branchId, 403, 'Hanya untuk cabang Anda sendiri.');
     }
 
     // Layanan harus ada dan (untuk CS) milik cabangnya
@@ -49,7 +56,7 @@ class Cabang
     public static function filter(Request $request): ?int
     {
         $u = $request->user();
-        if ($u->role === 'cs') {
+        if (self::terkunci($u)) {
             return (int) $u->branch_id;
         }
         $id = self::ingat($request);

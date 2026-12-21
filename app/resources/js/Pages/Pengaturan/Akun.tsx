@@ -48,7 +48,7 @@ export default function AkunPage({ users, counts, filter, branches }: Props) {
                             <td className="px-4 py-3 text-[#8C8C8C]">{(users.page - 1) * users.per + i + 1}</td>
                             <td className="px-4 py-3"><div className={`font-semibold ${u.is_active ? '' : 'text-[#8C8C8C]'}`}>{u.name}</div><div className="text-[11px] text-[#8C8C8C]">{u.email}</div></td>
                             <td className="px-4 py-3"><Badge tone={ROLE[u.role][1]}>{ROLE[u.role][0]}</Badge></td>
-                            <td className={`px-4 py-3 ${u.role === 'cs' ? 'font-medium' : 'text-[#8C8C8C]'}`}>{u.role === 'cs' ? short(u.branch_name) : 'Semua cabang'}</td>
+                            <td className={`px-4 py-3 ${u.branch_name ? 'font-medium' : 'text-[#8C8C8C]'}`}>{u.branch_name ? short(u.branch_name) : 'Semua cabang'}</td>
                             <td className="whitespace-nowrap px-4 py-3 text-[#5F5F5F]">{tgl(u.last_login_at)}</td>
                             <td className="px-4 py-3"><Badge tone={u.is_active ? 'green' : 'grey'}>{u.is_active ? 'Aktif' : 'Nonaktif'}</Badge></td>
                             <td className="px-4 py-3">
@@ -97,15 +97,15 @@ function AkunForm({ akun, branches, onClose }: { akun: Akun | null; branches: Pr
             <form onSubmit={simpan} className="space-y-3">
                 <Field label="Nama lengkap" error={errors.name}><input className={inputCls} value={data.name} onChange={(e) => setData('name', e.target.value)} /></Field>
                 <Field label="Email" error={errors.email}><input type="email" className={inputCls} value={data.email} onChange={(e) => setData('email', e.target.value)} /></Field>
-                <Field label="Role" error={errors.role} hint="CS: kasir dan agenda di 1 cabang. Admin & Owner: semua cabang.">
+                <Field label="Role" error={errors.role} hint="CS: kasir dan agenda di 1 cabang. Admin: semua cabang. Owner: hanya memantau, semua cabang atau 1 cabang.">
                     <div className="grid grid-cols-3 rounded-xl bg-[#F4F4F4] p-1">
                         {(['cs', 'admin', 'owner'] as const).map((r) => (
                             <button type="button" key={r} onClick={() => setData('role', r)} className={`rounded-lg py-2 text-[13px] font-semibold ${data.role === r ? 'bg-white text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{ROLE[r][0]}</button>
                         ))}
                     </div>
                 </Field>
-                <Field label="Cabang" error={errors.branch_id} hint="Wajib untuk CS. Data yang dilihat CS otomatis dibatasi ke cabang ini.">
-                    <select className={`${inputCls} disabled:bg-[#F7F7F7]`} disabled={data.role !== 'cs'} value={data.role === 'cs' ? data.branch_id : ''} onChange={(e) => setData('branch_id', e.target.value)}>
+                <Field label="Cabang" error={errors.branch_id} hint="Wajib untuk CS. Owner: kosongkan untuk melihat semua cabang. Data yang dilihat otomatis dibatasi ke cabang ini.">
+                    <select className={`${inputCls} disabled:bg-[#F7F7F7]`} disabled={data.role === 'admin'} value={data.role === 'admin' ? '' : data.branch_id} onChange={(e) => setData('branch_id', e.target.value)}>
                         <option value="">{data.role === 'cs' ? 'Pilih cabang' : 'Semua cabang'}</option>
                         {branches.map((b) => <option key={b.id} value={b.id}>{short(b.name)}</option>)}
                     </select>

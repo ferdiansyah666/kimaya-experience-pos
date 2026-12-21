@@ -80,7 +80,7 @@ class AkunController extends Controller
             'is_active' => 'boolean',
         ] + $extra);
         $d['email'] = strtolower($d['email']);
-        $d['branch_id'] = $d['role'] === 'cs' ? $d['branch_id'] : null; // hanya CS terikat cabang
+        $d['branch_id'] = in_array($d['role'], ['cs', 'owner'], true) ? $d['branch_id'] : null; // CS wajib terikat cabang, Owner boleh (kosong = pusat, semua cabang)
         $d['is_active'] = (int) ($d['is_active'] ?? 0);
 
         return $d;

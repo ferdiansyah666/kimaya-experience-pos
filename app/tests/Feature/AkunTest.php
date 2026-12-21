@@ -40,11 +40,16 @@ class AkunTest extends TestCase
         $this->assertNotNull(DB::table('users')->where('email', 'rani@kimaya.id')->value('last_login_at'));
     }
 
-    public function test_cs_wajib_cabang_dan_admin_owner_dikosongkan_cabangnya(): void
+    // CS wajib cabang; Admin selalu semua cabang; Owner boleh terikat cabang (Owner cabang) atau kosong (Owner pusat)
+    public function test_cs_wajib_cabang_admin_dikosongkan_owner_boleh_keduanya(): void
     {
         $this->actingAs($this->admin)->post('/pengaturan/akun', $this->baru(['branch_id' => null]))->assertSessionHasErrors('branch_id');
-        $this->post('/pengaturan/akun', $this->baru(['role' => 'owner']))->assertSessionHasNoErrors();
+        $this->post('/pengaturan/akun', $this->baru(['role' => 'admin']))->assertSessionHasNoErrors();
         $this->assertNull(DB::table('users')->where('email', 'rani@kimaya.id')->value('branch_id'));
+        $this->post('/pengaturan/akun', $this->baru(['role' => 'owner', 'email' => 'o1@kimaya.id']))->assertSessionHasNoErrors();
+        $this->assertSame($this->branch, (int) DB::table('users')->where('email', 'o1@kimaya.id')->value('branch_id'));
+        $this->post('/pengaturan/akun', $this->baru(['role' => 'owner', 'email' => 'o2@kimaya.id', 'branch_id' => null]))->assertSessionHasNoErrors();
+        $this->assertNull(DB::table('users')->where('email', 'o2@kimaya.id')->value('branch_id'));
     }
 
     public function test_email_unik_dan_sandi_minimal_8(): void

@@ -124,7 +124,7 @@ class AnalitikController extends Controller
     {
         $u = $request->user();
 
-        return $u->role === 'cs' ? DB::select('SELECT id, name FROM branches WHERE id = ?', [$u->branch_id]) : DB::select('SELECT id, name FROM branches ORDER BY name');
+        return Cabang::terkunci($u) ? DB::select('SELECT id, name FROM branches WHERE id = ?', [$u->branch_id]) : DB::select('SELECT id, name FROM branches ORDER BY name');
     }
 
     // Lima angka di kartu ringkasan katalog
