@@ -5,12 +5,12 @@ import AppLayout from '@/Layouts/AppLayout';
 import type { SharedProps } from '@/types';
 import { CabangPill } from '@/Pages/Analitik/shared';
 
-// Judul Toko Online + tab: Pesanan, Produk, Kupon, Belum selesai, Pengaturan toko. Laporan dan settlement ada di Analitik.
-const TABS = [['/toko/pesanan', 'Pesanan'], ['/toko/produk', 'Produk'], ['/toko/kupon', 'Kupon'], ['/toko/belum-selesai', 'Belum selesai'], ['/toko/pengaturan', 'Pengaturan toko']];
-const TABS_ADMIN = ['/toko/kupon', '/toko/pengaturan'];   // CS tidak punya Kupon dan Pengaturan toko
+// Judul Member App + tab: Pesanan, Produk, Kupon, Belum selesai, Circle, Pencairan, Pengaturan Member App. Laporan dan settlement ada di Analitik.
+const TABS = [['/toko/pesanan', 'Pesanan'], ['/toko/produk', 'Produk'], ['/toko/kupon', 'Kupon'], ['/toko/belum-selesai', 'Belum selesai'], ['/toko/circle', 'Circle'], ['/toko/pencairan', 'Pencairan'], ['/toko/pengaturan', 'Pengaturan Member App']];
+const TABS_ADMIN = ['/toko/kupon', '/toko/circle', '/toko/pencairan', '/toko/pengaturan'];   // CS tidak punya Kupon, Circle, Pencairan, dan Pengaturan Member App
 
 // Filter cabang untuk Admin (CS hanya punya satu cabang, jadi pilihannya tidak ditampilkan).
-// Pilihan diingat server di sesi, jadi cukup sekali untuk semua tab Toko Online; 0 = semua cabang.
+// Pilihan diingat server di sesi, jadi cukup sekali untuk semua tab Member App; 0 = semua cabang.
 export function CabangFilter({ branches, value }: { branches: { id: number; name: string }[]; value: number | null }) {
     return <CabangPill branches={branches} cabang={value} />;
 }
@@ -22,7 +22,7 @@ export function TokoLayout({ sub, action, tools, children }: { sub?: ReactNode; 
     const admin = page.props.can.tokoAdmin;
 
     return (
-        <AppLayout title="Toko Online" subtitle={sub ?? 'Kelola etalase dan lihat pesanan masuk. Laporan dan settlement ada di Analitik.'} action={action}>
+        <AppLayout title="Member App" subtitle={sub ?? 'Kelola etalase, pesanan masuk, dan Kimaya Circle. Laporan dan settlement ada di Analitik.'} action={action}>
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
                 <div className="inline-flex rounded-full bg-white p-1 max-w-full overflow-x-auto *:shrink-0 *:whitespace-nowrap">
                     {TABS.filter(([href]) => admin || !TABS_ADMIN.includes(href)).map(([href, label]) => (

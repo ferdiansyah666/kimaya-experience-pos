@@ -12,10 +12,12 @@ type Props = {
         id: number; name: string; description: string | null; type: Tipe; value: number | null; max_discount: number | null; min_transaction: number | null;
         sell_price: number | null; normal_price: number | null; min_amount: number | null; max_amount: number | null; quota: number | null; sale_start_date: string | null; sale_end_date: string | null;
         cs_commission: boolean; compliment: boolean;
+        affiliate_enabled: boolean; affiliate_discount_type: 'percent' | 'nominal' | null; affiliate_discount_value: number | null; affiliate_commission_type: 'percent' | 'nominal' | null; affiliate_commission_value: number | null;
         validity_mode: 'days' | 'date'; validity_days: number | null; valid_until: string | null; is_active: boolean;
         branch_ids: number[] | null; services: { service_id: number; variant_ids: number[] | null }[] | null; products: number[];
     } | null;
     branches: { id: number; name: string }[];
+    circleBawaan: { commission_type: 'percent' | 'nominal'; commission_value: number; discount_type: 'percent' | 'nominal'; discount_value: number };
     komisiVoucher: { type: 'percent' | 'fixed'; value: number } | null;   // aturan cakupan Voucher di menu Komisi
     // layanan milik cabang: per cabang -> kategori -> layanan
     layanan: { id: number; kategori: { name: string; services: { id: number; name: string; variants: Varian[] }[] }[] }[];
@@ -32,6 +34,19 @@ function Seg<T extends string>({ options, value, onChange }: { options: readonly
         <div className="flex rounded-xl bg-[#F4F4F4] p-1">
             {options.map(([k, l]) => <button type="button" key={k} onClick={() => onChange(k)} className={`h-9 flex-1 whitespace-nowrap rounded-lg px-3 text-[13px] ${value === k ? 'bg-white font-semibold text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{l}</button>)}
         </div>
+    );
+}
+
+// Nilai Circle per voucher: Bawaan (ikut Pengaturan Circle), Persen, atau Rupiah per voucher
+function NilaiCircle({ label, bawaan, tipe, nilai, error, onTipe, onNilai }: { label: string; bawaan: string; tipe: '' | 'percent' | 'nominal'; nilai: string; error?: string; onTipe: (v: '' | 'percent' | 'nominal') => void; onNilai: (v: string) => void }) {
+    return (
+        <Field label={label} error={error} hint={tipe ? undefined : `Memakai nilai bawaan Circle: ${bawaan}.`}>
+            <div className="space-y-2">
+                <Seg options={[['', 'Bawaan'], ['percent', 'Persen'], ['nominal', 'Rupiah']] as const} value={tipe} onChange={onTipe} />
+                {tipe === 'percent' && <input inputMode="numeric" className={inputCls} value={nilai} onChange={(e) => onNilai(e.target.value.replace(/\D/g, ''))} />}
+                {tipe === 'nominal' && <Rupiah value={nilai} onChange={onNilai} />}
+            </div>
+        </Field>
     );
 }
 
@@ -52,7 +67,7 @@ const Judul = ({ label, children, hint }: { label: string; children: ReactNode; 
     <div><div className="text-[13px] font-medium">{label}</div><div className="mt-1">{children}</div>{hint && <p className="mt-1 text-[12px] text-[#8C8C8C]">{hint}</p>}</div>
 );
 
-export default function Form({ template: t, branches, layanan, produk, komisiVoucher: kv }: Props) {
+export default function Form({ template: t, branches, layanan, produk, komisiVoucher: kv, circleBawaan }: Props) {
     const [q, setQ] = useState('');
     const [pilihBuka, setPilihBuka] = useState(false);
     const [qp, setQp] = useState('');
@@ -70,6 +85,10 @@ export default function Form({ template: t, branches, layanan, produk, komisiVou
         selected: awalLayanan, is_active: t?.is_active ?? true,   // tanpa layanan terpilih = semua layanan
         products: t?.products ?? ([] as number[]),   // produk berlaku; hanya produk terpilih (tanpa treatment) = voucher khusus produk itu
         cs_commission: t?.cs_commission ?? false,
+        // Kimaya Circle: jenis '' = pakai nilai bawaan Pengaturan Circle
+        affiliate_enabled: t?.affiliate_enabled ?? false,
+        affiliate_discount_type: (t?.affiliate_discount_type ?? '') as '' | 'percent' | 'nominal', affiliate_discount_value: str(t?.affiliate_discount_value),
+        affiliate_commission_type: (t?.affiliate_commission_type ?? '') as '' | 'percent' | 'nominal', affiliate_commission_value: str(t?.affiliate_commission_value),
         compliment: t?.compliment ?? false,   // E-Gift Compliment: type tetap gift (saldo) / free_treatment (treatment), selalu gratis
     });
     const err = (k: string) => (errors as Record<string, string>)[k];
@@ -91,6 +110,9 @@ export default function Form({ template: t, branches, layanan, produk, komisiVou
         sell_price: gift || d.compliment ? null : ke(d.sell_price), normal_price: dijual && !gift ? ke(d.normal_price) : null, quota: dijual ? ke(d.quota) : null,
         sale_start_date: dijual ? d.sale_start_date || null : null, sale_end_date: dijual ? d.sale_end_date || null : null,
         cs_commission: dijual && d.cs_commission,
+        affiliate_enabled: dijual && d.affiliate_enabled,
+        affiliate_discount_type: d.affiliate_discount_type || null, affiliate_discount_value: d.affiliate_discount_type ? ke(d.affiliate_discount_value) : null,
+        affiliate_commission_type: d.affiliate_commission_type || null, affiliate_commission_value: d.affiliate_commission_type ? ke(d.affiliate_commission_value) : null,
         validity_mode: d.validity_mode, validity_days: d.validity_mode === 'days' ? ke(d.validity_days) : null, valid_until: d.validity_mode === 'date' ? d.valid_until || null : null,
         branch_scope: d.branch_ids.length ? 'some' : 'all', branch_ids: d.branch_ids,
         // ada centang (walau di cabang yang kini tidak berlaku) tetap "pilih layanan": server menolak bila kosong, tidak diam-diam jadi semua layanan
@@ -139,6 +161,7 @@ export default function Form({ template: t, branches, layanan, produk, komisiVou
         ['Cabang', cabangTeks],
         ...(dijual ? [['Kuota', data.quota ? `${num(Number(data.quota))} voucher` : 'Tanpa batas'] as [string, string]] : []),
         ...(dijual ? [['Komisi CS', data.cs_commission && kv ? kvTeks : 'Tidak ada'] as [string, string]] : []),
+        ...(dijual ? [['Kimaya Circle', data.affiliate_enabled ? 'Ikut' : 'Tidak ikut'] as [string, string]] : []),
         ['Status', data.is_active ? 'Aktif' : 'Nonaktif'],
     ];
 
@@ -291,6 +314,20 @@ export default function Form({ template: t, branches, layanan, produk, komisiVou
                                         {kv ? `${kvTeks} per voucher terjual untuk CS bertugas, sesuai aturan komisi Voucher.` : 'Aturan komisi Voucher belum ada, centang belum menghasilkan komisi.'}{' '}
                                         <Link href="/komisi/aturan" className="font-medium text-pri">Atur di menu Komisi</Link>
                                     </p>
+                                </div>
+                                <div>
+                                    <label className="flex items-center gap-3 text-[14px] font-medium"><input type="checkbox" className="size-5 accent-[#2563EB]" checked={data.affiliate_enabled} onChange={(e) => setData('affiliate_enabled', e.target.checked)} />Ikut Kimaya Circle</label>
+                                    <p className="ml-8 mt-1 text-[12px] text-[#8C8C8C]">Anggota Circle bisa menjual voucher ini lewat kodenya. Pembeli dapat diskon, anggota dapat komisi.</p>
+                                    {data.affiliate_enabled && (
+                                        <div className="ml-8 mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                            <NilaiCircle label="Diskon pembeli" bawaan={circleBawaan.discount_type === 'percent' ? `${circleBawaan.discount_value}%` : rp(circleBawaan.discount_value)}
+                                                tipe={data.affiliate_discount_type} nilai={data.affiliate_discount_value} error={err('affiliate_discount_value')}
+                                                onTipe={(v) => setData('affiliate_discount_type', v)} onNilai={(v) => setData('affiliate_discount_value', v)} />
+                                            <NilaiCircle label="Komisi anggota" bawaan={circleBawaan.commission_type === 'percent' ? `${circleBawaan.commission_value}%` : rp(circleBawaan.commission_value)}
+                                                tipe={data.affiliate_commission_type} nilai={data.affiliate_commission_value} error={err('affiliate_commission_value')}
+                                                onTipe={(v) => setData('affiliate_commission_type', v)} onNilai={(v) => setData('affiliate_commission_value', v)} />
+                                        </div>
+                                    )}
                                 </div>
                                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                                     <Field label="Mulai dijual" error={err('sale_start_date')} hint="Kosong = mulai sekarang"><input type="date" className={inputCls} value={data.sale_start_date} onChange={(e) => setData('sale_start_date', e.target.value)} /></Field>

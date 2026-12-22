@@ -6,6 +6,7 @@ use App\Support\Audit;
 use App\Support\Jadwal;
 use App\Support\Page;
 use App\Support\Phone;
+use App\Support\Circle;
 use App\Support\Komisi;
 use App\Support\Voucher;
 use App\Support\Wa;
@@ -78,6 +79,8 @@ class VoucherController extends Controller
                 'id' => (int) $t->id, 'name' => $t->name, 'description' => $t->description, 'normal_price' => $t->normal_price, 'quota' => $t->quota,
                 'sale_start_date' => $t->sale_start_date, 'sale_end_date' => $t->sale_end_date, 'type' => $t->type, 'value' => $t->value, 'max_discount' => $t->max_discount, 'min_transaction' => $t->min_transaction, 'sell_price' => $t->sell_price,
                 'min_amount' => $t->min_amount, 'max_amount' => $t->max_amount, 'cs_commission' => (bool) $t->cs_commission, 'compliment' => (bool) $t->is_compliment,
+                'affiliate_enabled' => (bool) $t->affiliate_enabled, 'affiliate_discount_type' => $t->affiliate_discount_type, 'affiliate_discount_value' => $t->affiliate_discount_value,
+                'affiliate_commission_type' => $t->affiliate_commission_type, 'affiliate_commission_value' => $t->affiliate_commission_value,
                 'validity_mode' => $t->validity_mode, 'validity_days' => $t->validity_days, 'valid_until' => $t->valid_until, 'is_active' => (bool) $t->is_active,
                 'branch_ids' => $s['branch_ids'], 'services' => $s['services'], 'products' => $s['products'] ?? [],
             ];
@@ -90,6 +93,7 @@ class VoucherController extends Controller
 
         return Inertia::render('Voucher/Form', [
             'template' => $t,
+            'circleBawaan' => Circle::atur(),   // nilai bawaan Circle (Pengaturan Circle); dipakai bila voucher tidak punya nilai sendiri
             'komisiVoucher' => ($r = Komisi::aturanCs('voucher')) ? ['type' => $r->type, 'value' => (int) $r->value] : null,   // nilai dari menu Komisi, cakupan Voucher
             'branches' => $branches,
             'layanan' => array_map(fn ($b) => ['id' => $b->id, 'kategori' => ($svc[$b->id] ?? collect())->groupBy('kategori')
@@ -103,8 +107,8 @@ class VoucherController extends Controller
     {
         $d = $this->validated($request);
         DB::transaction(function () use ($d) {
-            DB::insert('INSERT INTO voucher_templates (name, description, normal_price, quota, sale_start_date, sale_end_date, type, is_compliment, value, min_amount, max_amount, max_discount, min_transaction, sell_price, cs_commission, validity_mode, validity_days, valid_until, all_branches, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())',
-                [$d['name'], $d['description'], $d['normal_price'], $d['quota'], $d['sale_start_date'], $d['sale_end_date'], $d['type'], $d['is_compliment'], $d['value'], $d['min_amount'], $d['max_amount'], $d['max_discount'], $d['min_transaction'], $d['sell_price'], $d['cs_commission'], $d['validity_mode'], $d['validity_days'], $d['valid_until'], $d['all_branches'], $d['is_active']]);
+            DB::insert('INSERT INTO voucher_templates (name, description, normal_price, quota, sale_start_date, sale_end_date, type, is_compliment, value, min_amount, max_amount, max_discount, min_transaction, sell_price, cs_commission, affiliate_enabled, affiliate_discount_type, affiliate_discount_value, affiliate_commission_type, affiliate_commission_value, validity_mode, validity_days, valid_until, all_branches, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())',
+                [$d['name'], $d['description'], $d['normal_price'], $d['quota'], $d['sale_start_date'], $d['sale_end_date'], $d['type'], $d['is_compliment'], $d['value'], $d['min_amount'], $d['max_amount'], $d['max_discount'], $d['min_transaction'], $d['sell_price'], $d['cs_commission'], ...$this->nilaiCircle($d), $d['validity_mode'], $d['validity_days'], $d['valid_until'], $d['all_branches'], $d['is_active']]);
             $this->simpanRelasi((int) DB::getPdo()->lastInsertId(), $d);
         });
 
@@ -116,15 +120,21 @@ class VoucherController extends Controller
         abort_unless(DB::table('voucher_templates')->where('id', $id)->exists(), 404);
         $d = $this->validated($request, $id);
         DB::transaction(function () use ($d, $id) {
-            DB::update('UPDATE voucher_templates SET name=?, description=?, normal_price=?, quota=?, sale_start_date=?, sale_end_date=?, type=?, is_compliment=?, value=?, min_amount=?, max_amount=?, max_discount=?, min_transaction=?, sell_price=?, cs_commission=?, validity_mode=?, validity_days=?, valid_until=?, all_branches=?, is_active=?, updated_at=NOW() WHERE id=?',
-                [$d['name'], $d['description'], $d['normal_price'], $d['quota'], $d['sale_start_date'], $d['sale_end_date'], $d['type'], $d['is_compliment'], $d['value'], $d['min_amount'], $d['max_amount'], $d['max_discount'], $d['min_transaction'], $d['sell_price'], $d['cs_commission'], $d['validity_mode'], $d['validity_days'], $d['valid_until'], $d['all_branches'], $d['is_active'], $id]);
+            DB::update('UPDATE voucher_templates SET name=?, description=?, normal_price=?, quota=?, sale_start_date=?, sale_end_date=?, type=?, is_compliment=?, value=?, min_amount=?, max_amount=?, max_discount=?, min_transaction=?, sell_price=?, cs_commission=?, affiliate_enabled=?, affiliate_discount_type=?, affiliate_discount_value=?, affiliate_commission_type=?, affiliate_commission_value=?, validity_mode=?, validity_days=?, valid_until=?, all_branches=?, is_active=?, updated_at=NOW() WHERE id=?',
+                [$d['name'], $d['description'], $d['normal_price'], $d['quota'], $d['sale_start_date'], $d['sale_end_date'], $d['type'], $d['is_compliment'], $d['value'], $d['min_amount'], $d['max_amount'], $d['max_discount'], $d['min_transaction'], $d['sell_price'], $d['cs_commission'], ...$this->nilaiCircle($d), $d['validity_mode'], $d['validity_days'], $d['valid_until'], $d['all_branches'], $d['is_active'], $id]);
             $this->simpanRelasi($id, $d);
         });
 
         return redirect('/voucher/template');
     }
 
-    // Template yang sudah punya kode tidak dihapus (riwayat kode merujuk ke sana): nonaktifkan lewat Edit
+    // Lima nilai Circle untuk SQL, urut: ikut, tipe+nilai diskon pembeli, tipe+nilai komisi anggota. NULL = pakai nilai bawaan Pengaturan Circle.
+    private function nilaiCircle(array $d): array
+    {
+        return [$d['affiliate_enabled'], $d['affiliate_discount_type'], $d['affiliate_discount_value'], $d['affiliate_commission_type'], $d['affiliate_commission_value']];
+    }
+
+        // Template yang sudah punya kode tidak dihapus (riwayat kode merujuk ke sana): nonaktifkan lewat Edit
     public function destroy(int $id)
     {
         abort_unless(DB::table('voucher_templates')->where('id', $id)->exists(), 404);
@@ -176,6 +186,10 @@ class VoucherController extends Controller
             'quota' => 'nullable|integer|min:1|max:1000000',
             'sale_start_date' => 'nullable|date',
             'sale_end_date' => 'nullable|date|after_or_equal:sale_start_date',
+            // Kimaya Circle: ikut atau tidak, dan nilai sendiri (tipe + nilai harus berpasangan; kosong = nilai bawaan Pengaturan Circle)
+            'affiliate_enabled' => 'boolean',
+            'affiliate_discount_type' => 'nullable|in:percent,nominal', 'affiliate_discount_value' => 'nullable|integer|min:0|max:1000000000',
+            'affiliate_commission_type' => 'nullable|in:percent,nominal', 'affiliate_commission_value' => 'nullable|integer|min:0|max:1000000000',
             'cs_commission' => 'boolean',   // centang "Beri komisi CS": nilai dari aturan cakupan Voucher di menu Komisi
             'validity_mode' => 'required|in:days,date',
             'validity_days' => 'required_if:validity_mode,days|nullable|integer|min:1|max:3650',
@@ -223,6 +237,16 @@ class VoucherController extends Controller
             throw ValidationException::withMessages(['services' => 'Voucher gratis wajib memilih treatment atau produk yang berlaku.']);
         }
 
+        foreach (['discount' => 'diskon pembeli', 'commission' => 'komisi'] as $k => $nama) {
+            $tipe = $d["affiliate_{$k}_type"] ?? null;
+            $nilai = $d["affiliate_{$k}_value"] ?? null;
+            if (($tipe === null) !== ($nilai === null)) {
+                throw ValidationException::withMessages(["affiliate_{$k}_value" => "Isi jenis dan nilai $nama, atau kosongkan keduanya."]);
+            }
+            if ($tipe === 'percent' && $nilai > 100) {
+                throw ValidationException::withMessages(["affiliate_{$k}_value" => 'Persen paling besar 100.']);
+            }
+        }
         if ($gift) {
             $d['sell_price'] = $d['normal_price'] = $d['min_transaction'] = null;
         }
@@ -243,6 +267,10 @@ class VoucherController extends Controller
             'min_transaction' => $d['min_transaction'] ?? null, 'sell_price' => $d['sell_price'] ?? null,
             // voucher yang tidak dijual tidak punya komisi penjualan
             'cs_commission' => (int) ($dijual && ($d['cs_commission'] ?? false)),
+            // Circle hanya untuk voucher yang dijual; tidak ikut = nilai sendiri dikosongkan supaya tidak menggantung
+            'affiliate_enabled' => $ikutCircle = (int) ($dijual && ($d['affiliate_enabled'] ?? false)),
+            'affiliate_discount_type' => $ikutCircle ? ($d['affiliate_discount_type'] ?? null) : null, 'affiliate_discount_value' => $ikutCircle ? ($d['affiliate_discount_value'] ?? null) : null,
+            'affiliate_commission_type' => $ikutCircle ? ($d['affiliate_commission_type'] ?? null) : null, 'affiliate_commission_value' => $ikutCircle ? ($d['affiliate_commission_value'] ?? null) : null,
             'validity_mode' => $d['validity_mode'], 'validity_days' => $d['validity_mode'] === 'days' ? (int) $d['validity_days'] : null,
             'valid_until' => $d['validity_mode'] === 'date' ? $d['valid_until'] : null,
             'all_branches' => (int) ($d['branch_scope'] === 'all'), 'branch_ids' => $d['branch_scope'] === 'some' ? array_values(array_unique($d['branch_ids'])) : [],

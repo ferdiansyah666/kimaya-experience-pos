@@ -14,7 +14,7 @@ export default function ProdukToko({ products, q, cabang, branches }: { products
             <CabangFilter branches={branches} value={cabang} />
             <Link href="/toko/produk/baru" className="grid h-11 shrink-0 place-items-center rounded-full bg-pri px-6 text-[14px] font-semibold text-white">Tambah produk</Link>
         </>}>
-            <Head title="Produk Toko Online" />
+            <Head title="Produk Member App" />
             <section className="rounded-3xl bg-white p-6">
                 <div className="overflow-x-auto"><table className="w-full border-separate border-spacing-0 text-[13px]">
                     <thead><tr><Th className="w-12">No</Th><Th>Produk</Th>{branches.length > 0 && <Th>Cabang</Th>}<Th>Kategori</Th><Th>Varian</Th><Th>Harga mulai</Th><Th>Status</Th><Th>Aksi</Th></tr></thead>

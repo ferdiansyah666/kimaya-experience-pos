@@ -135,7 +135,7 @@ class MemberController extends Controller
     // ---- Beranda member
 
     // Data dasar semua halaman member: identitas, jumlah voucher aktif (lencana di menu), dan nomor CS
-    private function dasar(object $c): array
+    public static function dasar(object $c): array
     {
         return [
             'c' => ['name' => $c->name, 'phone' => $c->phone, 'memberId' => $c->member_id, 'since' => $c->member_since],
@@ -265,7 +265,7 @@ class MemberController extends Controller
     }
 
     // [info halaman, potongan "LIMIT n OFFSET m" untuk query]; nomor halaman di luar jangkauan dirapikan ke halaman terdekat
-    private function paginasi(Request $request, int|string $total): array
+    public static function paginasi(Request $request, int|string $total): array
     {
         $total = (int) $total;
         $akhir = max(1, (int) ceil($total / self::PER_HALAMAN));

@@ -1,3 +1,4 @@
+import { parsePhoneNumberFromString } from 'libphonenumber-js/min';
 // Waktu di DB disimpan UTC ("2026-11-25 02:01:00"); UI menampilkan WIB. ponytail: semua cabang pakai WIB, belum per zona (WITA/WIT).
 export const tgl = (utc: string | null) =>
     utc
@@ -22,8 +23,10 @@ export const tglLokal = (ymd: string, tahun = false) => {
     const [y, m, d] = ymd.split('-').map(Number);
     return new Date(y, m - 1, d).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', ...(tahun ? { year: 'numeric' } : {}) });
 };
-// 6281234567890 -> 0812 3456 7890 (nomor luar negeri tampil +kode)
-export const hpTampil = (hp: string | null) => (!hp ? '-' : hp.startsWith('62') ? ('0' + hp.slice(2)).replace(/^(\d{4})(\d{4})(\d+)$/, '$1 $2 $3') : '+' + hp);
+// 6281234567890 -> 0812 3456 7890; nomor luar negeri -> format internasional negaranya (+65 9123 4567), atau +digit bila tak dikenali
+export const hpTampil = (hp: string | null) => (!hp ? '-' : hp.startsWith('62') ? ('0' + hp.slice(2)).replace(/^(\d{4})(\d{4})(\d+)$/, '$1 $2 $3') : (parsePhoneNumberFromString('+' + hp)?.formatInternational() ?? '+' + hp));
+// Nilai awal untuk InputHp dari nomor tersimpan: Indonesia ditulis 0812..., negara lain +kode nomor (supaya pemilih negaranya ikut terpasang)
+export const hpInput = (hp: string | null) => (!hp ? '' : hp.startsWith('62') ? '0' + hp.slice(2) : '+' + hp);
 // "24 Nov 14.32" (WIB), untuk daftar pergerakan
 export const tglPendek = (utc: string) =>
     new Date(utc.replace(' ', 'T') + 'Z').toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).replace(', ', ' ');

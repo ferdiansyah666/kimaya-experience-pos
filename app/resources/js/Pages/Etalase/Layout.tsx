@@ -18,7 +18,7 @@ export type TabKey = 'beranda' | 'toko' | 'voucher' | 'poin' | 'profil';
 // Tab bawah di mobile (hanya untuk member yang sudah masuk): satu ketukan dari toko ke area member dan sebaliknya.
 const TAB: { key: TabKey; label: string; path: string; Ikon: typeof House }[] = [
     { key: 'beranda', label: 'Beranda', path: '/member', Ikon: House },
-    { key: 'toko', label: 'Toko', path: '', Ikon: Handbag },
+    { key: 'toko', label: 'Katalog', path: '', Ikon: Handbag },
     { key: 'voucher', label: 'Voucher', path: '/member/voucher', Ikon: Ticket },
     { key: 'poin', label: 'Poin', path: '/member/poin', Ikon: Star },
     { key: 'profil', label: 'Profil', path: '/member/profil', Ikon: User },
@@ -60,6 +60,27 @@ function MenuAkun({ nama }: { nama: string }) {
                     <button onClick={() => router.post(`${base}/member/keluar`)} className="flex h-[42px] w-full items-center gap-3 rounded-full px-3.5 text-[14px] font-medium text-bad hover:bg-bad-tint"><SignOut size={22} />Keluar</button>
                 </div>
             )}
+        </div>
+    );
+}
+
+// Banner kode Circle dari link ?ref= (datang dari server lewat props.circle). Aktif: kode terpasang; nonaktif/sendiri: harga tetap normal.
+// "Lepas kode" dan "Tutup" sama-sama menghapus cookie kode lewat server, lalu kembali ke halaman ini tanpa ?ref=.
+function BannerCircle() {
+    const base = useBase();
+    const c = usePage<{ circle: { code: string; status: 'aktif' | 'nonaktif' | 'sendiri' } | null }>().props.circle;
+    if (!c) return null;
+    const aktif = c.status === 'aktif';
+    return (
+        <div role="status" className={`border-b border-garis ${aktif ? 'bg-pri-tint' : 'bg-warn-tint'}`}>
+            <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-4 px-5 py-3 text-[14px] text-ink">
+                <p>
+                    {aktif && <><b>Kode Circle {c.code} terpasang.</b> Harga Diskon Circle tampil di voucher yang ikut, potongannya dihitung di checkout.</>}
+                    {c.status === 'nonaktif' && <><b>Kode Circle {c.code} tidak aktif.</b> Kamu tetap bisa membeli dengan harga normal.</>}
+                    {c.status === 'sendiri' && <><b>Ini kode Circle milikmu.</b> Kode sendiri tidak bisa dipakai di pesananmu, jadi harga tetap normal.</>}
+                </p>
+                <button type="button" onClick={() => router.post(`${base}/circle/lepas`)} className="shrink-0 font-medium underline underline-offset-4">{aktif ? 'Lepas kode' : 'Tutup'}</button>
+            </div>
         </div>
     );
 }
@@ -115,6 +136,8 @@ export default function EtalaseLayout({ children, back, penuh, tab, tanpaFooter 
                     </div>
                 </div>
             </header>
+
+            {!tanpaFooter && <BannerCircle />}
 
             <main className={`flex-1 ${tabBawah ? 'pb-24 lg:pb-0' : ''}`}>{penuh ? children : <div className="mx-auto max-w-[1200px] px-5 py-8">{children}</div>}</main>
 

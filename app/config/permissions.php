@@ -10,7 +10,7 @@ return [
         'kasir'      => ['label' => 'Kasir',      'path' => '/kasir',      'roles' => ['cs']],
         'agenda'     => ['label' => 'Agenda',     'path' => '/agenda',     'roles' => ['cs', 'admin']],
         'voucher'    => ['label' => 'Voucher',    'path' => '/voucher',    'roles' => ['cs', 'admin']],
-        'toko'       => ['label' => 'Toko Online', 'path' => '/toko',      'roles' => ['cs', 'admin']],   // CS hanya cabangnya, Admin semua cabang
+        'toko'       => ['label' => 'Member App',   'path' => '/toko',      'roles' => ['cs', 'admin']],   // CS hanya cabangnya, Admin semua cabang
         'produk'     => ['label' => 'Produk',     'path' => '/produk',     'roles' => ['cs', 'admin']],
         'layanan'    => ['label' => 'Layanan',    'path' => '/layanan',    'roles' => ['cs', 'admin']],   // CS: layanan cabangnya sendiri
         'terapis'    => ['label' => 'Staff',      'path' => '/terapis',    'roles' => ['cs', 'admin']],   // CS: staf cabangnya sendiri (5 Des)

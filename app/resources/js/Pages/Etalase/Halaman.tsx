@@ -16,7 +16,7 @@ const halaman = (jamBayar: number, jumlahCabang: number): Record<string, { judul
         bagian: [
             [null, [
                 `${NAMA} adalah spa dan beauty treatment khusus wanita: tempat untuk rileks, merawat diri, dan tampil percaya diri.`,
-                `Kimaya hadir di ${jumlahCabang} cabang. Situs ini adalah toko resmi voucher Kimaya. Di sini kamu bisa membeli voucher treatment untuk diri sendiri atau sebagai hadiah, membayar lewat transfer bank, dan langsung menerima kode voucher.`,
+                `Kimaya hadir di ${jumlahCabang} cabang. Situs ini adalah Member App resmi voucher Kimaya. Di sini kamu bisa membeli voucher treatment untuk diri sendiri atau sebagai hadiah, membayar lewat transfer bank, dan langsung menerima kode voucher.`,
             ]],
             ['Cara kerja', [
                 'Pilih cabang, voucher treatment, dan durasi yang diinginkan.',

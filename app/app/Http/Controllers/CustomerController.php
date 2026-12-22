@@ -290,6 +290,14 @@ class CustomerController extends Controller
                 throw ValidationException::withMessages(['target_id' => 'Kedua customer sudah member, tidak bisa digabung otomatis.']);
             }
 
+            // keanggotaan Kimaya Circle ikut pindah ke target; bila keduanya anggota, riwayat komisinya tidak bisa dicampur otomatis
+            if ($aff = DB::selectOne('SELECT id FROM affiliates WHERE customer_id = ?', [$id])) {
+                if (DB::selectOne('SELECT 1 AS x FROM affiliates WHERE customer_id = ?', [$target])) {
+                    throw ValidationException::withMessages(['target_id' => 'Kedua customer anggota Kimaya Circle, tidak bisa digabung otomatis.']);
+                }
+                DB::update('UPDATE affiliates SET customer_id = ?, updated_at = NOW() WHERE id = ?', [$target, $aff->id]);
+            }
+
             // member_id unik: lepas dari duplikat dulu, baru dipindah ke target
             DB::update('UPDATE customers SET member_id = NULL WHERE id = ?', [$id]);
             foreach (self::REFERENSI as $tabel) {

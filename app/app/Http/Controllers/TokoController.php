@@ -4,9 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Support\Audit;
 use App\Support\Cabang;
+use App\Support\Circle;
 use App\Support\Etalase;
 use App\Support\Jadwal;
 use App\Support\Page;
+use App\Support\Phone;
 use App\Support\Setting;
 use App\Support\Toko;
 use App\Support\Voucher;
@@ -67,8 +69,10 @@ class TokoController extends Controller
             $bind[] = $status;
         }
         if ($q !== '') {
-            $where[] = '(o.order_no LIKE ? OR o.buyer_name LIKE ? OR o.buyer_phone LIKE ?)';
-            array_push($bind, "%$q%", "%$q%", '%'.preg_replace('/\D/', '', $q).'%');
+            // pencarian tanpa angka tidak boleh ikut mencocokkan HP, karena '%%' cocok dengan semua nomor
+            $angka = Phone::cari($q);
+            $where[] = '(o.order_no LIKE ? OR o.buyer_name LIKE ?'.($angka !== '' ? ' OR o.buyer_phone LIKE ?' : '').')';
+            array_push($bind, "%$q%", "%$q%", ...($angka !== '' ? ["%$angka%"] : []));
         }
         $hitung = collect(DB::select('SELECT status, COUNT(*) AS n FROM shop_orders'.($cab ? ' WHERE branch_id = ?' : '').' GROUP BY status', $cab ? [$cab] : []))->pluck('n', 'status');
 
@@ -99,10 +103,19 @@ class TokoController extends Controller
         $pesanWa = fn ($c) => Wa::url($o->buyer_phone, Wa::pesan('voucher', ['nama' => $o->buyer_name, 'kode' => $c->code, 'berlaku' => Voucher::tgl($c->expires_on), 'cabang' => 'semua cabang Kimaya']));
 
         $items = DB::select('SELECT item_name, qty, price, discount, kind FROM shop_order_items WHERE order_id = ? ORDER BY id', [$id]);
+        // Pesanan lewat kode Circle: anggota, komisi pada faktur (0 bila dibatalkan), dan tanda kemungkinan beli sendiri (HP pembeli = HP pemilik kode)
+        $circle = null;
+        if ($o->affiliate_id) {
+            $circle = DB::selectOne("SELECT a.code, c.name,
+                CAST(COALESCE((SELECT SUM(i.affiliate_commission_amount) FROM sale_items i WHERE i.sale_id = ? AND NOT EXISTS (SELECT 1 FROM affiliate_ledger l WHERE l.sale_item_id = i.id AND l.type = 'batal')), 0) AS SIGNED) AS komisi
+                FROM affiliates a JOIN customers c ON c.id = a.customer_id WHERE a.id = ?", [$o->sale_id ?? 0, $o->affiliate_id]);
+            $circle->sendiri = (bool) Circle::beliSendiri($o);
+        }
 
         return Inertia::render('Toko/PesananShow', [
             'o' => $o,
             'items' => $items,
+            'circle' => $circle,
             'waPembeli' => Wa::url($o->buyer_phone, self::waPesanan($o, $items, $kode)),
             'kode' => array_map(fn ($c) => [...(array) $c, 'wa' => $pesanWa($c)], $kode),
             'mutasi' => DB::selectOne('SELECT bank_id, moota_id, amount, mutated_at, description FROM moota_mutations WHERE order_id = ?', [$id]),

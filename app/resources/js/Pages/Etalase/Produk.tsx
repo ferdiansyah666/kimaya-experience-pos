@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { rp } from '@/lib/format';
 import EtalaseLayout, { keranjang, useBase } from './Layout';
 
-type V = { id: number; kind: 'voucher' | 'membership'; duration_min: number | null; price: number; normal_price: number | null; masa: string; habis: boolean };
+type V = { id: number; kind: 'voucher' | 'membership'; duration_min: number | null; price: number; normal_price: number | null; masa: string; habis: boolean; circle_diskon: number };
 type Props = { p: { id: number; name: string; category: string | null; description: string | null; terms: string | null; images: string | null; cabang_code: string; cabang_name: string }; variants: V[] };
 
 const CENTANG = 'm4.5 10.5 3.5 3.5 7.5-8';
@@ -16,10 +16,13 @@ export default function Produk({ p, variants }: Props) {
     const [qty, setQty] = useState<Record<number, number>>(() => { const k = keranjang.baca(); return Object.fromEntries(variants.filter((v) => k[v.id]).map((v) => [v.id, k[v.id]])); });
     const [masuk, setMasuk] = useState(false);
     const cover = p.images ? (JSON.parse(p.images) as string[])[0] : null;
-    const total = variants.reduce((s, v) => s + (qty[v.id] ?? 0) * v.price, 0);
+    // harga yang dibayar per voucher setelah Diskon Circle (0 bila tidak ada kode atau voucher tidak ikut); harga resmi tetap dihitung ulang server saat checkout
+    const bayar = (v: V) => v.price - v.circle_diskon;
+    const total = variants.reduce((s, v) => s + (qty[v.id] ?? 0) * bayar(v), 0);
     const jumlah = Object.values(qty).reduce((a, b) => a + b, 0);
-    const termurah = variants.reduce<V | null>((m, v) => (!m || v.price < m.price ? v : m), null);
-    const off = termurah?.normal_price && termurah.normal_price > termurah.price ? Math.floor(((termurah.normal_price - termurah.price) / termurah.normal_price) * 100) : 0;
+    const termurah = variants.reduce<V | null>((m, v) => (!m || bayar(v) < bayar(m) ? v : m), null);
+    const cd = termurah?.circle_diskon ?? 0;
+    const off = !cd && termurah?.normal_price && termurah.normal_price > termurah.price ? Math.floor(((termurah.normal_price - termurah.price) / termurah.normal_price) * 100) : 0;
     const ubah = (v: V, d: number) => setQty({ ...qty, [v.id]: Math.min(v.kind === 'membership' ? 1 : 20, Math.max(0, (qty[v.id] ?? 0) + d)) });
 
     // keranjang di browser hanya menyimpan id dan jumlah; harga selalu dihitung ulang server di halaman checkout
@@ -54,7 +57,8 @@ export default function Produk({ p, variants }: Props) {
                     {termurah && (
                         <div className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
                             {variants.length > 1 && <span className="text-mute">Mulai</span>}
-                            <span className="text-[24px] font-semibold">{rp(termurah.price)}</span>
+                            <span className="text-[24px] font-semibold">{rp(bayar(termurah))}</span>
+                            {cd > 0 && <><span className="text-mute line-through">{rp(termurah.price)}</span><span className="rounded-full bg-pri px-2.5 py-0.5 text-[12px] font-semibold text-white">Diskon Circle {rp(cd)}</span></>}
                             {off > 0 && <><span className="text-mute line-through">{rp(termurah.normal_price!)}</span><span className="rounded-full bg-pri px-2.5 py-0.5 text-[12px] font-semibold text-white">Hemat {off}%</span></>}
                         </div>
                     )}
@@ -64,7 +68,7 @@ export default function Produk({ p, variants }: Props) {
                             <div key={v.id} className={`flex items-center justify-between gap-3 rounded-2xl p-4 ${v.habis ? 'opacity-50' : ''}`}>
                                 <div className="min-w-0">
                                     <div className="text-[15px] font-semibold">{v.kind === 'membership' ? 'Magic Card' : v.duration_min ? `${v.duration_min} menit` : 'Voucher'}</div>
-                                    <div className="text-[14px]"><b>{rp(v.price)}</b>{v.normal_price && v.normal_price > v.price && <span className="ms-2 text-mute line-through">{rp(v.normal_price)}</span>}</div>
+                                    <div className="text-[14px]"><b>{rp(bayar(v))}</b>{v.circle_diskon > 0 ? <span className="ms-2 text-mute line-through">{rp(v.price)}</span> : v.normal_price && v.normal_price > v.price && <span className="ms-2 text-mute line-through">{rp(v.normal_price)}</span>}</div>
                                     <div className="text-[12px] text-mute">{v.masa}</div>
                                 </div>
                                 {v.habis ? <span className="text-[13px] font-semibold text-bad">Habis</span> : (
@@ -115,7 +119,7 @@ export default function Produk({ p, variants }: Props) {
                 <div className="flex items-center gap-3">
                     <div className="min-w-0 flex-1">
                         <div className="text-[12px] text-mute">{jumlah ? `Total ${jumlah} voucher` : 'Mulai'}</div>
-                        <div className="font-semibold">{rp(jumlah ? total : termurah?.price ?? 0)}</div>
+                        <div className="font-semibold">{rp(jumlah ? total : termurah ? bayar(termurah) : 0)}</div>
                     </div>
                     <button disabled={jumlah === 0} onClick={tambah} className="rounded-full border border-pri px-4 py-3 text-[14px] font-medium disabled:border-garis disabled:text-mute">+ Keranjang</button>
                     <button disabled={jumlah === 0} onClick={beli} className="rounded-full bg-pri px-5 py-3 text-[14px] font-medium text-white disabled:bg-garis">Beli</button>

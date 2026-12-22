@@ -2,7 +2,7 @@ import { Head, Link, usePage } from '@inertiajs/react';
 import { rp } from '@/lib/format';
 import EtalaseLayout, { useBase } from './Layout';
 
-type P = { id: number; name: string; category: string | null; images: string | null; dari: number; normal: number | null; varian: number };
+type P = { id: number; name: string; category: string | null; images: string | null; dari: number; normal: number | null; varian: number; circle_diskon: number };
 type C = { id: number; code: string; name: string };
 
 const LANGKAH = [
@@ -74,20 +74,24 @@ export default function Katalog({ products, cabangs, cabang }: { products: P[]; 
                               <div className="mt-8 grid grid-cols-2 gap-x-4 gap-y-9 lg:grid-cols-3 lg:gap-x-6 lg:gap-y-12">
                                   {products.map((p) => {
                                       const cover = p.images ? (JSON.parse(p.images) as string[])[0] : null;
-                                      const off = hemat(p.normal, p.dari);
+                                      // Diskon Circle: harga "Mulai" turun sebesar potongan, harga lama jadi coret, lencana menunjukkan potongannya
+                                      const cd = p.circle_diskon;
+                                      const harga = p.dari - cd;
+                                      const coret = cd > 0 ? p.dari : p.normal;
+                                      const off = cd > 0 ? 0 : hemat(p.normal, p.dari);
                                       return (
                                           <Link key={p.id} href={`${base}/produk/${p.id}`} className="group block">
                                               <div className="relative aspect-[4/5] overflow-hidden rounded-3xl bg-pri-tint">
                                                   {cover
                                                       ? <img src={cover} alt={p.name} loading="lazy" className="size-full object-cover transition duration-700 ease-out group-hover:scale-[1.04]" />
                                                       : <div className="grid size-full place-items-center font-display text-[22px] text-pri">Kimaya</div>}
-                                                  {off > 0 && <span className="absolute left-3 top-3 rounded-full bg-white px-3 py-1.5 text-[12px] font-semibold lg:left-4 lg:top-4 lg:text-[13px]">Hemat {off}%</span>}
+                                                  {(off > 0 || cd > 0) && <span className="absolute left-3 top-3 rounded-full bg-white px-3 py-1.5 text-[12px] font-semibold lg:left-4 lg:top-4 lg:text-[13px]">{cd > 0 ? `Diskon Circle ${rp(cd).replace('Rp ', 'Rp')}` : `Hemat ${off}%`}</span>}
                                               </div>
                                               <h3 className="mt-3 text-[17px] font-semibold leading-snug lg:mt-4 lg:text-[22px]">{p.name}</h3>
                                               {p.category && <p className="mt-0.5 text-[13px] text-mute lg:text-[15px]">{p.category}</p>}
                                               <p className="mt-1.5 flex flex-wrap items-baseline gap-x-2.5 text-[15px] font-semibold lg:text-[18px]">
-                                                  <span>{p.varian > 1 && <span className="font-medium">Mulai </span>}{rp(p.dari).replace('Rp ', 'Rp')}</span>
-                                                  {off > 0 && <span className="text-[13px] font-normal text-mute line-through lg:text-[15px]">{rp(p.normal!).replace('Rp ', 'Rp')}</span>}
+                                                  <span>{p.varian > 1 && <span className="font-medium">Mulai </span>}{rp(harga).replace('Rp ', 'Rp')}</span>
+                                                  {coret && coret > harga && <span className="text-[13px] font-normal text-mute line-through lg:text-[15px]">{rp(coret).replace('Rp ', 'Rp')}</span>}
                                               </p>
                                           </Link>
                                       );

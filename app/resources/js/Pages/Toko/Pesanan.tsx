@@ -18,7 +18,7 @@ export default function Pesanan({ orders, status, q, cabang, branches, counts, c
 
     return (
         <TokoLayout tools={<><Cari initial={q} placeholder="Cari no. pesanan, nama, atau HP" className="min-w-0 flex-1 [&>span]:top-3 [&_input]:h-11 [&_input]:border [&_input]:border-[#E4E4E4] [&_input]:bg-white" /><CabangFilter branches={branches} value={cabang} /></>}>
-            <Head title="Pesanan Toko Online" />
+            <Head title="Pesanan Member App" />
             {perluCek > 0 && (
                 <div className="mb-4 rounded-2xl bg-[#FFF4D6] px-5 py-3 text-[13px] text-[#B7791F]">
                     <b>Perlu dicek:</b>{' '}

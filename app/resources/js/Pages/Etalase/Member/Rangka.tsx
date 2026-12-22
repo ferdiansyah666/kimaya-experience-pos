@@ -1,10 +1,10 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { Headset, House, Receipt, SignOut, Star, Ticket, User } from '@phosphor-icons/react';
+import { Headset, House, Receipt, SignOut, Star, Ticket, User, Users } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 import EtalaseLayout, { useBase, type TabKey } from '../Layout';
 import { Avatar, Chip } from './ui';
 
-export type Aktif = 'beranda' | 'voucher' | 'poin' | 'pesanan' | 'profil';
+export type Aktif = 'beranda' | 'voucher' | 'poin' | 'pesanan' | 'circle' | 'profil';
 export type Dasar = { c: { name: string; phone: string | null; memberId: string | null; since: string | null }; voucherAktif: number };
 
 const MENU: { key: Aktif; label: string; path: string; Ikon: typeof House }[] = [
@@ -12,15 +12,16 @@ const MENU: { key: Aktif; label: string; path: string; Ikon: typeof House }[] = 
     { key: 'voucher', label: 'Voucher saya', path: '/member/voucher', Ikon: Ticket },
     { key: 'poin', label: 'Riwayat poin', path: '/member/poin', Ikon: Star },
     { key: 'pesanan', label: 'Pesanan', path: '/member/pesanan', Ikon: Receipt },
+    { key: 'circle', label: 'Kimaya Circle', path: '/member/circle', Ikon: Users },
     { key: 'profil', label: 'Profil', path: '/member/profil', Ikon: User },
 ];
 
-// Rangka semua halaman member. Desktop: panel menu di kiri. Mobile: tab bawah dari EtalaseLayout (Pesanan ada di bawah tab Profil).
+// Rangka semua halaman member. Desktop: panel menu di kiri. Mobile: tab bawah dari EtalaseLayout (Pesanan dan Kimaya Circle ada di bawah tab Profil).
 export default function Rangka({ aktif, dasar, children }: { aktif: Aktif; dasar: Dasar; children: ReactNode }) {
     const base = useBase();
     const csWa = usePage<{ csWa: string | null }>().props.csWa;
     const { c, voucherAktif } = dasar;
-    const tab: TabKey = aktif === 'pesanan' ? 'profil' : aktif;
+    const tab: TabKey = aktif === 'pesanan' || aktif === 'circle' ? 'profil' : aktif;
     const item = 'flex h-12 items-center gap-3 rounded-full px-[18px] text-[15px]';
 
     return (

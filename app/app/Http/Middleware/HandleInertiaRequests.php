@@ -43,6 +43,8 @@ class HandleInertiaRequests extends Middleware
             ...parent::share($request),
             // awalan alamat etalase: '' di domain order, '/etalase' selain itu (lihat Support\Etalase)
             'etalaseBase' => Etalase::base($request),
+            // kode Circle yang terpasang dari link ?ref= (lihat CircleRef): {code, status: aktif|nonaktif|sendiri}; null = tidak ada
+            'circle' => fn () => $request->attributes->get('circle'),
             // nama member yang sedang masuk di etalase (untuk header); null = belum masuk
             'memberNama' => $request->session()->get('member_nama'),
             // nomor WA CS untuk tombol bantuan di header etalase; hanya dihitung untuk request etalase

@@ -333,7 +333,7 @@ class Penjualan
                 : 'Agenda kembali ke status Hadir, bisa dibayar ulang';
         }
 
-        return [...$out, ...Voucher::dampak($id)];
+        return [...$out, ...Circle::dampak($id), ...Voucher::dampak($id)];
     }
 
     // Membatalkan transaksi dalam satu transaksi DB. Void tidak bisa diurungkan: bila perlu, kasir menginput ulang.
@@ -378,6 +378,7 @@ class Penjualan
                 DB::insert("INSERT INTO appointment_logs (appointment_id, status, user_id, created_at) VALUES (?, 'arrived', ?, NOW())", [$s->appointment_id, $userId]);
             }
             Voucher::balikkan($id, $userId, $invoice);
+            Circle::batalkanSale($id, $userId);   // komisi Circle faktur ini ikut dibatalkan (void maupun refund)
             DB::update("UPDATE shop_orders SET status = 'refunded', updated_at = NOW() WHERE sale_id = ?", [$id]);   // pesanan Toko Online: uang dikembalikan lewat alur refund
             Audit::catat($userId, 'penjualan.void', 'sales', $id, ['status' => 'completed'], ['status' => 'void', 'invoice' => $invoice, 'grand_total' => (int) $s->grand_total]);
         });

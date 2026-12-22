@@ -12,7 +12,7 @@ export default function KuponPage({ coupons }: { coupons: Paged<Kupon> }) {
 
     return (
         <TokoLayout tools={<Btn onClick={() => setForm('baru')} className="!h-11 shrink-0 !px-6">Tambah kupon</Btn>}>
-            <Head title="Kupon Toko Online" />
+            <Head title="Kupon Member App" />
             <section className="rounded-3xl bg-white p-6">
                 <div className="overflow-x-auto"><table className="w-full border-separate border-spacing-0 text-[13px]">
                     <thead><tr><Th className="w-12">No</Th><Th>Kode</Th><Th>Potongan</Th><Th>Min. belanja</Th><Th>Dipakai</Th><Th>Berlaku sampai</Th><Th>Status</Th><Th>Aksi</Th></tr></thead>

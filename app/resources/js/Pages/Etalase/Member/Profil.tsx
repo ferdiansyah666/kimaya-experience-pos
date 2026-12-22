@@ -1,5 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { CaretRight, Headset, Receipt, SignOut } from '@phosphor-icons/react';
+import { CaretRight, Headset, Receipt, SignOut, Users } from '@phosphor-icons/react';
 import { hpTampil, tglLokal, tglSaja } from '@/lib/format';
 import { useBase } from '../Layout';
 import Rangka, { type Dasar } from './Rangka';
@@ -49,6 +49,7 @@ export default function Profil(props: Props) {
 
                     <Kartu className="divide-y divide-garis overflow-hidden">
                         <Link href={`${base}/member/pesanan`} className={menu}><IkonTile ukuran={40}><Receipt size={20} /></IkonTile>Pesanan<CaretRight size={18} className="ml-auto text-mute" /></Link>
+                        <Link href={`${base}/member/circle`} className={menu}><IkonTile ukuran={40}><Users size={20} /></IkonTile>Kimaya Circle<CaretRight size={18} className="ml-auto text-mute" /></Link>
                         {csWa && <a href={`https://wa.me/${csWa}?text=${encodeURIComponent(`Halo Kimaya, saya ${c.name}.`)}`} target="_blank" rel="noreferrer" className={menu}><IkonTile ukuran={40}><Headset size={20} /></IkonTile>Bantuan CS<CaretRight size={18} className="ml-auto text-mute" /></a>}
                         <button onClick={() => router.post(`${base}/member/keluar`)} className={`${menu} w-full text-bad`}><IkonTile ukuran={40} className="bg-bad-tint text-bad"><SignOut size={20} /></IkonTile>Keluar</button>
                     </Kartu>

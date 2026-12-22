@@ -28,7 +28,7 @@ export default function ProdukForm({ p, variants, templates: semuaTemplate, bran
 
     return (
         <TokoLayout sub={p ? `Edit ${p.name}` : 'Produk baru'}>
-            <Head title="Produk Toko Online" />
+            <Head title="Produk Member App" />
             <form onSubmit={(e) => { e.preventDefault(); f.post(p ? `/toko/produk/${p.id}` : '/toko/produk', { forceFormData: true, preserveScroll: true }); }} className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] items-start gap-5">
                 <section className="rounded-3xl bg-white p-6">
                     <h2 className="text-[16px] font-semibold">Varian</h2>

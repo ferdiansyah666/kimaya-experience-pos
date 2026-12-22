@@ -6,7 +6,7 @@ import EtalaseLayout, { useBase } from './Layout';
 import { IkonTile, Kartu, Salin } from './Member/ui';
 
 type Props = {
-    o: { order_no: string; buyer_name: string; status: string; subtotal: number; discount_total: number; unique_code: number; payable_total: number; expires_at: string };
+    o: { order_no: string; buyer_name: string; status: string; subtotal: number; discount_total: number; unique_code: number; payable_total: number; expires_at: string; circle_code: string | null };
     items: { item_name: string; qty: number; price: number; discount: number }[];
     kode: { code: string; name: string; expires_on: string }[];
     memberId: string | null;
@@ -49,7 +49,7 @@ export default function Pesanan({ o, items, kode, memberId, toko, sekarang, toke
     const salinTeks = (k: string, v: string) => { navigator.clipboard?.writeText(v); setSalin(k); setTimeout(() => setSalin(''), 1500); };
     const bantuan = toko.wa_cs ? wa(toko.wa_cs, `Halo Kimaya, saya ${o.buyer_name}. Pesanan ${o.order_no}.`) : null;
     const unpaid = o.status === 'unpaid';
-    const kembali = <Link href={memberNama ? `${base}/member` : base || '/'} className="grid h-[52px] place-items-center rounded-full bg-pri-tint text-[15px] font-semibold text-pri">{memberNama ? 'Kembali ke Beranda' : 'Kembali ke toko'}</Link>;
+    const kembali = <Link href={memberNama ? `${base}/member` : base || '/'} className="grid h-[52px] place-items-center rounded-full bg-pri-tint text-[15px] font-semibold text-pri">{memberNama ? 'Kembali ke Beranda' : 'Kembali ke Member App'}</Link>;
 
     return (
         <EtalaseLayout>
@@ -139,7 +139,7 @@ export default function Pesanan({ o, items, kode, memberId, toko, sekarang, toke
                         <div className="flex items-baseline justify-between gap-3"><h2 className="text-[18px] font-semibold">Rincian pesanan</h2><span className="text-[13px] text-mute">{o.order_no}</span></div>
                         <div className="mt-4 space-y-2.5 text-[14px] text-ink2">
                             {items.map((i, k) => <div key={k} className="flex justify-between gap-3"><span>{i.item_name} x {i.qty}</span><span className="whitespace-nowrap text-ink">{rp(i.price * i.qty).replace('Rp ', 'Rp')}</span></div>)}
-                            {o.discount_total > 0 && <div className="flex justify-between"><span>Diskon kupon</span><span className="text-ink">-{rp(o.discount_total).replace('Rp ', 'Rp')}</span></div>}
+                            {o.discount_total > 0 && <div className="flex justify-between"><span>{o.circle_code ? `Diskon Circle (${o.circle_code})` : 'Diskon kupon'}</span><span className="text-ink">-{rp(o.discount_total).replace('Rp ', 'Rp')}</span></div>}
                             <div className="flex justify-between"><span>Kode unik</span><span className="text-ink">{rp(o.unique_code).replace('Rp ', 'Rp')}</span></div>
                         </div>
                         <div className="mt-4 flex items-center justify-between border-t border-garis pt-4"><b className="text-[16px]">Total</b><b className="text-[20px]">{rp(o.payable_total).replace('Rp ', 'Rp')}</b></div>

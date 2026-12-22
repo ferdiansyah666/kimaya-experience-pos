@@ -1,6 +1,7 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { CalendarBlank, Check, Envelope, Eye, EyeSlash, Lock, Phone, User } from '@phosphor-icons/react';
 import { useState, type ReactNode } from 'react';
+import { InputHp } from '@/Components/InputHp';
 import EtalaseLayout, { useBase } from '../Layout';
 
 type Props = { mode: 'masuk' | 'daftar' | 'lengkapi'; google: boolean; tamu: { id: string; email: string; name: string } | null; waCs: string | null };
@@ -86,7 +87,7 @@ export default function Akses({ mode, google, tamu, waCs }: Props) {
                             )}
                             {mode !== 'masuk' && (
                                 <>
-                                    <Kolom label="Nomor HP (WhatsApp)" error={err.phone} ikon={<Phone size={22} />}><input className={input} inputMode="tel" value={f.data.phone} onChange={set('phone')} autoComplete="tel" /></Kolom>
+                                    <Kolom label="Nomor HP (WhatsApp)" error={err.phone} ikon={<Phone size={22} />}><InputHp polos inputClass={input} value={f.data.phone} onChange={(v) => f.setData('phone', v)} /></Kolom>
                                     <Kolom label="Tanggal lahir" error={err.birth_date} hint="Bila nomor ini sudah pernah dipakai di Kimaya, tanggal lahir harus sama dengan data kami." ikon={<CalendarBlank size={22} />}><input type="date" className={input} value={f.data.birth_date} onChange={set('birth_date')} /></Kolom>
                                 </>
                             )}

@@ -19,7 +19,7 @@ export default function Pesanan(props: Props) {
     return (
         <Rangka aktif="pesanan" dasar={props}>
             <Head title="Pesanan" />
-            <JudulHalaman judul="Pesanan" sub="Pembelian voucher dan produk lewat toko online." />
+            <JudulHalaman judul="Pesanan" sub="Pembelian voucher dan produk lewat Member App." />
             {pesanan.length === 0 ? <Kosong>Belum ada pesanan online.</Kosong> : (
                 <>
                     <div className="space-y-3">

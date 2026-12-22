@@ -14,6 +14,9 @@ class Setting
         'poin' => ['enabled' => true, 'per_amount' => 1000, 'min_transaction' => 10000, 'redeem_step' => 250, 'redeem_value' => 5000, 'earn_on_redeem' => true],
         // Toko Online: batas bayar (jam), rekening tujuan, nomor WA CS (untuk kode hilang / konfirmasi)
         'toko' => ['expire_hours' => 2, 'bank' => '', 'account_no' => '', 'account_name' => '', 'wa_cs' => ''],
+        // Kimaya Circle: nilai bawaan komisi dan diskon pembeli (dipakai voucher yang tidak punya nilai sendiri; type percent|nominal), masa tahan komisi (hari),
+        // minimal pencairan (Rp), dan lama kode ?ref= diingat browser (hari). Komisi dan diskon bawaan 0: tidak ada uang keluar sebelum Admin mengisinya.
+        'circle' => ['commission_type' => 'percent', 'commission_value' => 0, 'discount_type' => 'nominal', 'discount_value' => 0, 'hold_days' => 3, 'min_payout' => 100000, 'ref_days' => 40],
         // Template WhatsApp manual; updated_at (UTC) + updated_by untuk "Diubah terakhir"
         'wa' => [
             'konfirmasi' => "Halo {nama}, terima kasih sudah reservasi di {cabang}.

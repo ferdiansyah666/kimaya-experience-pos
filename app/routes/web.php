@@ -16,17 +16,20 @@ use App\Http\Controllers\Pengaturan\PersetujuanController;
 use App\Http\Controllers\Pengaturan\ResepController;
 use App\Http\Controllers\Pengaturan\TerapisController;
 use App\Http\Controllers\Pengaturan\WaController;
+use App\Http\Controllers\CircleAdminController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\EtalaseController;
 use App\Http\Controllers\FakturController;
 use App\Http\Controllers\KasirController;
 use App\Http\Controllers\KomisiController;
+use App\Http\Controllers\MemberCircleController;
 use App\Http\Controllers\MemberController;
 use App\Http\Controllers\MootaController;
 use App\Http\Controllers\ProdukController;
 use App\Http\Controllers\SettlementController;
 use App\Http\Controllers\TokoController;
 use App\Http\Controllers\VoucherController;
+use App\Http\Middleware\CircleRef;
 use App\Http\Middleware\TokoAktif;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -48,6 +51,7 @@ $etalase = function () {
         Route::get('pesanan/{token}', [EtalaseController::class, 'pesanan'])->where('token', '[A-Za-z0-9]{40}');
         Route::get('pesanan/{token}/faktur', [EtalaseController::class, 'faktur'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:20,1');
         Route::post('pesanan/{token}/batal', [EtalaseController::class, 'batal'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:10,1');
+        Route::post('circle/lepas', [EtalaseController::class, 'lepasKode'])->middleware('throttle:20,1');
     });
 
     // Akun member (sesi terpisah dari login staf): masuk email/HP + sandi atau Google, lalu Beranda member
@@ -67,13 +71,19 @@ $etalase = function () {
             Route::get('voucher', [MemberController::class, 'voucher']);
             Route::get('pesanan', [MemberController::class, 'pesanan']);
             Route::get('profil', [MemberController::class, 'profil']);
+            // Kimaya Circle: ajukan, dashboard anggota, dan pencairan komisi
+            Route::get('circle', [MemberCircleController::class, 'index']);
+            Route::post('circle/ajukan', [MemberCircleController::class, 'ajukan'])->middleware('throttle:10,1');
+            Route::get('circle/pencairan', [MemberCircleController::class, 'pencairan']);
+            Route::post('circle/pencairan', [MemberCircleController::class, 'ajukanPencairan'])->middleware('throttle:10,1');
         });
     });
 };
+// CircleRef membaca ?ref=KODE dan cookie kode Circle untuk semua halaman etalase
 if ($host = App\Support\Etalase::host()) {
-    Route::domain($host)->group($etalase);
+    Route::domain($host)->middleware(CircleRef::class)->group($etalase);
 }
-Route::prefix('etalase')->group($etalase);
+Route::prefix('etalase')->middleware(CircleRef::class)->group($etalase);
 
 Route::middleware('guest')->group(function () {
     Route::get('/masuk', [AuthController::class, 'form'])->name('login');
@@ -272,6 +282,14 @@ Route::middleware('auth')->group(function () {
             Route::put('kupon/{id}', [TokoController::class, 'kuponSimpan'])->whereNumber('id');
             Route::get('pengaturan', [TokoController::class, 'pengaturan']);
             Route::post('pengaturan', [TokoController::class, 'pengaturanSimpan']);
+            // Kimaya Circle: keanggotaan, pencairan komisi, pengaturan, dan pembatalan komisi per pesanan
+            Route::get('circle', [CircleAdminController::class, 'index']);
+            Route::post('circle/pengaturan', [CircleAdminController::class, 'pengaturan']);
+            Route::post('circle/{id}/koreksi', [CircleAdminController::class, 'koreksi'])->whereNumber('id');
+            Route::post('circle/{id}/{aksi}', [CircleAdminController::class, 'putuskan'])->whereNumber('id')->whereIn('aksi', ['setujui', 'tolak', 'tangguhkan', 'pulihkan']);
+            Route::get('pencairan', [CircleAdminController::class, 'pencairan']);
+            Route::post('pencairan/{id}/{aksi}', [CircleAdminController::class, 'putuskanPencairan'])->whereNumber('id')->whereIn('aksi', ['setujui', 'tolak', 'selesai']);
+            Route::post('pesanan/{id}/batal-komisi', [CircleAdminController::class, 'batalKomisi'])->whereNumber('id');
         });
         Route::get('belum-selesai', [TokoController::class, 'belum']);
         Route::post('belum-selesai/{id}/dihubungi', [TokoController::class, 'dihubungi'])->whereNumber('id');

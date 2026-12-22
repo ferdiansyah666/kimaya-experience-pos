@@ -10,7 +10,7 @@ export default function Pengaturan({ s }: { s: S }) {
 
     return (
         <TokoLayout sub="Rekening tujuan transfer, batas waktu bayar, dan nomor WhatsApp CS.">
-            <Head title="Pengaturan toko" />
+            <Head title="Pengaturan Member App" />
             <form onSubmit={(e) => { e.preventDefault(); f.post('/toko/pengaturan', { preserveScroll: true }); }} className="max-w-[640px] space-y-4 rounded-3xl bg-white p-6">
                 <div className="grid grid-cols-2 gap-3">
                     <Field label="Bank" error={f.errors.bank}><input className={inputCls} placeholder="BCA" value={f.data.bank} onChange={(e) => f.setData('bank', e.target.value)} /></Field>

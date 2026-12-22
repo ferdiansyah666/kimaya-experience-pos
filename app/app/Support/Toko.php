@@ -151,7 +151,7 @@ class Toko
             }
 
             $subtotal = array_sum(array_map(fn ($b) => $b['price'] * $b['qty'], $baris));
-            [$couponId, $diskon] = self::kupon(trim((string) ($in['coupon'] ?? '')), $subtotal, $baris);
+            [$couponId, $affiliateId, $diskon] = self::kode($in, $subtotal, $baris);
             $dasar = $subtotal - $diskon;
             if ($dasar < 1) {
                 throw ValidationException::withMessages(['coupon' => 'Total setelah diskon harus lebih dari 0.']);
@@ -161,7 +161,7 @@ class Toko
             $now = now()->toDateTimeString();
             $orderNo = Nomor::buat('KO-'.now(Jadwal::TZ)->format('ymd'));
             $token = Str::random(40);
-            $id = self::sisipPesanan($orderNo, $token, $cabang, $nama, $hp, $birth, $couponId, $subtotal, $diskon, $dasar, now()->addHours($jam)->toDateTimeString(), $now);
+            $id = self::sisipPesanan($orderNo, $token, $cabang, $nama, $hp, $birth, $couponId, $affiliateId, $subtotal, $diskon, $dasar, now()->addHours($jam)->toDateTimeString(), $now);
 
             foreach ($baris as $b) {
                 DB::insert('INSERT INTO shop_order_items (order_id, variant_id, kind, voucher_template_id, item_name, duration_min, price, qty, discount, terms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -171,6 +171,37 @@ class Toko
 
             return DB::selectOne('SELECT * FROM shop_orders WHERE id = ?', [$id]);
         });
+    }
+
+    // Satu pesanan satu kode. Kolom coupon yang diketik pembeli bisa berisi kupon ATAU kode Circle (kupon dicek lebih dulu).
+    // Kolom kosong: bila browser membawa kode Circle dari link ?ref= ($in['ref']), kode itu dipakai diam-diam; kalau ternyata tidak bisa dipakai
+    // (anggota ditangguhkan, milik sendiri, tidak ada voucher yang ikut) pesanan jalan dengan harga normal, tanpa galat, karena pembeli tidak mengetik apa pun.
+    // $in['member_customer_id'] = customer member yang sedang masuk (dari sesi, bukan dari formulir). Mengembalikan [coupon_id|null, affiliate_id|null, total diskon].
+    private static function kode(array $in, int $subtotal, array &$baris): array
+    {
+        $ketik = trim((string) ($in['coupon'] ?? ''));
+        if ($ketik !== '' && DB::selectOne('SELECT 1 AS x FROM shop_coupons WHERE code = ?', [strtoupper($ketik)])) {
+            [$c, $d] = self::kupon($ketik, $subtotal, $baris);
+
+            return [$c, null, $d];
+        }
+        $kode = $ketik !== '' ? $ketik : trim((string) ($in['ref'] ?? ''));
+        if ($kode === '') {
+            return [null, null, 0];
+        }
+        [$a, $alasan] = Circle::untukPembeli($kode, $in['member_customer_id'] ?? null);
+        $diskon = $a && ! $alasan ? Circle::terapkan($baris) : null;
+        if ($diskon !== null) {
+            return [null, (int) $a->id, $diskon];
+        }
+        if ($ketik === '') {
+            return [null, null, 0];   // kode dari link tidak terpakai: harga normal
+        }
+        throw ValidationException::withMessages(['coupon' => match (true) {
+            ! $a => 'Kode kupon tidak berlaku.',
+            $alasan === 'sendiri' => 'Kode Circle milikmu sendiri tidak bisa dipakai di pesananmu.',
+            default => 'Kode Circle ini tidak berlaku untuk voucher di keranjang.',
+        }]);
     }
 
     // Kupon: dikunci, divalidasi, kuota dinaikkan lewat UPDATE bersyarat. Diskon dibagi proporsional ke baris voucher (bukan Magic Card);
@@ -212,7 +243,7 @@ class Toko
     }
 
     // Cari kode unik 1-999 yang membuat total bayar belum dipakai pesanan terbuka lain. Indeks unik open_payable adalah pengaman terakhir.
-    private static function sisipPesanan(string $no, string $token, int $cabang, string $nama, string $hp, ?string $birth, ?int $coupon, int $subtotal, int $diskon, int $dasar, string $expires, string $now): int
+    private static function sisipPesanan(string $no, string $token, int $cabang, string $nama, string $hp, ?string $birth, ?int $coupon, ?int $affiliate, int $subtotal, int $diskon, int $dasar, string $expires, string $now): int
     {
         for ($coba = 0; $coba < 8; $coba++) {
             $dipakai = array_map('intval', array_column(DB::select('SELECT open_payable FROM shop_orders WHERE open_payable BETWEEN ? AND ?', [$dasar + 1, $dasar + 999]), 'open_payable'));
@@ -222,8 +253,8 @@ class Toko
             }
             $kode = $bebas[array_rand($bebas)];
             try {
-                DB::insert('INSERT INTO shop_orders (order_no, token, branch_id, buyer_name, buyer_phone, buyer_birth_date, coupon_id, subtotal, discount_total, unique_code, payable_total, status, expires_at, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'unpaid\', ?, ?, ?)', [$no, $token, $cabang, $nama, $hp, $birth, $coupon, $subtotal, $diskon, $kode, $dasar + $kode, $expires, $now, $now]);
+                DB::insert('INSERT INTO shop_orders (order_no, token, branch_id, buyer_name, buyer_phone, buyer_birth_date, coupon_id, affiliate_id, subtotal, discount_total, unique_code, payable_total, status, expires_at, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'unpaid\', ?, ?, ?)', [$no, $token, $cabang, $nama, $hp, $birth, $coupon, $affiliate, $subtotal, $diskon, $kode, $dasar + $kode, $expires, $now, $now]);
 
                 return (int) DB::getPdo()->lastInsertId();
             } catch (QueryException $e) {
@@ -291,6 +322,7 @@ class Toko
                 // item_id = template voucher; NULL untuk Magic Card. Komisi 0: pesanan online tidak punya penjual (aturan 17).
                 DB::insert('INSERT INTO sale_items (sale_id, item_type, item_id, item_name, qty, price, discount, discount_kind, net_amount, commission_amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)',
                     [$sale, $i->kind, $i->voucher_template_id, $i->item_name, $i->qty, $i->price, $i->discount, $i->discount > 0 ? 'coupon' : 'none', $i->price * $i->qty - $i->discount]);
+                $saleItem = (int) DB::getPdo()->lastInsertId();   // dibaca sebelum insert lain; dipakai mencatat komisi Circle
                 if ($i->kind === 'voucher') {
                     $t = json_decode($i->terms, true);
                     $berlaku = $t['validity_mode'] === 'days' ? $masa->copy()->addDays((int) $t['validity_days'])->toDateString() : $t['valid_until'];
@@ -298,6 +330,7 @@ class Toko
                         throw ValidationException::withMessages(['order' => "Masa berlaku {$i->item_name} sudah lewat. Kembalikan uang pembeli (refund)."]);
                     }
                     Voucher::terbitOnline($i, $t, $berlaku, ['user_id' => $sis, 'sale_id' => $sale, 'name' => $p->buyer_name, 'phone' => $p->buyer_phone]);
+                    Circle::catatKomisi($p, $i, $saleItem, $paidAt);   // pesanan dengan kode Circle: komisi masuk buku besar anggota; tanpa kode = tidak melakukan apa-apa
                 }
             }
             DB::insert('INSERT INTO sale_payments (sale_id, payment_method_id, amount, reference) VALUES (?, ?, ?, ?)', [$sale, self::metode(), $p->payable_total, $o['reference'] ?? ($via === 'manual' ? 'Lunas manual: '.trim((string) $o['note']) : null)]);

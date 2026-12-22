@@ -3,7 +3,8 @@ import { Icon, inputCls } from '@/Components/ui';
 import { NEGARA, pisahHp, rakitHp } from '@/lib/negara';
 
 // Nomor HP dengan pemilih kode negara (semua negara, bisa dicari). Nilai yang dikirim: Indonesia apa adanya, negara lain "+kode nomor".
-export function InputHp({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
+// polos = di dalam kolom yang sudah punya bingkai sendiri (halaman member): tanpa border, kelas input dari pemanggil.
+export function InputHp({ value, onChange, placeholder, polos, inputClass, onBlur }: { value: string; onChange: (v: string) => void; placeholder?: string; polos?: boolean; inputClass?: string; onBlur?: () => void }) {
     const awal = pisahHp(value);
     const [iso, setIso] = useState(awal.iso);
     const [lokal, setLokal] = useState(awal.lokal);
@@ -20,12 +21,12 @@ export function InputHp({ value, onChange, placeholder }: { value: string; onCha
     };
 
     return (
-        <div className="relative flex">
-            <button type="button" onClick={() => setBuka(!buka)} className="flex h-11 shrink-0 items-center gap-1.5 rounded-l-xl border border-r-0 border-[#E4E4E4] bg-[#F4F4F4] px-3 text-[14px] font-semibold">
+        <div className={`relative flex ${polos ? 'min-w-0 flex-1 items-center gap-2' : ''}`}>
+            <button type="button" onClick={() => setBuka(!buka)} className={polos ? 'flex shrink-0 items-center gap-1.5 text-[15px] font-semibold' : 'flex h-11 shrink-0 items-center gap-1.5 rounded-l-xl border border-r-0 border-[#E4E4E4] bg-[#F4F4F4] px-3 text-[14px] font-semibold'}>
                 <span className="text-[11px] text-[#8C8C8C]">{n.iso}</span>+{n.dial}
                 <svg viewBox="0 0 20 20" className="size-4 text-[#8C8C8C]" fill="none" stroke="currentColor" strokeWidth="2"><path d="m5 8 5 5 5-5" /></svg>
             </button>
-            <input inputMode="tel" className={`${inputCls} rounded-l-none`} placeholder={placeholder ?? (iso === 'ID' ? '812 6655 3301' : 'Nomor telepon')} value={lokal} onChange={(e) => ubah(e.target.value)} />
+            <input inputMode="tel" autoComplete="tel-national" onBlur={onBlur} className={polos ? inputClass : `${inputCls} rounded-l-none`} placeholder={placeholder ?? (iso === 'ID' ? '812 6655 3301' : 'Nomor telepon')} value={lokal} onChange={(e) => ubah(e.target.value)} />
             {buka && (
                 <>
                     <div className="fixed inset-0 z-10" onClick={tutup} />

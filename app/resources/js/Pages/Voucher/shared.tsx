@@ -1,5 +1,6 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useState, type ReactNode } from 'react';
+import { InputHp } from '@/Components/InputHp';
 import Qr from '@/Components/Qr';
 import { Badge, Btn, Field, InputRp, inputCls, Modal } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
@@ -61,7 +62,7 @@ export function TerbitGratis({ aktif }: { aktif: Aktif[] }) {
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <Field label="Nama penerima (opsional)" error={errors.recipient_name}><input value={f.recipient_name} onChange={set('recipient_name')} className={inputCls} /></Field>
-                            <Field label="No. HP penerima (opsional)" error={errors.recipient_phone} hint="untuk Kirim WA"><input value={f.recipient_phone} onChange={set('recipient_phone')} inputMode="tel" className={inputCls} /></Field>
+                            <Field label="No. HP penerima (opsional)" error={errors.recipient_phone} hint="untuk Kirim WA"><InputHp value={f.recipient_phone} onChange={(v) => setF({ ...f, recipient_phone: v })} /></Field>
                         </div>
                     </div>
                     <div className="mt-5 grid grid-cols-2 gap-3">

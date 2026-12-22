@@ -143,3 +143,12 @@ export const Kosong = ({ children }: { children: ReactNode }) => <div className=
 export const JudulHalaman = ({ judul, sub }: { judul: string; sub?: string }) => (
     <div className="mb-5 lg:mb-6"><h1 className="text-[24px] font-semibold leading-tight lg:text-[28px]">{judul}</h1>{sub && <p className="mt-1 text-[13px] text-mute lg:text-[14px]">{sub}</p>}</div>
 );
+
+// Label dan warna satu mutasi komisi Circle. Pencairan memakai status pencairannya (diajukan, disetujui, selesai, ditolak), bukan status buku besar.
+const LABEL_CAIR: Record<string, [string, keyof typeof NADA]> = { diajukan: ['Diajukan', 'warn'], disetujui: ['Disetujui', 'warn'], selesai: ['Dicairkan', 'abu'], ditolak: ['Ditolak', 'bad'] };
+const LABEL_KOMISI: Record<string, [string, keyof typeof NADA]> = { pending: ['Pending', 'warn'], tersedia: ['Tersedia', 'ok'], dibatalkan: ['Dibatalkan', 'bad'] };
+export function labelMutasi(r: { type: string; state: string; payout_status: string | null }): [string, keyof typeof NADA] {
+    if (r.type === 'cairkan') return LABEL_CAIR[r.payout_status ?? 'diajukan'] ?? LABEL_CAIR.diajukan;
+    if (r.type === 'koreksi') return ['Koreksi', 'abu'];
+    return LABEL_KOMISI[r.state] ?? LABEL_KOMISI.tersedia;
+}

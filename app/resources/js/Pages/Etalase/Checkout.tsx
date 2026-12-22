@@ -1,15 +1,17 @@
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { Field, inputCls } from '@/Components/ui';
-import { rp } from '@/lib/format';
+import { InputHp } from '@/Components/InputHp';
+import { hpInput, hpTampil, rp } from '@/lib/format';
 import EtalaseLayout, { keranjang, useBase } from './Layout';
 
-type Item = { variant_id: number; name: string; price: number; qty: number; kind: string };
+type Item = { variant_id: number; name: string; price: number; qty: number; kind: string; circle_diskon: number };
 
 // Pembeli tanpa akun: cukup nama dan HP (member yang masuk: terisi otomatis dari datanya). Tanggal lahir hanya diminta bila ada Magic Card.
 export default function Checkout({ items, adaMember, cabang, dibuang, isi }: { items: Item[]; adaMember: boolean; cabang: { id: number; code: string; name: string } | null; dibuang: boolean; isi: { name: string; phone: string | null; birth_date: string | null } | null }) {
     const base = useBase();
-    const hpAkun = isi?.phone?.startsWith('62') ? '0' + isi.phone.slice(2) : (isi?.phone ?? '');
+    const circle = usePage<{ circle: { code: string; status: string } | null }>().props.circle;
+    const hpAkun = hpInput(isi?.phone ?? null);
     const f = useForm({ name: isi?.name ?? '', phone: hpAkun, birth_date: isi?.birth_date ?? '', coupon: '' });
     // Member yang masuk: nama dan HP terkunci ke akunnya supaya pesanan masuk ke dashboard-nya. Toggle membuka kolom untuk membeli atas nama orang lain.
     const [lain, setLain] = useState(false);
@@ -28,7 +30,10 @@ export default function Checkout({ items, adaMember, cabang, dibuang, isi }: { i
     // pesanan berhasil dibuat: barang yang dipesan keluar dari keranjang
     const pesan = () => f.post(`${base}/pesan`, { onSuccess: () => { const k = { ...keranjang.baca() }; for (const x of items) delete k[x.variant_id]; keranjang.simpan(k); } });
     const err = f.errors as Record<string, string>;
-    const total = items.reduce((s, i) => s + i.price * i.qty, 0);
+    // Diskon Circle hanya bila kodenya sah DAN kolom kupon kosong: mengisi kupon menggantikan kode Circle (satu pesanan satu kode).
+    const pakaiCircle = circle?.status === 'aktif' && f.data.coupon.trim() === '';
+    const diskon = pakaiCircle ? items.reduce((s, i) => s + i.circle_diskon * i.qty, 0) : 0;
+    const total = items.reduce((s, i) => s + i.price * i.qty, 0) - diskon;
 
     // Setelah nama dan HP terisi, simpan keranjang di server supaya CS bisa menghubungi bila pembeli berhenti di sini
     const simpanKeranjang = () => {
@@ -57,9 +62,11 @@ export default function Checkout({ items, adaMember, cabang, dibuang, isi }: { i
                         </label>
                     )}
                     <Field label="Nama" error={f.errors.name}><input className={kunci ? `${inputCls} bg-lembut text-ink2` : inputCls} readOnly={kunci} value={f.data.name} onChange={(e) => f.setData('name', e.target.value)} onBlur={simpanKeranjang} autoComplete="name" /></Field>
-                    <Field label="Nomor HP (WhatsApp)" error={f.errors.phone} hint={kunci ? undefined : lain ? 'Voucher dan poin masuk ke akun pemilik nomor ini, bukan ke akun Anda.' : 'Dipakai CS bila ada kendala, dan untuk mengirim Member ID.'}><input className={kunci ? `${inputCls} bg-lembut text-ink2` : inputCls} readOnly={kunci} inputMode="tel" value={f.data.phone} onChange={(e) => f.setData('phone', e.target.value)} onBlur={simpanKeranjang} autoComplete="tel" /></Field>
+                    <Field label="Nomor HP (WhatsApp)" error={f.errors.phone} hint={kunci ? undefined : lain ? 'Voucher dan poin masuk ke akun pemilik nomor ini, bukan ke akun Anda.' : 'Dipakai CS bila ada kendala, dan untuk mengirim Member ID.'}>{kunci
+                        ? <input className={`${inputCls} bg-lembut text-ink2`} readOnly inputMode="tel" value={hpTampil(isi!.phone)} />
+                        : <InputHp key={String(lain)} value={f.data.phone} onChange={(v) => f.setData('phone', v)} onBlur={simpanKeranjang} />}</Field>
                     {adaMember && <Field label="Tanggal lahir" error={f.errors.birth_date} hint="Untuk bonus ulang tahun member."><input type="date" className={inputCls} value={f.data.birth_date} onChange={(e) => f.setData('birth_date', e.target.value)} /></Field>}
-                    <Field label="Kode kupon (opsional)" error={f.errors.coupon}><input className={inputCls} value={f.data.coupon} onChange={(e) => f.setData('coupon', e.target.value.toUpperCase())} /></Field>
+                    <Field label="Kode kupon (opsional)" error={f.errors.coupon} hint={circle?.status === 'aktif' ? `Kode Circle ${circle.code} terpasang dari link. Satu pesanan hanya boleh satu kode: mengisi kupon di sini menggantikannya.` : undefined}><input className={inputCls} value={f.data.coupon} onChange={(e) => f.setData('coupon', e.target.value.toUpperCase())} /></Field>
                     {err.items && <div className="rounded-xl bg-bad-tint px-4 py-2 text-[13px] text-bad">{err.items}</div>}
                 </section>
                 <aside className="h-fit rounded-3xl bg-white p-5">
@@ -81,7 +88,8 @@ export default function Checkout({ items, adaMember, cabang, dibuang, isi }: { i
                             </div>
                         ))}
                     </div>
-                    <div className="mt-3 flex justify-between border-t border-garis pt-3 text-[15px]"><b>Total</b><b>{rp(total)}</b></div>
+                    {diskon > 0 && <div className="mt-3 flex justify-between border-t border-garis pt-3 text-[13px]"><span>Diskon Circle ({circle?.code})</span><span>-{rp(diskon)}</span></div>}
+                    <div className={`flex justify-between ${diskon > 0 ? 'mt-2' : 'mt-3 border-t border-garis pt-3'} text-[15px]`}><b>Total</b><b>{rp(total)}</b></div>
                     <p className="mt-1 text-[11px] text-mute">Kode unik 1-999 ditambahkan agar transfer Anda dikenali otomatis. Diskon kupon dihitung saat pesanan dibuat.</p>
                     <button disabled={f.processing} className="mt-4 h-12 w-full rounded-full bg-pri text-[15px] font-semibold text-white disabled:opacity-60">Buat pesanan</button>
                 </aside>
