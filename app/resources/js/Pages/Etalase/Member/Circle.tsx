@@ -43,7 +43,7 @@ export default function Circle(props: Props) {
                         <p className="mt-1 text-ink2">Kamu boleh mengajukan lagi.</p>
                     </div>
                 )}
-                <div className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-5">
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-5">
                     <Kartu className="p-6">
                         <p className="text-[15px] leading-relaxed text-ink2">Bagikan kode atau link kamu. Tiap pesanan lunas lewat kodemu menghasilkan komisi, dan pembeli yang memakai kodemu dapat diskon.</p>
                         <ol className="mt-6 space-y-5">
@@ -57,7 +57,7 @@ export default function Circle(props: Props) {
                     <Kartu className="p-6">
                         <h2 className="text-[16px] font-semibold">Yang perlu kamu tahu</h2>
                         <ul className="mt-4 space-y-3.5">
-                            {[`Komisi baru bisa dicairkan ${tahan} hari setelah pesanan lunas.`, `Minimal pencairan ${rp(min)}. Seluruh saldo tersedia diajukan sekaligus.`, 'Pesanan yang dibatalkan atau di-refund membatalkan komisinya.', 'Kode milikmu sendiri tidak bisa dipakai untuk membeli, saat kamu masuk dengan akunmu.'].map((t) => (
+                            {[tahan ? `Komisi baru bisa dicairkan ${tahan} hari setelah pesanan lunas.` : 'Komisi bisa dicairkan begitu pesanan lunas.', `Minimal pencairan ${rp(min)}. Seluruh saldo tersedia diajukan sekaligus.`, 'Pesanan yang dibatalkan atau di-refund membatalkan komisinya.', 'Kode milikmu sendiri tidak bisa dipakai untuk membeli, saat kamu masuk dengan akunmu.'].map((t) => (
                                 <li key={t} className="flex gap-3 text-[14px]"><IkonTile ukuran={28} className="bg-ok-tint text-ok"><Check size={16} /></IkonTile><span>{t}</span></li>
                             ))}
                         </ul>
@@ -106,7 +106,7 @@ export default function Circle(props: Props) {
                 </div>
             )}
 
-            <div className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-5">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-5">
                 {aktif && anggota.code && (
                     <Kartu className="space-y-5 p-6">
                         <h2 className="text-[16px] font-semibold">Kode dan link kamu</h2>
@@ -134,7 +134,7 @@ export default function Circle(props: Props) {
                         <p className="mt-3 text-[13px] text-white/80">
                             {saldo.tersedia < 0 ? `Saldo minus karena komisi dibatalkan setelah dicairkan. Otomatis terpotong dari komisi berikutnya.`
                                 : cukup ? `Minimal pencairan ${rp(min)} tercapai.` : `Kurang ${rp(min - saldo.tersedia)} lagi untuk mencapai minimal pencairan ${rp(min)}.`}
-                            {' '}Komisi tersedia {tahan} hari setelah pesanan lunas.
+                            {' '}{tahan ? `Komisi tersedia ${tahan} hari setelah pesanan lunas.` : 'Komisi tersedia begitu pesanan lunas.'}
                         </p>
                         {aktif && (cukup && saldo.diajukan === 0
                             ? <Link href={`${base}/member/circle/pencairan`} className="mt-5 inline-flex h-11 items-center rounded-full bg-krem px-6 text-[14px] font-semibold text-pri-dk">Ajukan pencairan</Link>
@@ -145,8 +145,8 @@ export default function Circle(props: Props) {
             </div>
 
             <div className="mt-4 grid grid-cols-2 gap-4 lg:gap-5">
-                <Kartu className="p-5"><p className="text-[13px] text-mute">Pesanan lewat kodemu</p><p className="mt-1 text-[26px] font-semibold">{pesanan}</p></Kartu>
-                <Kartu className="p-5"><p className="text-[13px] text-mute">Total komisi</p><p className="mt-1 text-[26px] font-semibold">{rp(saldo.komisi)}</p></Kartu>
+                <Kartu className="p-5"><p className="text-[13px] text-mute">Pesanan lewat kodemu</p><p className="mt-1 whitespace-nowrap text-[20px] font-semibold sm:text-[26px]">{pesanan}</p></Kartu>
+                <Kartu className="p-5"><p className="text-[13px] text-mute">Total komisi</p><p className="mt-1 whitespace-nowrap text-[20px] font-semibold sm:text-[26px]">{rp(saldo.komisi)}</p></Kartu>
             </div>
 
             {aktif && (
@@ -183,7 +183,7 @@ export default function Circle(props: Props) {
                             return (
                                 <li key={r.id} className="flex items-center gap-3.5 px-5 py-4">
                                     <IkonTile ukuran={40} className={masuk ? 'bg-ok-tint text-ok' : 'bg-bad-tint text-bad'}>{r.type === 'cairkan' ? <Wallet size={20} /> : masuk ? <ArrowUp size={20} /> : <ArrowDown size={20} />}</IkonTile>
-                                    <div className="min-w-0 flex-1"><p className="truncate text-[14px] font-semibold">{judul}</p><p className="truncate text-[12px] text-mute">{sub} | {tglSaja(r.created_at)}</p></div>
+                                    <div className="min-w-0 flex-1"><p className="break-words text-[14px] font-semibold">{judul}</p><p className="truncate text-[12px] text-mute">{sub} | {tglSaja(r.created_at)}</p></div>
                                     <div className="flex flex-col items-end gap-1"><b className={`text-[14px] ${masuk ? 'text-ok' : 'text-bad'}`}>{masuk ? '+' : ''}{rp(r.amount)}</b><Chip nada={nada}>{label}</Chip></div>
                                 </li>
                             );

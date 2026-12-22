@@ -2,7 +2,7 @@ import { Head, router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import { Cari, Tabs } from '@/Components/Filter';
 import { Badge, Btn, Field, inputCls, InputRp, Modal, Pager, Th, zebra } from '@/Components/ui';
-import { hpTampil, num, rp, tglLokal } from '@/lib/format';
+import { hpTampil, num, rp, tglSaja } from '@/lib/format';
 import type { Paged } from '@/types';
 import { TokoLayout } from './shared';
 
@@ -47,13 +47,13 @@ export default function Circle({ anggota, status, q, counts, atur }: Props) {
                         {anggota.rows.map((a, i) => (
                             <tr key={a.id} className={zebra(i)}>
                                 <td className="px-4 py-3 text-[#8C8C8C]">{(anggota.page - 1) * anggota.per + i + 1}</td>
-                                <td className="px-4 py-3"><div className="font-semibold">{a.name}</div><div className="text-[12px] text-[#8C8C8C]">{hpTampil(a.phone)}</div></td>
+                                <td className="px-4 py-3"><div className="font-semibold">{a.name}</div><div className="whitespace-nowrap text-[12px] text-[#8C8C8C]">{hpTampil(a.phone)}</div></td>
                                 <td className="px-4 py-3 font-mono font-semibold">{a.code ?? '-'}</td>
                                 <td className="px-4 py-3"><Badge tone={NADA[a.status].tone}>{NADA[a.status].label}</Badge>{a.decision_note && <div className="mt-1 max-w-[220px] text-[12px] text-[#8C8C8C]">{a.decision_note}</div>}</td>
                                 <td className="px-4 py-3">{num(a.pesanan)}</td>
                                 <td className="whitespace-nowrap px-4 py-3">{rp(a.komisi)}</td>
                                 <td className={`whitespace-nowrap px-4 py-3 font-semibold ${a.saldo < 0 ? 'text-[#E5483B]' : ''}`}>{rp(a.saldo)}</td>
-                                <td className="whitespace-nowrap px-4 py-3">{tglLokal(a.applied_at, true)}</td>
+                                <td className="whitespace-nowrap px-4 py-3">{tglSaja(a.applied_at)}</td>
                                 <td className="px-4 py-3"><div className="flex flex-wrap gap-2">
                                     {a.status === 'diajukan' && <><Aksi onClick={() => langsung(a, 'setujui')}>Setujui</Aksi><Aksi onClick={() => setModal({ jenis: 'tolak', a })}>Tolak</Aksi></>}
                                     {a.status === 'aktif' && <Aksi onClick={() => setModal({ jenis: 'tangguhkan', a })}>Tangguhkan</Aksi>}

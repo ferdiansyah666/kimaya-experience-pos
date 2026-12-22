@@ -41,7 +41,7 @@ export default function CirclePencairan(props: Props) {
                             <li key={t} className="flex items-center gap-3 text-[14px]"><IkonTile ukuran={28} className={ok ? 'bg-ok-tint text-ok' : 'bg-lembut text-mute'}><Check size={16} /></IkonTile>{t}</li>
                         ))}
                     </ul>
-                    <p className="text-[12px] text-mute">Komisi tersedia {tahan} hari setelah pesanan lunas. Pajak komisi tidak dihitung di sistem.</p>
+                    <p className="text-[12px] text-mute">{tahan ? `Komisi tersedia ${tahan} hari setelah pesanan lunas.` : 'Komisi tersedia begitu pesanan lunas.'} Pajak komisi tidak dihitung di sistem.</p>
                 </Kartu>
 
                 <form onSubmit={(e) => { e.preventDefault(); f.post(`${base}/member/circle/pencairan`); }} className="space-y-4 rounded-3xl bg-white p-6">

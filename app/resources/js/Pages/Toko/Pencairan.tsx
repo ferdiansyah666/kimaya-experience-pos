@@ -2,7 +2,7 @@ import { Head, router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import { Tabs } from '@/Components/Filter';
 import { Badge, Btn, Field, inputCls, Modal, Pager, Th, zebra } from '@/Components/ui';
-import { hpTampil, rp, tglLokal } from '@/lib/format';
+import { hpTampil, rp, tglSaja } from '@/lib/format';
 import type { Paged } from '@/types';
 import { TokoLayout } from './shared';
 
@@ -44,7 +44,7 @@ export default function Pencairan({ payouts, status, counts }: Props) {
                                 <td className="px-4 py-3"><Badge tone={NADA[p.status].tone}>{NADA[p.status].label}</Badge>
                                     {p.decision_note && <div className="mt-1 max-w-[220px] text-[12px] text-[#8C8C8C]">{p.decision_note}</div>}
                                     {p.reference && <div className="mt-1 max-w-[220px] text-[12px] text-[#8C8C8C]">Ref: {p.reference}</div>}</td>
-                                <td className="whitespace-nowrap px-4 py-3">{tglLokal(p.requested_at, true)}</td>
+                                <td className="whitespace-nowrap px-4 py-3">{tglSaja(p.requested_at)}</td>
                                 <td className="px-4 py-3"><div className="flex flex-wrap gap-2">
                                     {p.status === 'diajukan' && <button onClick={() => setujui(p)} className="rounded-full border border-[#DADADA] px-3 py-1 text-[12px] font-semibold">Setujui</button>}
                                     {p.status === 'disetujui' && <button onClick={() => setModal({ jenis: 'selesai', p })} className="rounded-full border border-[#DADADA] px-3 py-1 text-[12px] font-semibold">Tandai sudah ditransfer</button>}
