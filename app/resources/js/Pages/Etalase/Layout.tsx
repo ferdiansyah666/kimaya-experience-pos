@@ -1,7 +1,7 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { Handbag, House, Headset, MagnifyingGlass, Receipt, ShoppingCart, SignOut, Star, Ticket, User } from '@phosphor-icons/react';
+import { Handbag, House, Headset, Receipt, ShoppingCart, SignOut, Star, Ticket, User } from '@phosphor-icons/react';
 import HubungiCs from './HubungiCs';
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 // Isi keranjang di browser: { t12: jumlah, v5: jumlah }. t = voucher (id template), v atau angka saja = Magic Card (id varian).
 // Cabang terakhir yang dipilih ikut disimpan: satu pesanan satu cabang.
@@ -12,15 +12,22 @@ export const keranjang = {
     query: (k: Record<string, number>) => `c=${localStorage.getItem('keranjang_cabang') ?? ''}&i=${Object.entries(k).filter(([, q]) => q > 0).map(([id, q]) => `${id}:${q}`).join(',')}`,
 };
 
-// Awalan alamat etalase dari server: '' di domain order, '/etalase' di lokal
+// Awalan alamat etalase dari server: '' di domain order, '/home' di lokal
 export const useBase = () => usePage<{ etalaseBase: string }>().props.etalaseBase;
+
+// Alamat katalog sesuai lapisan: member ke Katalog di areanya, tamu ke katalog lengkap
+export function useKatalog() {
+    const base = useBase();
+    const member = !!usePage<{ memberNama: string | null }>().props.memberNama;
+    return (kode?: string) => `${base}${member ? '/member' : ''}/katalog` + (kode ? `?c=${kode}` : '');
+}
 
 export type TabKey = 'beranda' | 'toko' | 'voucher' | 'poin' | 'profil';
 
 // Tab bawah di mobile (hanya untuk member yang sudah masuk): satu ketukan dari toko ke area member dan sebaliknya.
 const TAB: { key: TabKey; label: string; path: string; Ikon: typeof House }[] = [
     { key: 'beranda', label: 'Beranda', path: '/member', Ikon: House },
-    { key: 'toko', label: 'Katalog', path: '', Ikon: Handbag },
+    { key: 'toko', label: 'Katalog', path: '/member/katalog', Ikon: Handbag },
     { key: 'voucher', label: 'Voucher', path: '/member/voucher', Ikon: Ticket },
     { key: 'poin', label: 'Poin', path: '/member/poin', Ikon: Star },
     { key: 'profil', label: 'Profil', path: '/member/profil', Ikon: User },
@@ -29,11 +36,17 @@ const TAB: { key: TabKey; label: string; path: string; Ikon: typeof House }[] = 
 // Menu akun di header desktop: pintasan ke halaman member dan Keluar
 const MENU = [
     { label: 'Beranda', path: '/member', Ikon: House },
+    { label: 'Beli voucher', path: '/member/katalog', Ikon: Handbag },
     { label: 'Voucher saya', path: '/member/voucher', Ikon: Ticket },
     { label: 'Riwayat poin', path: '/member/poin', Ikon: Star },
     { label: 'Pesanan', path: '/member/pesanan', Ikon: Receipt },
     { label: 'Profil', path: '/member/profil', Ikon: User },
 ];
+
+// Masuk dan Daftar dibuka di tab baru supaya halaman belanja tidak hilang. Saat kembali ke tab ini, header dimuat ulang (sudah masuk atau belum).
+function TautanAkun({ path, className, children }: { path: string; className: string; children: ReactNode }) {
+    return <a href={useBase() + path} target="_blank" rel="noopener" onClick={() => window.addEventListener('focus', () => router.reload(), { once: true })} className={className}>{children}</a>;
+}
 
 export const inisial = (nama: string) => nama.trim().split(/\s+/).slice(0, 2).map((k) => k[0]?.toUpperCase() ?? '').join('');
 
@@ -77,9 +90,9 @@ function BannerCircle() {
         <div role="status" className={`border-b border-garis ${aktif ? 'bg-pri-tint' : 'bg-warn-tint'}`}>
             <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-4 px-5 py-3 text-[14px] text-ink">
                 <p>
-                    {aktif && <><b>Kode Circle {c.code} terpasang.</b> Harga Diskon Circle tampil di voucher yang ikut, potongannya dihitung di checkout.</>}
-                    {c.status === 'nonaktif' && <><b>Kode Circle {c.code} tidak aktif.</b> Kamu tetap bisa membeli dengan harga normal.</>}
-                    {c.status === 'sendiri' && <><b>Ini kode Circle milikmu.</b> Kode sendiri tidak bisa dipakai di pesananmu, jadi harga tetap normal.</>}
+                    {aktif && <><b>Kode KOL {c.code} terpasang.</b> Harga Diskon KOL tampil di voucher yang ikut, potongannya dihitung di checkout.</>}
+                    {c.status === 'nonaktif' && <><b>Kode KOL {c.code} tidak aktif.</b> Kamu tetap bisa membeli dengan harga normal.</>}
+                    {c.status === 'sendiri' && <><b>Ini kode KOL milikmu.</b> Kode sendiri tidak bisa dipakai di pesananmu, jadi harga tetap normal.</>}
                 </p>
                 <button type="button" onClick={() => router.post(`${base}/circle/lepas`)} className="shrink-0 font-medium underline underline-offset-4">{aktif ? 'Lepas kode' : 'Tutup'}</button>
             </div>
@@ -87,14 +100,14 @@ function BannerCircle() {
     );
 }
 
-// Rangka halaman publik pembeli dan area member. Header: logo, menu, cari, bantuan CS, keranjang, akun.
-// tab = tab bawah mobile yang menyala (hanya tampil untuk member yang sudah masuk); tanpaFooter untuk halaman member.
+// Rangka semua halaman etalase, publik dan member. Navbar: logo, bantuan CS, keranjang, akun. Tanpa menu dan footer.
+// tab = tab bawah mobile yang menyala (hanya tampil untuk member yang sudah masuk); masuk = halaman login/daftar (navbar hanya logo dan tautan kembali);
+// tanpaBanner = banner kode KOL tidak tampil.
 // penuh = halaman mengatur lebar sendiri (katalog dengan hero); selain itu isi dibungkus wadah standar.
-export default function EtalaseLayout({ children, back, penuh, tab, tanpaFooter }: { children: ReactNode; back?: { href: string; label: string }; penuh?: boolean; tab?: TabKey; tanpaFooter?: boolean }) {
+export default function EtalaseLayout({ children, back, penuh, tab, tanpaBanner, masuk }: { masuk?: boolean; children: ReactNode; back?: { href: string; label: string }; penuh?: boolean; tab?: TabKey; tanpaBanner?: boolean }) {
     const base = useBase();
-    const { memberNama, q: qAwal } = usePage<{ memberNama: string | null; q?: string }>().props;
+    const { memberNama } = usePage<{ memberNama: string | null }>().props;
     const [isi, setIsi] = useState(0);
-    const [q, setQ] = useState(qAwal ?? '');
     useEffect(() => {
         const hitung = () => setIsi(Object.values(keranjang.baca()).reduce((a, b) => a + b, 0));
         hitung();
@@ -103,11 +116,6 @@ export default function EtalaseLayout({ children, back, penuh, tab, tanpaFooter 
         return () => { window.removeEventListener('keranjang', hitung); window.removeEventListener('storage', hitung); };
     }, []);
 
-    const cari = (e: FormEvent) => {
-        e.preventDefault();
-        const c = new URLSearchParams(window.location.search).get('c');
-        router.get(base || '/', { ...(c ? { c } : {}), ...(q.trim() ? { q: q.trim() } : {}) });
-    };
     const tombol = 'relative grid size-11 place-items-center rounded-full text-ink hover:bg-kanvas';
     const tabBawah = !!memberNama && !!tab;
 
@@ -116,17 +124,7 @@ export default function EtalaseLayout({ children, back, penuh, tab, tanpaFooter 
             <header className="sticky top-0 z-20 border-b border-garis bg-white">
                 <div className="mx-auto flex h-[68px] max-w-[1200px] items-center gap-3 px-5 lg:h-[84px] lg:gap-8">
                     <Link href={base || '/'} className="shrink-0"><img src="/images/kimaya-logo.png" alt="Kimaya Experience" className="h-11 w-auto lg:h-14" /></Link>
-                    <nav className="hidden items-center gap-8 text-[15px] font-medium text-ink2 lg:flex">
-                        <Link href={base || '/'} className="hover:text-pri">Produk</Link>
-                        <Link href={`${base}/booking`} className="hover:text-pri">Booking</Link>
-                        <Link href={`${base}/tentang-kami`} className="hover:text-pri">Tentang Kami</Link>
-                        <Link href={`${base}/kontak`} className="hover:text-pri">Kontak</Link>
-                    </nav>
-                    <form onSubmit={cari} className="ml-auto hidden h-12 w-[380px] items-center gap-3 rounded-full bg-kanvas px-[18px] lg:flex">
-                        <MagnifyingGlass size={22} className="text-mute" />
-                        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari voucher atau treatment..." className="min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-mute" />
-                    </form>
-                    <div className="ml-auto flex items-center gap-1 lg:ml-0 lg:gap-2">
+                    {masuk ? <Link href={base || '/'} className="ml-auto inline-flex min-h-11 items-center text-[14px] font-medium text-ink2 hover:text-pri">&larr; Kembali ke halaman depan</Link> : <div className="ml-auto flex items-center gap-1 lg:gap-2">
                         {back && <Link href={back.href} className="mr-2 hidden text-[14px] text-mute hover:text-pri xl:block">&larr; {back.label}</Link>}
                         <HubungiCs label="Bantuan CS" className={tombol}><Headset size={24} /></HubungiCs>
                         <Link href={`${base}/checkout?${keranjang.query(keranjang.baca())}`} aria-label={`Keranjang, ${isi} voucher`} className={tombol}>
@@ -134,38 +132,28 @@ export default function EtalaseLayout({ children, back, penuh, tab, tanpaFooter 
                             {isi > 0 && <span className="absolute right-0 top-0 grid h-5 min-w-5 place-items-center rounded-full bg-pri px-1 text-[11px] font-semibold text-white">{isi}</span>}
                         </Link>
                         {memberNama
-                            ? <div className="hidden lg:block"><MenuAkun nama={memberNama} /></div>
-                            : <Link href={`${base}/member/masuk`} className="ml-1 grid h-10 place-items-center rounded-full bg-pri px-5 text-[14px] font-semibold text-white lg:h-12 lg:px-6 lg:text-[15px]">Masuk</Link>}
-                    </div>
+                            ? <>
+                                <div className="hidden lg:block"><MenuAkun nama={memberNama} /></div>
+                                {!tabBawah && <Link href={`${base}/member`} aria-label="Buka area member" className="grid size-10 place-items-center rounded-full bg-pri-tint text-[13px] font-bold text-pri lg:hidden">{inisial(memberNama)}</Link>}
+                            </>
+                            : <>
+                                <TautanAkun path="/member/masuk" className="ml-1 grid h-10 place-items-center rounded-full px-3 text-[14px] font-semibold text-ink lg:h-12 lg:border-[1.5px] lg:border-garis lg:px-6 lg:text-[15px]">Masuk</TautanAkun>
+                                <TautanAkun path="/member/daftar" className="hidden h-10 place-items-center rounded-full bg-pri px-4 text-[14px] font-semibold text-white min-[350px]:grid lg:h-12 lg:px-6 lg:text-[15px]">Daftar</TautanAkun>
+                            </>}
+                    </div>}
                 </div>
             </header>
 
-            {!tanpaFooter && <BannerCircle />}
+            {!tanpaBanner && <BannerCircle />}
 
             <main className={`flex-1 ${tabBawah ? 'pb-24 lg:pb-0' : ''}`}>{penuh ? children : <div className="mx-auto max-w-[1200px] px-5 py-8">{children}</div>}</main>
-
-            {!tanpaFooter && (
-                <footer className="border-t border-garis bg-white">
-                    <div className="mx-auto flex max-w-[1200px] flex-col gap-4 px-5 py-10 text-[14px] text-mute sm:flex-row sm:items-end sm:justify-between">
-                        <div>
-                            <img src="/images/kimaya-logo.png" alt="Kimaya" className="h-14 w-auto" />
-                            <p className="mt-2">Voucher spa dan treatment Kimaya Experience</p>
-                        </div>
-                        <nav className="flex flex-wrap gap-x-5 gap-y-2">
-                            {[['Produk', base || '/'], ['Booking', `${base}/booking`], ['Tentang Kami', `${base}/tentang-kami`], ['Syarat & Ketentuan', `${base}/syarat-ketentuan`], ['Kebijakan Privasi', `${base}/kebijakan-privasi`], ['Kontak', `${base}/kontak`]].map(([label, href]) => (
-                                <Link key={href} href={href} className="hover:text-pri">{label}</Link>
-                            ))}
-                        </nav>
-                    </div>
-                </footer>
-            )}
 
             {tabBawah && (
                 <nav aria-label="Menu member" className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-2px_12px_rgba(20,20,20,0.06)] lg:hidden">
                     {TAB.map(({ key, label, path, Ikon }) => {
                         const on = key === tab;
                         return (
-                            <Link key={key} href={base + path || '/'} aria-current={on ? 'page' : undefined} className={`flex flex-col items-center gap-1 pb-2.5 pt-3 text-[12px] ${on ? 'font-semibold text-pri' : 'font-medium text-mute'}`}>
+                            <Link key={key} href={base + path} aria-current={on ? 'page' : undefined} className={`flex flex-col items-center gap-1 pb-2.5 pt-3 text-[12px] ${on ? 'font-semibold text-pri' : 'font-medium text-mute'}`}>
                                 <Ikon size={24} weight={on ? 'fill' : 'regular'} />{label}
                             </Link>
                         );

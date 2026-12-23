@@ -1,10 +1,10 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { Cake, CaretRight, Receipt, Star } from '@phosphor-icons/react';
 import Qr from '@/Components/Qr';
 import { num, rp, tglLokal, tglSaja } from '@/lib/format';
 import { useBase } from '../Layout';
 import Rangka, { type Dasar } from './Rangka';
-import { Chip, IkonTile, Kartu, KartuVoucher, type Voucher } from './ui';
+import { Chip, IkonTile, Kartu, Tiket, type Voucher } from './ui';
 
 type Props = Dasar & {
     poin: { aktif: boolean; saldo: number; step: number; nilai: number; bisaDitukar: number; kurang: number; perAmount: number; minTransaksi: number };
@@ -35,7 +35,7 @@ export default function Beranda(props: Props) {
                 <h1 className="text-[24px] font-semibold leading-tight lg:text-[28px]">{c.name}</h1>
             </div>
 
-            <div className="grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:gap-5">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:gap-5">
                 {/* Kartu saldo poin: coklat dengan bulatan krem, seperti desain */}
                 {c.memberId ? (
                     <section className="relative overflow-hidden rounded-3xl bg-pri-dk p-6 text-white">
@@ -60,7 +60,7 @@ export default function Beranda(props: Props) {
                     <Kartu className="p-6 text-center">
                         <div className="text-[17px] font-semibold">Anda belum menjadi member</div>
                         <p className="mx-auto mt-1 max-w-[380px] text-[13px] text-mute">Dengan Magic Card Anda mendapat poin di setiap treatment, diskon member, dan treatment gratis di bulan ulang tahun.</p>
-                        <Link href={base || '/'} className="mt-4 inline-grid h-11 place-items-center rounded-full bg-pri px-6 text-[14px] font-semibold text-white">Lihat produk</Link>
+                        <Link href={`${base}/member/katalog`} className="mt-4 inline-grid h-11 place-items-center rounded-full bg-pri px-6 text-[14px] font-semibold text-white">Lihat produk</Link>
                     </Kartu>
                 )}
 
@@ -85,8 +85,8 @@ export default function Beranda(props: Props) {
             </div>
             {aktif.length === 0
                 ? <Kartu className="px-5 py-8 text-center text-[14px] text-mute">Belum ada voucher aktif.</Kartu>
-                : <div className="-mx-5 flex snap-x gap-3 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mx-0 lg:grid lg:grid-cols-3 lg:overflow-visible lg:px-0">
-                    {aktif.slice(0, 3).map((v) => <KartuVoucher key={v.code} v={v} className="w-[260px] shrink-0 snap-start lg:w-auto" />)}
+                : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    {aktif.slice(0, 3).map((v) => <Tiket key={v.code} v={v} onClick={() => router.visit(`${base}/member/voucher#${v.code}`)} />)}
                 </div>}
 
             {ultah && (
@@ -105,7 +105,7 @@ export default function Beranda(props: Props) {
                 </Kartu>
             )}
 
-            <div className="mt-5 grid gap-4 lg:grid-cols-2 lg:gap-5">
+            <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2 lg:gap-5">
                 <Kartu className="p-5">
                     <div className="mb-1 flex items-center justify-between"><h2 className="text-[16px] font-semibold">Poin terbaru</h2><Link href={`${base}/member/poin`} className="text-[13px] font-semibold text-pri">Semua</Link></div>
                     {riwayatPoin.length === 0 ? <p className="py-6 text-center text-[13px] text-mute">Belum ada riwayat poin.</p> : (

@@ -2,6 +2,7 @@
 
 namespace App\Support\Zenwel;
 
+use App\Support\Voucher;
 use Illuminate\Support\Facades\DB;
 
 // Semua voucher Zenwel (penjualan voucher + kode yang hanya muncul di penukaran) -> voucher_codes, kode Zenwel dipakai apa adanya.
@@ -116,7 +117,7 @@ class VoucherImpor
         $ada = DB::table('voucher_templates')->where('name', $nama)->value('id');
 
         return (int) ($ada ?? DB::table('voucher_templates')->insertGetId([
-            'name' => $nama, 'description' => 'Riwayat Zenwel (nonaktif, hanya penampung kode lama)', 'type' => $tipe, 'kind' => 'personal', 'value' => null,
+            'name' => $nama, 'claim_slug' => Voucher::slug($nama), 'description' => 'Riwayat Zenwel (nonaktif, hanya penampung kode lama)', 'type' => $tipe, 'kind' => 'personal', 'value' => null,
             'min_amount' => $tipe === 'gift' ? 0 : null, 'max_amount' => $tipe === 'gift' ? ($total ?? 0) : null, 'cs_commission' => 0, 'validity_mode' => 'date', 'valid_until' => $berlaku,
             'all_branches' => 1, 'is_active' => 0, 'created_at' => now(), 'updated_at' => now(),
         ]));

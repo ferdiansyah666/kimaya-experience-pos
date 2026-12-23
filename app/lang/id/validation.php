@@ -72,7 +72,7 @@ return [
         'cs_id' => 'CS bertugas', 'therapist_id' => 'Terapis', 'customer_id' => 'Customer', 'reason' => 'Alasan', 'note' => 'Catatan',
         'amount' => 'Nominal', 'name' => 'Nama', 'phone' => 'No. HP', 'email' => 'Email', 'password' => 'Kata sandi', 'code' => 'Kode',
         // tanpa nama di sini, pesan salah menampilkan nama kolom database ("value wajib diisi")
-        'account_name' => 'Nama pemilik rekening', 'account_no' => 'Nomor rekening', 'address' => 'Alamat', 'affiliate_commission_value' => 'Komisi Circle', 'affiliate_discount_value' => 'Diskon Circle',
+        'account_name' => 'Nama pemilik rekening', 'account_no' => 'Nomor rekening', 'address' => 'Alamat', 'affiliate_commission_value' => 'Komisi KOL', 'affiliate_discount_value' => 'Diskon KOL',
         'base_price' => 'Harga', 'birth_date' => 'Tanggal lahir', 'branch_id' => 'Cabang', 'branch_ids' => 'Cabang berlaku', 'category' => 'Kategori', 'commission_value' => 'Nilai komisi', 'cost' => 'Harga modal', 'coupon' => 'Kode kupon',
         'dari' => 'Tanggal mulai', 'ke' => 'Tanggal akhir', 'description' => 'Deskripsi', 'discount_value' => 'Nilai diskon', 'duration_min' => 'Durasi', 'end' => 'Selesai', 'start' => 'Mulai', 'expire_hours' => 'Batas bayar', 'expires_on' => 'Berlaku sampai',
         'gender' => 'Jenis kelamin', 'hold_days' => 'Masa tahan komisi', 'image' => 'Foto', 'items' => 'Item', 'login' => 'Nomor HP atau Member ID', 'max_amount' => 'Nominal maksimal', 'max_discount' => 'Maksimal potongan', 'max_uses' => 'Jumlah pemakaian',

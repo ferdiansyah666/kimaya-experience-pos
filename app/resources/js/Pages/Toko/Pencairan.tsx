@@ -22,8 +22,8 @@ export default function Pencairan({ payouts, status, counts }: Props) {
     };
 
     return (
-        <TokoLayout sub="Pengajuan pencairan komisi anggota Circle. Transfer dilakukan manual, lalu ditandai selesai di sini.">
-            <Head title="Pencairan Circle" />
+        <TokoLayout sub="Pengajuan pencairan komisi anggota KOL. Transfer dilakukan manual, lalu ditandai selesai di sini.">
+            <Head title="Pencairan KOL" />
             <section className="rounded-3xl bg-white p-6">
                 <Tabs param="status" value={status} items={[
                     { key: null, label: 'Semua', n: n('all') }, { key: 'diajukan', label: 'Menunggu keputusan', n: n('diajukan') }, { key: 'disetujui', label: 'Perlu ditransfer', n: n('disetujui') },

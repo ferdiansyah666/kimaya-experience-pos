@@ -229,8 +229,8 @@ class Toko
         }
         throw ValidationException::withMessages(['coupon' => match (true) {
             ! $a => 'Kode kupon tidak berlaku.',
-            $alasan === 'sendiri' => 'Kode Circle milikmu sendiri tidak bisa dipakai di pesananmu.',
-            default => 'Kode Circle ini tidak berlaku untuk voucher di keranjang.',
+            $alasan === 'sendiri' => 'Kode KOL milikmu sendiri tidak bisa dipakai di pesananmu.',
+            default => 'Kode KOL ini tidak berlaku untuk voucher di keranjang.',
         }]);
     }
 

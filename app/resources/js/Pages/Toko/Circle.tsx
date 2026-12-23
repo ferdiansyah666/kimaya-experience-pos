@@ -21,16 +21,16 @@ export default function Circle({ anggota, status, q, counts, atur }: Props) {
     const n = (k: string) => counts[k] ?? 0;
     // Setujui dan pulihkan langsung; alasan yang ditulis Admin hanya untuk tolak dan tangguhkan (modal).
     const langsung = (a: Anggota, aksi: 'setujui' | 'pulihkan') => {
-        const tanya = aksi === 'setujui' ? `Setujui ${a.name} sebagai anggota Circle? Kode referral dibuat dan tidak bisa diubah lagi.` : `Pulihkan keanggotaan ${a.name}?`;
+        const tanya = aksi === 'setujui' ? `Setujui ${a.name} sebagai anggota KOL? Kode referral dibuat dan tidak bisa diubah lagi.` : `Pulihkan keanggotaan ${a.name}?`;
         if (confirm(tanya)) { router.post(`/toko/circle/${a.id}/${aksi}`, {}, { preserveScroll: true }); }
     };
 
     return (
-        <TokoLayout tools={<><Cari initial={q} placeholder="Cari nama, HP, atau kode" className="min-w-0 flex-1 [&>span]:top-3 [&_input]:h-11 [&_input]:border [&_input]:border-[#E4E4E4] [&_input]:bg-white" /><Btn tone="line" onClick={() => setModal('atur')} className="!h-11 shrink-0 !px-6">Pengaturan Circle</Btn></>}>
-            <Head title="Circle" />
+        <TokoLayout tools={<><Cari initial={q} placeholder="Cari nama, HP, atau kode" className="min-w-0 flex-1 [&>span]:top-3 [&_input]:h-11 [&_input]:border [&_input]:border-[#E4E4E4] [&_input]:bg-white" /><Btn tone="line" onClick={() => setModal('atur')} className="!h-11 shrink-0 !px-6">Pengaturan KOL</Btn></>}>
+            <Head title="KOL" />
             <section className="rounded-3xl bg-white p-6">
                 <p className="text-[13px] text-[#5F5F5F]">
-                    Bawaan: diskon pembeli {nilaiTeks(atur.discount_type, atur.discount_value)}, komisi anggota {nilaiTeks(atur.commission_type, atur.commission_value)}, tertahan {atur.hold_days} hari, minimal pencairan {rp(atur.min_payout)}. Voucher yang ikut Circle diatur di Template Voucher.
+                    Bawaan: diskon pembeli {nilaiTeks(atur.discount_type, atur.discount_value)}, komisi anggota {nilaiTeks(atur.commission_type, atur.commission_value)}, tertahan {atur.hold_days} hari, minimal pencairan {rp(atur.min_payout)}. Voucher yang ikut KOL diatur di Template Voucher.
                 </p>
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                     <Tabs param="status" value={status} items={[
@@ -41,7 +41,7 @@ export default function Circle({ anggota, status, q, counts, atur }: Props) {
                 <div className="mt-4 overflow-x-auto"><table className="w-full border-separate border-spacing-0 text-[13px]">
                     <thead><tr><Th className="w-12">No</Th><Th>Anggota</Th><Th>Kode</Th><Th>Status</Th><Th>Pesanan</Th><Th>Komisi</Th><Th>Saldo</Th><Th>Diajukan</Th><Th>Aksi</Th></tr></thead>
                     <tbody>
-                        {anggota.rows.length === 0 && <tr><td colSpan={9} className="px-4 py-10 text-center text-[#8C8C8C]">{status || q ? 'Tidak ada anggota yang cocok dengan filter.' : 'Belum ada yang mengajukan. Pengajuan masuk dari halaman Kimaya Circle di aplikasi member.'}</td></tr>}
+                        {anggota.rows.length === 0 && <tr><td colSpan={9} className="px-4 py-10 text-center text-[#8C8C8C]">{status || q ? 'Tidak ada anggota yang cocok dengan filter.' : 'Belum ada yang mengajukan. Pengajuan masuk dari halaman Kimaya KOL di aplikasi member.'}</td></tr>}
                         {anggota.rows.map((a, i) => (
                             <tr key={a.id} className={zebra(i)}>
                                 <td className="px-4 py-3 text-[#8C8C8C]">{(anggota.page - 1) * anggota.per + i + 1}</td>
@@ -116,7 +116,7 @@ function Pengaturan({ atur, onClose }: { atur: Atur; onClose: () => void }) {
     );
 
     return (
-        <Modal title="Pengaturan Circle" sub="Nilai bawaan. Voucher bisa punya nilai sendiri di Template Voucher. Komisi yang sudah tercatat tidak berubah." onClose={onClose}>
+        <Modal title="Pengaturan KOL" sub="Nilai bawaan. Voucher bisa punya nilai sendiri di Template Voucher. Komisi yang sudah tercatat tidak berubah." onClose={onClose}>
             <form onSubmit={(e) => { e.preventDefault(); f.post('/toko/circle/pengaturan', { preserveScroll: true, onSuccess: onClose }); }} className="space-y-3">
                 {jenis('discount', 'Diskon pembeli')}
                 {jenis('commission', 'Komisi anggota')}

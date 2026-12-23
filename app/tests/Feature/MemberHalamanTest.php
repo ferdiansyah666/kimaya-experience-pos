@@ -34,13 +34,13 @@ class MemberHalamanTest extends TestCase
 
     private function masuk(): void
     {
-        $this->post('/etalase/member/masuk', ['login' => 'sari@mail.com', 'password' => 'rahasia123']);
+        $this->post('/home/member/masuk', ['login' => 'sari@mail.com', 'password' => 'rahasia123']);
     }
 
     public function test_halaman_baru_wajib_masuk(): void
     {
-        foreach (['poin', 'voucher', 'pesanan', 'profil'] as $h) {
-            $this->get("/etalase/member/$h")->assertRedirect('/etalase/member/masuk');
+        foreach (['katalog', 'poin', 'voucher', 'pesanan', 'profil'] as $h) {
+            $this->get("/home/member/$h")->assertRedirect('/home/member/masuk');
         }
     }
 
@@ -57,7 +57,7 @@ class MemberHalamanTest extends TestCase
         $v('KEV-CANC-0000', 'Dibatalkan', '2027-01-31', 'cancelled');                                                // tidak tampil
 
         $this->masuk();
-        $this->get('/etalase/member/voucher')->assertInertia(fn (Assert $p) => $p
+        $this->get('/home/member/voucher')->assertInertia(fn (Assert $p) => $p
             ->has('voucher', 4)->where('voucherAktif', 2)
             ->where('jumlah', ['aktif' => 2, 'dipakai' => 1, 'kedaluwarsa' => 1])
             ->where('voucher.0.code', 'KEV-FAR0-0000')->where('voucher.0.cabang', null)->where('voucher.0.durasi', 60)->where('voucher.0.segera', false)
@@ -72,7 +72,7 @@ class MemberHalamanTest extends TestCase
         $staf = User::factory()->create(['role' => 'admin'])->id;
         DB::table('voucher_codes')->insert(['template_id' => $tpl, 'code' => 'PAKET0001', 'name' => 'Hair Creambath 75 menit', 'terms' => json_encode([]), 'expires_on' => '2027-01-31', 'status' => 'active', 'uses_left' => 4, 'source' => 'sold', 'issued_by' => $staf, 'issued_at' => now(), 'customer_id' => $this->cust, 'created_at' => now(), 'updated_at' => now()]);
         $this->masuk();
-        $this->get('/etalase/member/voucher')->assertInertia(fn (Assert $p) => $p->where('voucher.0.sisa_pakai', 4)->where('voucher.0.saldo', null));
+        $this->get('/home/member/voucher')->assertInertia(fn (Assert $p) => $p->where('voucher.0.sisa_pakai', 4)->where('voucher.0.saldo', null));
     }
 
     public function test_gift_voucher_menampilkan_sisa_saldo(): void
@@ -83,7 +83,7 @@ class MemberHalamanTest extends TestCase
 
         $this->masuk();
         // nama berisi "60 menit" tidak membuatnya terbaca sebagai free treatment
-        $this->get('/etalase/member/voucher')->assertInertia(fn (Assert $p) => $p->where('voucher.0.saldo', 150000)->where('voucher.0.nilai', 500000)->where('voucher.0.jenis', 'gift')->where('voucher.0.durasi', null));
+        $this->get('/home/member/voucher')->assertInertia(fn (Assert $p) => $p->where('voucher.0.saldo', 150000)->where('voucher.0.nilai', 500000)->where('voucher.0.jenis', 'gift')->where('voucher.0.durasi', null));
     }
 
     public function test_riwayat_poin_dipaginasi_difilter_dan_bernomor_faktur(): void
@@ -98,15 +98,15 @@ class MemberHalamanTest extends TestCase
         $l('redeem', -250, $sale);   // baris terbaru: id terbesar
 
         $this->masuk();
-        $this->get('/etalase/member/poin')->assertInertia(fn (Assert $p) => $p
+        $this->get('/home/member/poin')->assertInertia(fn (Assert $p) => $p
             ->has('riwayat', 10)->where('halaman', ['page' => 1, 'perPage' => 10, 'total' => 12, 'lastPage' => 2])->where('filter', 'semua')
             ->where('riwayat.0.type', 'redeem')->where('riwayat.0.invoice_no', 'INV-2612-0041')->where('riwayat.1.invoice_no', null)
             ->has('poin.saldo'));
-        $this->get('/etalase/member/poin?page=2')->assertInertia(fn (Assert $p) => $p->has('riwayat', 2)->where('halaman.page', 2));
-        $this->get('/etalase/member/poin?page=99')->assertInertia(fn (Assert $p) => $p->where('halaman.page', 2));   // di luar jangkauan dirapikan
-        $this->get('/etalase/member/poin?f=tukar')->assertInertia(fn (Assert $p) => $p->has('riwayat', 1)->where('halaman.total', 1)->where('filter', 'tukar'));
-        $this->get('/etalase/member/poin?f=dapat')->assertInertia(fn (Assert $p) => $p->has('riwayat', 10)->where('halaman.total', 11));
-        $this->get('/etalase/member/poin?f=sembarang')->assertInertia(fn (Assert $p) => $p->where('filter', 'semua'));   // filter asing = semua
+        $this->get('/home/member/poin?page=2')->assertInertia(fn (Assert $p) => $p->has('riwayat', 2)->where('halaman.page', 2));
+        $this->get('/home/member/poin?page=99')->assertInertia(fn (Assert $p) => $p->where('halaman.page', 2));   // di luar jangkauan dirapikan
+        $this->get('/home/member/poin?f=tukar')->assertInertia(fn (Assert $p) => $p->has('riwayat', 1)->where('halaman.total', 1)->where('filter', 'tukar'));
+        $this->get('/home/member/poin?f=dapat')->assertInertia(fn (Assert $p) => $p->has('riwayat', 10)->where('halaman.total', 11));
+        $this->get('/home/member/poin?f=sembarang')->assertInertia(fn (Assert $p) => $p->where('filter', 'semua'));   // filter asing = semua
     }
 
     public function test_pesanan_dipaginasi_dengan_isi_faktur_dan_hanya_milik_sendiri(): void
@@ -127,22 +127,22 @@ class MemberHalamanTest extends TestCase
         Schema::enableForeignKeyConstraints();
 
         $this->masuk();
-        $this->get('/etalase/member/pesanan')->assertInertia(fn (Assert $p) => $p
+        $this->get('/home/member/pesanan')->assertInertia(fn (Assert $p) => $p
             ->has('pesanan', 10)->where('halaman', ['page' => 1, 'perPage' => 10, 'total' => 12, 'lastPage' => 2])
             ->where('pesanan.0.order_no', 'KO-SELESAI')->where('pesanan.0.faktur', true)
             ->where('pesanan.0.items', [['name' => 'Balinese Massage 60 menit', 'qty' => 1], ['name' => 'Body Scrub 90 menit', 'qty' => 2]])
             ->where('pesanan.1.faktur', false)->where('pesanan.1.items', []));
-        $this->get('/etalase/member/pesanan?page=2')->assertInertia(fn (Assert $p) => $p->has('pesanan', 2));
+        $this->get('/home/member/pesanan?page=2')->assertInertia(fn (Assert $p) => $p->has('pesanan', 2));
     }
 
     public function test_profil_hanya_baca_dengan_cara_masuk(): void
     {
         $this->masuk();
-        $this->get('/etalase/member/profil')->assertInertia(fn (Assert $p) => $p
+        $this->get('/home/member/profil')->assertInertia(fn (Assert $p) => $p
             ->where('profil', ['email' => 'sari@mail.com', 'phone' => '6281200000001', 'birthDate' => '1995-03-10', 'sandi' => true, 'google' => false])
             ->where('c.memberId', 'MC-KE1-00001'));
 
         DB::table('member_accounts')->where('customer_id', $this->cust)->update(['password' => null, 'google_id' => 'g-123']);
-        $this->get('/etalase/member/profil')->assertInertia(fn (Assert $p) => $p->where('profil.sandi', false)->where('profil.google', true));
+        $this->get('/home/member/profil')->assertInertia(fn (Assert $p) => $p->where('profil.sandi', false)->where('profil.google', true));
     }
 }

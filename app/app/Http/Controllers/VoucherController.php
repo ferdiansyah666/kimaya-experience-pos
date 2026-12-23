@@ -13,7 +13,6 @@ use App\Support\Wa;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -38,25 +37,24 @@ class VoucherController extends Controller
         $jenis = in_array($request->query('jenis'), ['sold', 'link', 'personal'], true) ? $request->query('jenis') : null;
         if ($jenis) { $where[] = 'kind = ? AND is_compliment = 0'; $bind[] = $jenis; }
         if ($q !== '') { $where[] = 'name LIKE ?'; $bind[] = "%$q%"; }
-
-        $data = Page::of('*, '.Voucher::TERJUAL.' AS terjual, (SELECT COUNT(*) FROM voucher_codes k WHERE k.template_id = voucher_templates.id AND k.claim_phone IS NOT NULL) AS diklaim', 'FROM voucher_templates WHERE '.implode(' AND ', $where), $bind, 'id', (int) $request->query('page', 1));
-        $data['rows'] = array_map(function ($t) {
-            $s = Voucher::syarat($t);
-
-            return ['id' => (int) $t->id, 'name' => $t->name, 'type' => $t->type, 'value' => $t->value, 'max_discount' => $t->max_discount, 'sell_price' => $t->sell_price,
-                'min_amount' => $t->min_amount, 'max_amount' => $t->max_amount, 'compliment' => (bool) $t->is_compliment,
-                'kind' => $t->kind, 'channel' => $t->sell_channel, 'quota' => $t->quota, 'terpakai' => (int) ($t->kind === 'link' ? $t->diklaim : $t->terjual),
-                'link' => $t->claim_slug ? Voucher::linkKlaim($t->claim_slug) : null, 'pakai' => Voucher::pakaiTeks($s),
-                'masa' => Voucher::masaTeks($t), 'layanan' => Voucher::untukTeks($s), 'cabang' => ucfirst(Voucher::cabangTeks($s)), 'is_active' => (bool) $t->is_active];
-        }, $data['rows']);
-
+        $kategori = trim((string) $request->query('kategori', ''));
+        if ($kategori !== '') { $where[] = 'category = ?'; $bind[] = $kategori; }
+        // status: nonaktif dimatikan Admin; kedaluwarsa = masih aktif tapi masa pakai atau masa jual/klaimnya sudah lewat
         $hari = Voucher::hariIni();
+        $status = in_array($request->query('status'), ['aktif', 'nonaktif', 'kedaluwarsa'], true) ? $request->query('status') : null;
+        $lewat = "(COALESCE(valid_until, '9999-12-31') < '$hari' OR COALESCE(sale_end_date, '9999-12-31') < '$hari')";
+        if ($status) { $where[] = ['aktif' => "is_active = 1 AND NOT $lewat", 'nonaktif' => 'is_active = 0', 'kedaluwarsa' => "is_active = 1 AND $lewat"][$status]; }
+
+        $data = Page::of($this->kolomTemplate(), 'FROM voucher_templates WHERE '.implode(' AND ', $where), $bind, 'id', (int) $request->query('page', 1));
+        $data['rows'] = array_map(fn ($t) => $this->barisTemplate($t), $data['rows']);
+
         $bulan = now(Jadwal::TZ)->startOfMonth()->utc()->toDateTimeString();
         $n = DB::selectOne('SELECT COUNT(*) AS semua, COALESCE(SUM(is_active), 0) AS aktif FROM voucher_templates');
         $pakai = DB::selectOne("SELECT COUNT(*) AS n, CAST(COALESCE(SUM(p.amount), 0) AS SIGNED) AS potongan FROM sale_payments p JOIN sales s ON s.id = p.sale_id WHERE p.voucher_code_id IS NOT NULL AND s.status = 'completed' AND s.sold_at >= ?", [$bulan]);
 
         return Inertia::render('Voucher/Template', [
-            'templates' => $data, 'filter' => ['q' => $q, 'tipe' => $tipe, 'jenis' => $jenis],
+            'templates' => $data, 'filter' => ['q' => $q, 'tipe' => $tipe, 'jenis' => $jenis, 'kategori' => $kategori, 'status' => $status],
+            'kategoris' => $this->kategoris(),
             'stats' => [
                 'aktif' => (int) $n->aktif, 'semua' => (int) $n->semua,
                 'kodeAktif' => (int) DB::selectOne("SELECT COUNT(*) AS n FROM voucher_codes WHERE status = 'active' AND expires_on >= ?", [$hari])->n,
@@ -65,6 +63,60 @@ class VoucherController extends Controller
             ],
             'aktif' => $this->templateAktif(),
         ]);
+    }
+
+    // Detail satu voucher: seluruh isinya, semua pemilik kode, dan riwayat pemakaiannya
+    public function detailTemplate(Request $request, int $id)
+    {
+        $t = DB::selectOne('SELECT '.$this->kolomTemplate().' FROM voucher_templates WHERE id = ?', [$id]);
+        abort_unless($t, 404);
+        $q = trim((string) $request->query('q', ''));
+        $where = ['c.template_id = ?'];
+        $bind = [$id];
+        if ($q !== '') { $where[] = '(c.code LIKE ? OR cu.name LIKE ? OR c.recipient_name LIKE ? OR cu.phone LIKE ? OR c.recipient_phone LIKE ?)'; array_push($bind, "%$q%", "%$q%", "%$q%", "%$q%", "%$q%"); }
+
+        // pemakaian = pembayaran dengan kode voucher ini pada transaksi yang tidak dibatalkan
+        $pakai = Page::of('p.id, p.amount, s.sold_at, s.id AS sale_id, s.invoice_no, b.name AS cabang, c.code, cu.name AS who',
+            "FROM sale_payments p JOIN voucher_codes c ON c.id = p.voucher_code_id JOIN sales s ON s.id = p.sale_id JOIN branches b ON b.id = s.branch_id LEFT JOIN customers cu ON cu.id = s.customer_id WHERE c.template_id = ? AND s.status = 'completed'",
+            [$id], 's.sold_at DESC, p.id DESC', (int) $request->query('hal', 1), null, 'hal');
+        $pakai['rows'] = array_map(fn ($r) => [...(array) $r, 'waktu' => Voucher::tgl($r->sold_at, true)], $pakai['rows']);
+
+        $hari = Voucher::hariIni();
+        $n = DB::selectOne("SELECT COUNT(*) AS kode, COUNT(DISTINCT COALESCE(cu.phone, c.recipient_phone, c.claim_phone)) AS pemilik,
+            COALESCE(SUM(c.status = 'active' AND c.expires_on >= ?), 0) AS aktif, COALESCE(SUM(c.status = 'used'), 0) AS terpakai
+            FROM voucher_codes c LEFT JOIN customers cu ON cu.id = c.customer_id WHERE c.template_id = ?", [$hari, $id]);
+
+        return Inertia::render('Voucher/Detail', [
+            'voucher' => [...$this->barisTemplate($t), 'description' => $t->description, 'image' => $t->image ? '/storage/'.$t->image : null,
+                'normal_price' => $t->normal_price, 'min_transaction' => $t->min_transaction, 'dibuat' => Voucher::tgl($t->created_at, true),
+                'jual' => $t->sale_start_date || $t->sale_end_date ? ($t->sale_start_date ? Voucher::tgl($t->sale_start_date) : 'sekarang').' s.d. '.($t->sale_end_date ? Voucher::tgl($t->sale_end_date) : 'seterusnya') : null],
+            'codes' => $this->daftarKode($where, $bind, (int) $request->query('page', 1)),
+            'pakai' => $pakai, 'q' => $q, 'ringkas' => array_map('intval', (array) $n),
+        ]);
+    }
+
+    private function kolomTemplate(): string
+    {
+        $hari = Voucher::hariIni();
+        $lewat = "(COALESCE(valid_until, '9999-12-31') < '$hari' OR COALESCE(sale_end_date, '9999-12-31') < '$hari')";
+
+        return '*, '.Voucher::TERJUAL." AS terjual, (SELECT COUNT(*) FROM voucher_codes k WHERE k.template_id = voucher_templates.id AND (voucher_templates.kind <> 'link' OR k.claim_phone IS NOT NULL)) AS terbit, $lewat AS lewat";
+    }
+
+    private function barisTemplate(object $t): array
+    {
+        $s = Voucher::syarat($t);
+
+        return ['id' => (int) $t->id, 'name' => $t->name, 'type' => $t->type, 'value' => $t->value, 'max_discount' => $t->max_discount, 'sell_price' => $t->sell_price,
+            'min_amount' => $t->min_amount, 'max_amount' => $t->max_amount, 'compliment' => (bool) $t->is_compliment,
+            'kind' => $t->kind, 'channel' => $t->sell_channel, 'quota' => $t->quota, 'terpakai' => (int) ($t->kind === 'sold' && ! $t->is_compliment ? $t->terjual : $t->terbit),
+            'link' => $t->claim_slug ? Voucher::linkKlaim($t->claim_slug) : null, 'category' => $t->category, 'status' => ! $t->is_active ? 'nonaktif' : ($t->lewat ? 'kedaluwarsa' : 'aktif'), 'pakai' => Voucher::pakaiTeks($s),
+            'masa' => Voucher::masaTeks($t), 'layanan' => Voucher::untukTeks($s), 'cabang' => ucfirst(Voucher::cabangTeks($s))];
+    }
+
+    private function kategoris(): array
+    {
+        return array_column(DB::select('SELECT DISTINCT category FROM voucher_templates WHERE category IS NOT NULL ORDER BY category'), 'category');
     }
 
     private function templateAktif(): array
@@ -102,7 +154,7 @@ class VoucherController extends Controller
 
         return Inertia::render('Voucher/Form', [
             'template' => $t, 'salinDari' => $salin ?: null,
-            'kategoris' => array_column(DB::select('SELECT DISTINCT category FROM voucher_templates WHERE category IS NOT NULL ORDER BY category'), 'category'),
+            'kategoris' => $this->kategoris(),
             'circleBawaan' => Circle::atur(),   // nilai bawaan Circle (Pengaturan Circle); dipakai bila voucher tidak punya nilai sendiri
             'komisiVoucher' => ($r = Komisi::aturanCs('voucher')) ? ['type' => $r->type, 'value' => (int) $r->value] : null,   // nilai dari menu Komisi, cakupan Voucher
             'branches' => $branches,
@@ -142,20 +194,6 @@ class VoucherController extends Controller
     private function kolom(array $d): array
     {
         return array_diff_key($d, array_flip(['branch_ids', 'service_rows', 'product_ids']));
-    }
-
-    // Alamat link klaim dari nama voucher; ditambah angka bila sudah dipakai. Link yang sudah tersebar tidak berubah saat nama diganti.
-    private function slugKlaim(string $nama, ?int $id): string
-    {
-        if ($id && $lama = DB::table('voucher_templates')->where('id', $id)->value('claim_slug')) {
-            return $lama;
-        }
-        $dasar = Str::limit(Str::slug($nama), 70, '') ?: 'promo';
-        for ($slug = $dasar, $n = 2; DB::table('voucher_templates')->where('claim_slug', $slug)->exists(); $n++) {
-            $slug = "$dasar-$n";
-        }
-
-        return $slug;
     }
 
     // Template yang sudah punya kode tidak dihapus (riwayat kode merujuk ke sana): nonaktifkan lewat Edit
@@ -314,7 +352,8 @@ class VoucherController extends Controller
 
         return [
             'name' => trim($d['name']), 'description' => trim($d['description'] ?? '') ?: null, 'type' => $d['type'], 'is_compliment' => (int) $compliment,
-            'kind' => $jenis, 'sell_channel' => $online ? $d['sell_channel'] : 'pos', 'claim_slug' => $link ? $this->slugKlaim($d['name'], $id) : null,
+            'kind' => $jenis, 'sell_channel' => $online ? $d['sell_channel'] : 'pos', 'claim_slug' => ($id ? DB::table('voucher_templates')->where('id', $id)->value('claim_slug') : null) ?? Voucher::slug($d['name']),   // link tidak berubah walau nama diganti
+            
             'category' => $online ? (trim($d['category'] ?? '') ?: null) : null, 'image' => $online ? $foto : null,
             'max_uses' => $kali, 'once_per_month' => (int) ($kali > 1 && ($d['once_per_month'] ?? false)),
             'min_amount' => $gift ? (int) $d['min_amount'] : null, 'max_amount' => $gift ? (int) $d['max_amount'] : null,
@@ -389,9 +428,7 @@ class VoucherController extends Controller
         if ($asal === 'compliment') { $where[] = "JSON_EXTRACT(c.terms, '$.compliment') = CAST('true' AS JSON)"; } elseif ($asal) { $where[] = 'c.source = ?'; $bind[] = $asal; }
         if ($q !== '') { $where[] = '(c.code LIKE ? OR cu.name LIKE ? OR c.recipient_name LIKE ? OR cu.phone LIKE ? OR c.recipient_phone LIKE ?)'; array_push($bind, "%$q%", "%$q%", "%$q%", "%$q%", "%$q%"); }
 
-        $data = Page::of("c.id, c.code, c.name, c.source, c.balance, c.uses_left, c.terms, c.expires_on, c.issued_at, c.reason, $turunan AS state, COALESCE(cu.name, c.recipient_name) AS who, COALESCE(cu.phone, c.recipient_phone) AS phone, c.sale_id, s.invoice_no, u.name AS issuer",
-            'FROM voucher_codes c LEFT JOIN customers cu ON cu.id = c.customer_id LEFT JOIN sales s ON s.id = c.sale_id JOIN users u ON u.id = c.issued_by WHERE '.implode(' AND ', $where), $bind, 'c.id DESC', (int) $request->query('page', 1));
-        $data['rows'] = array_map(fn ($c) => $this->barisKode($c), $data['rows']);
+        $data = $this->daftarKode($where, $bind, (int) $request->query('page', 1));
 
         $n = collect(DB::select("SELECT $turunan AS state, COUNT(*) AS n FROM voucher_codes c GROUP BY state"))->pluck('n', 'state');
 
@@ -402,6 +439,16 @@ class VoucherController extends Controller
         ]);
     }
 
+    private function daftarKode(array $where, array $bind, int $page): array
+    {
+        $hari = Voucher::hariIni();
+        $data = Page::of("c.id, c.code, c.name, c.source, c.balance, c.uses_left, c.terms, c.expires_on, c.issued_at, c.used_at, c.reason, CASE WHEN c.status = 'active' AND c.expires_on < '$hari' THEN 'expired' ELSE c.status END AS state, COALESCE(cu.name, c.recipient_name) AS who, COALESCE(cu.phone, c.recipient_phone, c.claim_phone) AS phone, c.sale_id, s.invoice_no, u.name AS issuer",
+            'FROM voucher_codes c LEFT JOIN customers cu ON cu.id = c.customer_id LEFT JOIN sales s ON s.id = c.sale_id JOIN users u ON u.id = c.issued_by WHERE '.implode(' AND ', $where), $bind, 'c.id DESC', $page);
+        $data['rows'] = array_map(fn ($c) => $this->barisKode($c), $data['rows']);
+
+        return $data;
+    }
+
     // Satu baris daftar kode: tautan Kirim WA (kode aktif), tanggal terbit & berlaku
     private function barisKode(object $c): array
     {
@@ -409,7 +456,7 @@ class VoucherController extends Controller
         $wa = $c->state === 'active' ? Wa::url($c->phone, Wa::pesan('voucher', ['nama' => $c->who ?: 'Customer', 'kode' => $c->code, 'berlaku' => Voucher::tgl($c->expires_on), 'cabang' => Voucher::cabangTeks($t)])) : null;
         unset($c->terms);
 
-        return [...(array) $c, 'compliment' => ! empty($t['compliment']), 'wa' => $wa, 'terbit' => Voucher::tgl($c->issued_at, true), 'berlaku' => Voucher::tgl($c->expires_on)];
+        return [...(array) $c, 'compliment' => ! empty($t['compliment']), 'wa' => $wa, 'terbit' => Voucher::tgl($c->issued_at, true), 'berlaku' => Voucher::tgl($c->expires_on), 'dipakai' => empty($c->used_at) ? null : Voucher::tgl($c->used_at, true)];
     }
 
     // Halaman Penerima template E-Gift Compliment: daftar customer yang sudah diberi + tambah penerima

@@ -35,8 +35,8 @@ const str = (v: number | string | null | undefined) => (v === null || v === unde
 // Pilihan berdampingan (pengganti dropdown untuk 2-3 opsi)
 function Seg<T extends string>({ options, value, onChange }: { options: readonly (readonly [T, string])[]; value: T; onChange: (v: T) => void }) {
     return (
-        <div className="flex rounded-xl bg-[#F4F4F4] p-1">
-            {options.map(([k, l]) => <button type="button" key={k} onClick={() => onChange(k)} className={`h-9 flex-1 whitespace-nowrap rounded-lg px-3 text-[13px] ${value === k ? 'bg-white font-semibold text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{l}</button>)}
+        <div className="flex flex-wrap rounded-xl bg-[#F4F4F4] p-1">
+            {options.map(([k, l]) => <button type="button" key={k} onClick={() => onChange(k)} className={`min-h-9 flex-1 whitespace-nowrap rounded-lg px-3 text-[13px] ${value === k ? 'bg-white font-semibold text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{l}</button>)}
         </div>
     );
 }
@@ -44,7 +44,7 @@ function Seg<T extends string>({ options, value, onChange }: { options: readonly
 // Nilai Circle per voucher: Bawaan (ikut Pengaturan Circle), Persen, atau Rupiah per voucher
 function NilaiCircle({ label, bawaan, tipe, nilai, error, onTipe, onNilai }: { label: string; bawaan: string; tipe: '' | 'percent' | 'nominal'; nilai: string; error?: string; onTipe: (v: '' | 'percent' | 'nominal') => void; onNilai: (v: string) => void }) {
     return (
-        <Field label={label} error={error} hint={tipe ? undefined : `Memakai nilai bawaan Circle: ${bawaan}.`}>
+        <Field label={label} error={error} hint={tipe ? undefined : `Memakai nilai bawaan KOL: ${bawaan}.`}>
             <div className="space-y-2">
                 <Seg options={[['', 'Bawaan'], ['percent', 'Persen'], ['nominal', 'Rupiah']] as const} value={tipe} onChange={onTipe} />
                 {tipe === 'percent' && <input inputMode="numeric" className={inputCls} value={nilai} onChange={(e) => onNilai(e.target.value.replace(/\D/g, ''))} />}
@@ -177,7 +177,7 @@ export default function Form({ salinDari, kategoris, template: t, branches, laya
         ['Cabang', cabangTeks],
         ...(dijual || link ? [['Kuota', data.quota ? `${num(Number(data.quota))} ${link ? 'klaim' : 'voucher'}` : link ? 'Wajib diisi' : 'Tanpa batas'] as [string, string]] : []),
         ...(dijual ? [['Komisi CS', data.cs_commission && kv ? kvTeks : 'Tidak ada'] as [string, string]] : []),
-        ...(dijual ? [['Kimaya Circle', data.affiliate_enabled ? 'Ikut' : 'Tidak ikut'] as [string, string]] : []),
+        ...(dijual ? [['Kimaya KOL', data.affiliate_enabled ? 'Ikut' : 'Tidak ikut'] as [string, string]] : []),
         ['Status', data.is_active ? 'Aktif' : 'Nonaktif'],
     ];
 
@@ -203,7 +203,7 @@ export default function Form({ salinDari, kategoris, template: t, branches, laya
                         <Seg options={(Object.keys(JENIS) as Jenis[]).map((k) => [k, JENIS[k][0]] as const)} value={data.jenis} onChange={ubahJenis} />
                         <p className="text-[13px] text-[#5F5F5F]">{JENIS[data.jenis][2]}</p>
                         {err('kind') && <p className="text-[12px] text-[#E5483B]">{err('kind')}</p>}
-                        {link && t?.link && <Field label="Link klaim" hint="Alamat ini tidak berubah walau nama voucher diganti."><input readOnly className={inputCls} value={t.link} onFocus={(e) => e.target.select()} /></Field>}
+                        {t?.link && <Field label="Link voucher" hint="Alamat ini tidak berubah walau nama voucher diganti."><input readOnly className={inputCls} value={t.link} onFocus={(e) => e.target.select()} /></Field>}
                     </Bagian>
 
                     <Bagian n={++n} title="Isi voucher" hint="Apa yang didapat customer saat voucher dipakai.">
@@ -332,7 +332,7 @@ export default function Form({ salinDari, kategoris, template: t, branches, laya
                             <Field label="Terakhir diklaim" error={err('sale_end_date')} hint="Wajib. Tanggal ini masih bisa klaim"><input type="date" className={inputCls} value={data.sale_end_date} onChange={(e) => setData('sale_end_date', e.target.value)} /></Field>
                             <Field label="Jumlah klaim" error={err('quota')} hint="Wajib. Satu nomor HP hanya bisa klaim sekali"><input inputMode="numeric" className={inputCls} value={data.quota} onChange={(e) => setData('quota', e.target.value.replace(/\D/g, ''))} /></Field>
                         </div>
-                        {!t?.link && <p className="text-[12px] text-[#8C8C8C]">Link klaim dibuat otomatis dari nama voucher setelah disimpan. Salin dari daftar voucher.</p>}
+                        {!t?.link && <p className="text-[12px] text-[#8C8C8C]">Link dibuat otomatis dari nama voucher setelah disimpan. Salin dari daftar voucher.</p>}
                     </Bagian>}
 
                     {dijual && <Bagian n={++n} title="Penjualan" hint="Harga, tempat jual, komisi CS, dan periode penjualan.">
@@ -362,8 +362,8 @@ export default function Form({ salinDari, kategoris, template: t, branches, laya
                                     </p>
                                 </div>
                                 <div>
-                                    <label className="flex items-center gap-3 text-[14px] font-medium"><input type="checkbox" className="size-5 accent-[#2563EB]" checked={data.affiliate_enabled} onChange={(e) => setData('affiliate_enabled', e.target.checked)} />Ikut Kimaya Circle</label>
-                                    <p className="ml-8 mt-1 text-[12px] text-[#8C8C8C]">Anggota Circle bisa menjual voucher ini lewat kodenya. Pembeli dapat diskon, anggota dapat komisi.</p>
+                                    <label className="flex items-center gap-3 text-[14px] font-medium"><input type="checkbox" className="size-5 accent-[#2563EB]" checked={data.affiliate_enabled} onChange={(e) => setData('affiliate_enabled', e.target.checked)} />Ikut Kimaya KOL</label>
+                                    <p className="ml-8 mt-1 text-[12px] text-[#8C8C8C]">Anggota KOL bisa menjual voucher ini lewat kodenya. Pembeli dapat diskon, anggota dapat komisi.</p>
                                     {data.affiliate_enabled && (
                                         <div className="ml-8 mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
                                             <NilaiCircle label="Diskon pembeli" bawaan={circleBawaan.discount_type === 'percent' ? `${circleBawaan.discount_value}%` : rp(circleBawaan.discount_value)}

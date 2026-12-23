@@ -3,13 +3,14 @@ import { useState } from 'react';
 import { Field, inputCls } from '@/Components/ui';
 import { InputHp } from '@/Components/InputHp';
 import { hpInput, hpTampil, rp } from '@/lib/format';
-import EtalaseLayout, { keranjang, useBase } from './Layout';
+import EtalaseLayout, { keranjang, useBase, useKatalog } from './Layout';
 
 type Item = { key: string; template_id?: number; variant_id?: number; name: string; price: number; qty: number; kind: string; circle_diskon: number };
 
 // Pembeli tanpa akun: cukup nama dan HP (member yang masuk: terisi otomatis dari datanya). Tanggal lahir hanya diminta bila ada Magic Card.
 export default function Checkout({ items, adaMember, cabang, dibuang, isi }: { items: Item[]; adaMember: boolean; cabang: { id: number; code: string; name: string } | null; dibuang: boolean; isi: { name: string; phone: string | null; birth_date: string | null } | null }) {
     const base = useBase();
+    const katalog = useKatalog();
     const circle = usePage<{ circle: { code: string; status: string } | null }>().props.circle;
     const hpAkun = hpInput(isi?.phone ?? null);
     const f = useForm({ name: isi?.name ?? '', phone: hpAkun, birth_date: isi?.birth_date ?? '', coupon: '' });
@@ -46,11 +47,11 @@ export default function Checkout({ items, adaMember, cabang, dibuang, isi }: { i
     };
 
     if (items.length === 0) {
-        return <EtalaseLayout back={{ href: base || '/', label: 'Semua produk' }}><Head title="Checkout" /><div className="rounded-3xl bg-white p-10 text-center text-mute">Keranjang kosong. Pilih produk dulu.</div></EtalaseLayout>;
+        return <EtalaseLayout tab="toko" back={{ href: katalog(), label: 'Semua produk' }}><Head title="Checkout" /><div className="rounded-3xl bg-white p-10 text-center text-mute">Keranjang kosong. Pilih produk dulu.</div></EtalaseLayout>;
     }
 
     return (
-        <EtalaseLayout back={{ href: `${base || '/'}?c=${cabang?.code ?? ''}`, label: 'Tambah produk' }}>
+        <EtalaseLayout tab="toko" back={{ href: katalog(cabang?.code), label: 'Tambah produk' }}>
             <Head title="Checkout" />
             <form onSubmit={(e) => { e.preventDefault(); pesan(); }} className="grid gap-5 md:grid-cols-[1fr_340px]">
                 <section className="space-y-4 rounded-3xl bg-white p-5">
@@ -66,7 +67,7 @@ export default function Checkout({ items, adaMember, cabang, dibuang, isi }: { i
                         ? <input className={`${inputCls} bg-lembut text-ink2`} readOnly inputMode="tel" value={hpTampil(isi!.phone)} />
                         : <InputHp key={String(lain)} value={f.data.phone} onChange={(v) => f.setData('phone', v)} onBlur={simpanKeranjang} />}</Field>
                     {adaMember && <Field label="Tanggal lahir" error={f.errors.birth_date} hint="Untuk bonus ulang tahun member."><input type="date" className={inputCls} value={f.data.birth_date} onChange={(e) => f.setData('birth_date', e.target.value)} /></Field>}
-                    <Field label="Kode kupon (opsional)" error={f.errors.coupon} hint={circle?.status === 'aktif' ? `Kode Circle ${circle.code} terpasang dari link. Satu pesanan hanya boleh satu kode: mengisi kupon di sini menggantikannya.` : undefined}><input className={inputCls} value={f.data.coupon} onChange={(e) => f.setData('coupon', e.target.value.toUpperCase())} /></Field>
+                    <Field label="Kode kupon (opsional)" error={f.errors.coupon} hint={circle?.status === 'aktif' ? `Kode KOL ${circle.code} terpasang dari link. Satu pesanan hanya boleh satu kode: mengisi kupon di sini menggantikannya.` : undefined}><input className={inputCls} value={f.data.coupon} onChange={(e) => f.setData('coupon', e.target.value.toUpperCase())} /></Field>
                     {err.items && <div className="rounded-xl bg-bad-tint px-4 py-2 text-[13px] text-bad">{err.items}</div>}
                 </section>
                 <aside className="h-fit rounded-3xl bg-white p-5">
@@ -88,10 +89,11 @@ export default function Checkout({ items, adaMember, cabang, dibuang, isi }: { i
                             </div>
                         ))}
                     </div>
-                    {diskon > 0 && <div className="mt-3 flex justify-between border-t border-garis pt-3 text-[13px]"><span>Diskon Circle ({circle?.code})</span><span>-{rp(diskon)}</span></div>}
+                    {diskon > 0 && <div className="mt-3 flex justify-between border-t border-garis pt-3 text-[13px]"><span>Diskon KOL ({circle?.code})</span><span>-{rp(diskon)}</span></div>}
                     <div className={`flex justify-between ${diskon > 0 ? 'mt-2' : 'mt-3 border-t border-garis pt-3'} text-[15px]`}><b>Total</b><b>{rp(total)}</b></div>
                     <p className="mt-1 text-[11px] text-mute">Kode unik 1-999 ditambahkan agar transfer Anda dikenali otomatis. Diskon kupon dihitung saat pesanan dibuat.</p>
                     <button disabled={f.processing} className="mt-4 h-12 w-full rounded-full bg-pri text-[15px] font-semibold text-white disabled:opacity-60">Buat pesanan</button>
+                    <p className="mt-3 text-center text-[12px] text-mute">Dengan memesan, kamu menyetujui <a href={`${base}/syarat-ketentuan`} target="_blank" className="underline underline-offset-2">Syarat dan ketentuan</a> serta <a href={`${base}/kebijakan-privasi`} target="_blank" className="underline underline-offset-2">Kebijakan privasi</a>.</p>
                 </aside>
             </form>
         </EtalaseLayout>

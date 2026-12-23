@@ -12,7 +12,7 @@ export const toast = (teks: string, jenis: Jenis = 'ok') => tampilkan({ id: ++ur
 
 // Teks bawaan untuk aksi staf yang berhasil; server bisa mengganti lewat ->with('pesan', '...'). null = tanpa notifikasi.
 const berhasil = (method: string, path: string): string | null => {
-    if (/^\/etalase|^\/(masuk|keluar|member|pesan|pesanan|keranjang|circle)\b|\/(wa|follow-wa)$|^\/kasir\/cabang$/.test(path)) return null;
+    if (/^\/home\b|^\/(masuk|keluar|member|pesan|pesanan|keranjang|circle)\b|\/(wa|follow-wa)$|^\/kasir\/cabang$/.test(path)) return null;
     if (path === '/kasir/bayar') return 'Pembayaran berhasil.';
     if (method === 'delete') return 'Berhasil dihapus.';
     return path.endsWith('/batal') ? 'Berhasil dibatalkan.' : 'Berhasil disimpan.';

@@ -1,6 +1,8 @@
 import { Link, usePage } from '@inertiajs/react';
-import { CalendarBlank, CaretLeft, CaretRight, Check, Copy, MapPin, Ticket } from '@phosphor-icons/react';
-import { useState, type ReactNode } from 'react';
+import { CaretLeft, CaretRight, Check, Copy, X } from '@phosphor-icons/react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import Qr from '@/Components/Qr';
+import { Kupon, KuponKecil } from '../KartuVoucher';
 import { inisial } from '../Layout';
 import { rp, tglLokal } from '@/lib/format';
 
@@ -44,71 +46,51 @@ export function Salin({ teks, bentuk }: { teks: string; bentuk: 'ikon' | 'pil' }
         : <button onClick={klik} className="inline-flex h-10 items-center gap-2 rounded-full bg-pri-tint px-4 text-[13px] font-semibold text-pri">{ok ? <Check size={18} /> : <Copy size={18} />}{ok ? 'Tersalin' : 'Salin'}</button>;
 }
 
-const ringkasRp = (n: number) => (n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(1)}jt` : n >= 1000 ? `${Math.round(n / 1000)}rb` : String(n));
 export const labelCabang = (c: string[] | null) => (!c ? 'Semua cabang' : c.length === 1 ? c[0] : `${c.length} cabang`);
 
-// Angka besar di kartu voucher: durasi treatment gratis, atau nilai potongan
-function Besar({ v }: { v: Voucher }) {
-    if (v.saldo !== null) return <><span className="text-[40px] font-bold leading-none text-pri">{ringkasRp(v.saldo)}</span><span className="ml-1.5 text-[15px] font-semibold text-pri">saldo</span></>;
-    if (v.durasi) return <><span className="text-[44px] font-bold leading-none text-pri">{v.durasi}</span><span className="ml-1.5 text-[15px] font-semibold text-pri">menit</span></>;
-    if (v.nilai) return <><span className="text-[40px] font-bold leading-none text-pri">{v.jenis === 'percent' ? `${v.nilai}%` : ringkasRp(v.nilai)}</span><span className="ml-1.5 text-[15px] font-semibold text-pri">{v.jenis === 'percent' ? 'diskon' : 'potongan'}</span></>;
-    return <Ticket size={44} className="text-pri" />;
+// Tulisan besar di kupon: sisa saldo, sisa pakai, durasi treatment, atau nilai potongan
+const besar = (v: Voucher) => (v.saldo !== null ? rp(v.saldo) : v.sisa_pakai !== null ? `${v.sisa_pakai}x sisa` : v.durasi ? `${v.durasi} menit` : v.nilai ? (v.jenis === 'percent' ? `Diskon ${v.nilai}%` : rp(v.nilai)) : v.jenis === 'free_treatment' ? '1x treatment' : 'Voucher');
+
+// Kupon di daftar voucher member; diklik untuk membuka kode dan QR-nya
+export function Tiket({ v, onClick }: { v: Voucher; onClick: () => void }) {
+    const [label, nada] = v.state === 'dipakai' ? (['TERPAKAI', 'abu'] as const) : v.state === 'kedaluwarsa' ? (['KEDALUWARSA', 'abu'] as const)
+        : v.segera ? (['SEGERA BERAKHIR', 'warn'] as const) : v.compliment ? (['COMPLIMENT', 'krem'] as const) : (['AKTIF', 'pri'] as const);
+    const saldo = v.saldo !== null && v.nilai ? v.nilai : 0;
+    return <KuponKecil besar={besar(v)} nama={v.name} kode={v.code} redup={v.state !== 'aktif'} chip={<Chip nada={nada}>{label}</Chip>} onClick={onClick}
+        saldo={saldo ? (v.saldo! / saldo) * 100 : undefined} info={`${saldo ? `Saldo dari ${rp(saldo)}, ` : ''}berlaku s/d ${tglLokal(v.expires_on, true)}, ${labelCabang(v.cabang)}`.replace(/^b/, 'B')} />;
 }
 
-// Kartu voucher bervisual (Beranda): blok angka, chip berlaku, nama, kode + salin
-export function KartuVoucher({ v, className = '' }: { v: Voucher; className?: string }) {
+// Bagian bawah kupon: QR, kode, masa berlaku
+export const IsiKode = ({ kode, berlaku }: { kode: string; berlaku: string }) => (
+    <div className="flex flex-col items-center gap-4">
+        <Qr value={kode} size={176} />
+        <div className="flex items-center gap-3">
+            <div className="min-w-0"><div className="text-[11px] font-semibold tracking-[0.08em] text-mute">KODE VOUCHER</div><div className="break-all text-[18px] font-bold tracking-[0.03em]">{kode}</div></div>
+            <Salin teks={kode} bentuk="ikon" />
+        </div>
+        <p className="text-[13px] text-mute">Berlaku s/d {berlaku}</p>
+    </div>
+);
+
+// Panggung coklat berisi kupon besar dengan kode terbuka
+export function KodeTerbuka({ isi, nama, rincian, kode, berlaku, aktif = true, tutup }: { isi: string; nama: string; rincian?: [string, string][]; kode: string; berlaku: string; aktif?: boolean; tutup: () => void }) {
+    // dibuka dari tengah daftar: layar naik ke atas kupon, fokus pindah ke tombol tutup
+    const panggung = useRef<HTMLDivElement>(null), tombol = useRef<HTMLButtonElement>(null);
+    useEffect(() => { tombol.current?.focus({ preventScroll: true }); panggung.current?.scrollIntoView(); }, []);
     return (
-        <div className={`rounded-[22px] bg-white p-2.5 ${className}`}>
-            <div className="relative h-[120px] overflow-hidden rounded-2xl bg-pri-tint p-[18px]">
-                <span className="absolute -right-10 -top-10 size-[140px] rounded-full bg-krem/50" />
-                <span className="absolute -bottom-12 right-0 size-[90px] rounded-full bg-pri/10" />
-                <div className="relative flex items-baseline pt-1"><Besar v={v} /></div>
-                <div className="relative mt-3 text-[13px] font-medium text-ink2">{v.compliment ? 'E-Gift Compliment' : v.saldo !== null ? 'Gift Voucher' : v.durasi ? 'Free treatment' : 'Voucher'}</div>
-                <Chip nada={v.segera ? 'warn' : 'krem'} className="absolute right-3.5 top-3.5">{v.segera ? 'SEGERA BERAKHIR' : 'AKTIF'}</Chip>
-            </div>
-            <div className="px-1.5 pb-1 pt-3.5">
-                <Chip nada="abu" className="uppercase">Berlaku s/d {tglLokal(v.expires_on, true)}</Chip>
-                <div className="mt-3 truncate text-[16px] font-semibold">{v.name}</div>
-                <div className="mt-2.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink2">
-                    <span className="flex min-w-0 items-center gap-2"><Ticket size={16} className="shrink-0 text-mute" /><span className="truncate">{v.code}</span></span>
-                    <Salin teks={v.code} bentuk="ikon" />
-                </div>
-            </div>
+        <div ref={panggung} className="scroll-mt-28 flex flex-col items-center gap-8 rounded-[32px] bg-pri-dk px-4 pb-8 pt-6 lg:pt-12">
+            <Kupon isi={isi} judul={nama} rincian={rincian} className="max-w-[400px]">
+                {aktif ? <IsiKode kode={kode} berlaku={berlaku} /> : <p className="text-center text-[14px] text-mute">Kode {kode} sudah tidak bisa dipakai.</p>}
+            </Kupon>
+            <button ref={tombol} onClick={tutup} aria-label="Tutup, kembali ke daftar voucher" className="grid size-16 place-items-center rounded-full bg-white text-pri"><X size={26} /></button>
         </div>
     );
 }
 
-const STATUS_TIKET = { aktif: ['AKTIF', 'krem'], dipakai: ['SUDAH DIPAKAI', 'abu'], kedaluwarsa: ['KEDALUWARSA', 'abu'] } as const;
-
-// Kartu tiket (halaman Voucher): sobekan di tengah, kode besar + salin
-export function Tiket({ v }: { v: Voucher }) {
-    const [label, nada] = v.segera ? (['SEGERA BERAKHIR', 'warn'] as const) : STATUS_TIKET[v.state];
-    return (
-        <div className={`relative overflow-hidden rounded-3xl bg-white ${v.state !== 'aktif' ? 'opacity-70' : ''}`}>
-            <div className="px-[18px] pb-4 pt-[18px]">
-                <div className="flex flex-wrap gap-1.5"><Chip nada={nada}>{label}</Chip>{v.compliment && <Chip>E-GIFT COMPLIMENT</Chip>}</div>
-                <div className="mt-3 text-[17px] font-semibold">{v.name}</div>
-                {v.saldo !== null && <div className="mt-1 text-[14px] font-semibold text-pri">Saldo {rp(v.saldo)}{v.nilai ? ` dari ${rp(v.nilai)}` : ''}</div>}
-                {v.sisa_pakai !== null && <div className="mt-1 text-[14px] font-semibold text-pri">Sisa {v.sisa_pakai}{v.total_pakai ? ` dari ${v.total_pakai}` : ''}x pakai{v.bulanan && ', maks 1x per bulan'}</div>}
-                <div className="mt-2.5 flex flex-wrap gap-x-5 gap-y-1.5 text-[13px] text-ink2">
-                    <span className="flex items-center gap-1.5"><CalendarBlank size={16} className="text-mute" />Berlaku s/d {tglLokal(v.expires_on, true)}</span>
-                    <span className="flex items-center gap-1.5"><MapPin size={16} className="text-mute" />{labelCabang(v.cabang)}</span>
-                </div>
-            </div>
-            <div className="relative h-px">
-                <span className="absolute -left-3 -top-3 size-6 rounded-full bg-kanvas" /><span className="absolute -right-3 -top-3 size-6 rounded-full bg-kanvas" />
-                <div className="mx-[22px] border-t-[1.5px] border-dashed border-garis" />
-            </div>
-            <div className="flex items-center justify-between gap-3 px-[18px] pb-[18px] pt-4">
-                <div className="min-w-0">
-                    <div className="text-[10.5px] font-semibold tracking-[0.08em] text-mute">KODE VOUCHER</div>
-                    <div className="mt-0.5 truncate text-[20px] font-bold tracking-[0.04em]">{v.code}</div>
-                </div>
-                {v.state === 'aktif' && <Salin teks={v.code} bentuk="pil" />}
-            </div>
-        </div>
-    );
-}
+export const BukaVoucher = ({ v, tutup }: { v: Voucher; tutup: () => void }) => (
+    <KodeTerbuka isi={besar(v)} nama={v.name} kode={v.code} berlaku={tglLokal(v.expires_on, true)} aktif={v.state === 'aktif'} tutup={tutup}
+        rincian={[['Cabang', v.cabang?.join(', ') ?? 'Semua cabang'], ['Pemakaian', v.saldo !== null ? 'Bertahap sampai saldo habis' : v.sisa_pakai !== null ? `Sisa ${v.sisa_pakai}${v.total_pakai ? ` dari ${v.total_pakai}` : ''}x${v.bulanan ? ', maks 1x per bulan' : ''}` : 'Sekali pakai']]} />
+);
 
 // Paginasi server: tautan ke halaman lain dengan query yang sama (filter ikut terbawa)
 export function Paginasi({ h, satuan }: { h: Halaman; satuan: string }) {

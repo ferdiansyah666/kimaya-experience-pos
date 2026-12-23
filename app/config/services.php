@@ -40,7 +40,7 @@ return [
     'moota' => ['secret' => env('MOOTA_SECRET')],
 
     // Masuk dengan Google di etalase. Kosong = tombol Google tidak tampil. Redirect URI yang didaftarkan di Google Cloud:
-    // https://<ETALASE_HOST>/member/google/callback (lokal: http://localhost:8000/etalase/member/google/callback)
+    // https://<ETALASE_HOST>/member/google/callback (lokal: http://localhost:8000/home/member/google/callback)
     // 'redirect' wajib ada untuk Socialite (tanpa kunci ini: DriverMissingConfigurationException, 500); nilai sebenarnya ditimpa MemberController lewat redirectUrl()
     'google' => ['client_id' => env('GOOGLE_CLIENT_ID'), 'client_secret' => env('GOOGLE_CLIENT_SECRET'), 'redirect' => null],
 

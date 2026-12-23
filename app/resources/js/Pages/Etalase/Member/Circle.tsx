@@ -34,8 +34,8 @@ export default function Circle(props: Props) {
     if (!anggota || anggota.status === 'ditolak') {
         return (
             <Rangka aktif="circle" dasar={props}>
-                <Head title="Kimaya Circle" />
-                <JudulHalaman judul="Kimaya Circle" sub="Jual voucher Kimaya, dapat komisi." />
+                <Head title="Kimaya KOL" />
+                <JudulHalaman judul="Kimaya KOL" sub="Jual voucher Kimaya, dapat komisi." />
                 {anggota && (
                     <div role="status" className="mb-4 rounded-3xl bg-warn-tint p-5 text-[14px]">
                         <b>Pengajuan sebelumnya ditolak.</b>
@@ -51,7 +51,7 @@ export default function Circle(props: Props) {
                                 <li key={a} className="flex gap-4"><span className="grid size-9 shrink-0 place-items-center rounded-full bg-pri-tint text-[15px] font-semibold text-pri">{i + 1}</span><div><h3 className="text-[15px] font-semibold">{a}</h3><p className="mt-0.5 text-[13px] text-mute">{b}</p></div></li>
                             ))}
                         </ol>
-                        <button onClick={ajukan} className={`${tombol} mt-7`}>{anggota ? 'Ajukan lagi' : 'Ajukan jadi anggota Circle'}</button>
+                        <button onClick={ajukan} className={`${tombol} mt-7`}>{anggota ? 'Ajukan lagi' : 'Ajukan jadi anggota KOL'}</button>
                         {galat.customer && <p role="alert" className="mt-3 text-[13px] text-bad">{galat.customer}</p>}
                     </Kartu>
                     <Kartu className="p-6">
@@ -71,8 +71,8 @@ export default function Circle(props: Props) {
     if (anggota.status === 'diajukan') {
         return (
             <Rangka aktif="circle" dasar={props}>
-                <Head title="Kimaya Circle" />
-                <JudulHalaman judul="Kimaya Circle" />
+                <Head title="Kimaya KOL" />
+                <JudulHalaman judul="Kimaya KOL" />
                 <Kartu className="p-6">
                     <Chip nada="warn"><Clock size={14} className="mr-1" />DIAJUKAN</Chip>
                     <h2 className="mt-3 text-[22px] font-semibold">Pengajuan kamu sedang diperiksa</h2>
@@ -92,9 +92,9 @@ export default function Circle(props: Props) {
 
     return (
         <Rangka aktif="circle" dasar={props}>
-            <Head title="Kimaya Circle" />
+            <Head title="Kimaya KOL" />
             <div className="flex flex-wrap items-start justify-between gap-3">
-                <JudulHalaman judul="Kimaya Circle" sub="Kode, saldo komisi, dan riwayat penjualanmu." />
+                <JudulHalaman judul="Kimaya KOL" sub="Kode, saldo komisi, dan riwayat penjualanmu." />
                 <Chip nada={aktif ? 'ok' : 'warn'}>{aktif ? 'AKTIF' : 'DITANGGUHKAN'}</Chip>
             </div>
 
@@ -153,7 +153,7 @@ export default function Circle(props: Props) {
                 <Kartu className="mt-4 p-5 lg:p-6">
                     <h2 className="text-[16px] font-semibold">Voucher yang bisa kamu jual</h2>
                     <p className="mt-0.5 text-[13px] text-mute">Diskon pembeli berlaku saat kodemu dipakai. Komisi dihitung dari harga setelah diskon.</p>
-                    {voucher.length === 0 ? <p className="py-8 text-center text-[14px] text-mute">Belum ada voucher yang ikut Circle.</p> : (
+                    {voucher.length === 0 ? <p className="py-8 text-center text-[14px] text-mute">Belum ada voucher yang ikut KOL.</p> : (
                         <ul className="mt-3 divide-y divide-garis">
                             {voucher.map((v, i) => (
                                 <li key={i} className="grid grid-cols-2 gap-x-4 gap-y-1 py-3.5 text-[14px] lg:grid-cols-[minmax(0,2fr)_1fr_1fr_1fr] lg:items-center">

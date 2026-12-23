@@ -42,7 +42,7 @@ class Circle
     {
         $a = DB::selectOne('SELECT * FROM affiliates WHERE id = ? FOR UPDATE', [$id]);
         if (! $a) {
-            throw self::gagal('affiliate', 'Anggota Circle tidak ditemukan.');
+            throw self::gagal('affiliate', 'Anggota KOL tidak ditemukan.');
         }
 
         return $a;
@@ -77,7 +77,7 @@ class Circle
             if ($a->status !== 'ditolak') {
                 throw self::gagal('customer', match ($a->status) {
                     'diajukan' => 'Pengajuanmu sedang diperiksa.',
-                    'aktif' => 'Kamu sudah menjadi anggota Kimaya Circle.',
+                    'aktif' => 'Kamu sudah menjadi anggota Kimaya KOL.',
                     default => 'Keanggotaanmu sedang ditangguhkan. Hubungi CS.',
                 });
             }
@@ -162,7 +162,7 @@ class Circle
                 $a = self::ajukan($customerId);
             }
             if ($a->status !== 'diajukan') {
-                throw self::gagal('customer', 'Customer ini sudah punya keanggotaan Circle.');
+                throw self::gagal('customer', 'Customer ini sudah punya keanggotaan KOL.');
             }
 
             return self::setujui((int) $a->id, $userId);
@@ -180,7 +180,7 @@ class Circle
                 return $k;   // indeks unik di database tetap jadi pengaman terakhir
             }
         }
-        throw new RuntimeException('Gagal membuat kode Circle unik.');
+        throw new RuntimeException('Gagal membuat kode KOL unik.');
     }
 
     private static function catatan(?string $t): ?string
@@ -341,7 +341,7 @@ class Circle
             $o = DB::selectOne('SELECT sale_id FROM shop_orders WHERE id = ? FOR UPDATE', [$orderId]);
             $n = $o && $o->sale_id ? self::batalkanSale((int) $o->sale_id, $userId, mb_substr($catatan, 0, 200)) : 0;
             if ($n === 0) {
-                throw self::gagal('order', 'Tidak ada komisi Circle yang masih berlaku pada pesanan ini.');
+                throw self::gagal('order', 'Tidak ada komisi KOL yang masih berlaku pada pesanan ini.');
             }
 
             return $n;
@@ -355,7 +355,7 @@ class Circle
         foreach (DB::select("SELECT a.code, CAST(SUM(i.affiliate_commission_amount) AS SIGNED) AS total FROM sale_items i JOIN affiliates a ON a.id = i.affiliate_id
             WHERE i.sale_id = ? AND i.affiliate_commission_amount > 0 AND NOT EXISTS (SELECT 1 FROM affiliate_ledger l WHERE l.sale_item_id = i.id AND l.type = 'batal')
             GROUP BY a.id, a.code", [$saleId]) as $r) {
-            $out[] = "Komisi Circle {$r->code} ".self::rp((int) $r->total).' dibatalkan';
+            $out[] = "Komisi KOL {$r->code} ".self::rp((int) $r->total).' dibatalkan';
         }
 
         return $out;
@@ -400,7 +400,7 @@ class Circle
         return DB::transaction(function () use ($affiliateId, $bank, $no, $nama) {
             $a = self::kunci($affiliateId);
             if ($a->status !== 'aktif') {
-                throw self::gagal('payout', $a->status === 'ditangguhkan' ? 'Keanggotaanmu sedang ditangguhkan, pencairan tidak bisa diajukan. Hubungi CS.' : 'Hanya anggota Circle yang aktif yang bisa mencairkan komisi.');
+                throw self::gagal('payout', $a->status === 'ditangguhkan' ? 'Keanggotaanmu sedang ditangguhkan, pencairan tidak bisa diajukan. Hubungi CS.' : 'Hanya anggota KOL yang aktif yang bisa mencairkan komisi.');
             }
             if (DB::selectOne("SELECT 1 AS x FROM affiliate_payouts WHERE affiliate_id = ? AND status IN ('diajukan', 'disetujui')", [$affiliateId])) {
                 throw self::gagal('payout', 'Masih ada pencairan yang sedang diproses.');

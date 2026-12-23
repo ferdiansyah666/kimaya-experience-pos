@@ -9,7 +9,7 @@ use Illuminate\Http\Request;
 // Memisahkan dua alamat pada satu aplikasi bila ETALASE_HOST diisi:
 //  - domain order hanya melayani rute etalase (rute staf dijawab 404);
 //  - domain lain tidak melayani etalase;
-//  - tautan lama /etalase/... dialihkan ke domain order yang bersih.
+//  - tautan /home/... dan tautan lama /etalase/... dialihkan ke domain order yang bersih.
 class EtalaseHost
 {
     public function handle(Request $request, Closure $next)
@@ -21,10 +21,10 @@ class EtalaseHost
         }
 
         $uri = $route->uri();
-        if ($uri === 'etalase' || str_starts_with($uri, 'etalase/')) {
+        if (preg_match('#^(home|etalase)(/|$)#', $uri)) {
             abort_unless($request->isMethod('GET'), 404);
 
-            return redirect(Etalase::url(substr($request->getRequestUri(), strlen('/etalase')) ?: '/'), 301);
+            return redirect(Etalase::url(preg_replace('#^/(home|etalase)#', '', $request->getRequestUri()) ?: '/'), 301);
         }
         if ($uri === 'moota/webhook') {
             return $next($request);   // dipanggil server Moota, boleh lewat domain mana pun

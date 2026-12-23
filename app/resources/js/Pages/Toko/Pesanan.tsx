@@ -5,7 +5,7 @@ import { hpTampil, num, rp, tgl } from '@/lib/format';
 import type { Paged } from '@/types';
 import { CabangFilter, StatusBadge, TokoLayout } from './shared';
 
-type Order = { id: number; branch: string; order_no: string; buyer_name: string; buyer_phone: string; payable_total: number; status: string; created_at: string; items: string };
+type Order = { id: number; branch: string; order_no: string; buyer_name: string; buyer_phone: string; payable_total: number; status: string; created_at: string; items: string; ada_bukti: number };
 type Props = {
     orders: Paged<Order>; status: string | null; q: string; cabang: number | null; branches: { id: number; name: string }[]; counts: Record<string, number>;
     cek: { mutasi: number; review: number; tidakCocok: number };
@@ -49,7 +49,7 @@ export default function Pesanan({ orders, status, q, cabang, branches, counts, c
                                     <td className="px-4 py-3">{o.buyer_name}<div className="text-[12px] text-[#8C8C8C]">{hpTampil(o.buyer_phone)}</div></td>
                                     <td className="max-w-[260px] px-4 py-3 text-[#5F5F5F]">{o.items}</td>
                                     <td className="whitespace-nowrap px-4 py-3 font-semibold">{rp(o.payable_total)}</td>
-                                    <td className="px-4 py-3"><StatusBadge status={o.status} /></td>
+                                    <td className="px-4 py-3"><StatusBadge status={o.status} />{!!o.ada_bukti && ['unpaid', 'expired'].includes(o.status) && <div className="mt-1 whitespace-nowrap text-[12px] font-semibold text-pri">Bukti transfer masuk</div>}</td>
                                     <td className="whitespace-nowrap px-4 py-3 text-[#5F5F5F]">{tgl(o.created_at)}</td>
                                     <td className="px-4 py-3"><Link href={`/toko/pesanan/${o.id}`} className="rounded-full border border-[#DADADA] px-3 py-1 text-[12px] font-semibold">Detail</Link></td>
                                 </tr>

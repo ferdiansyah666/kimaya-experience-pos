@@ -17,8 +17,8 @@ class TokoAktifTest extends TestCase
     {
         config(['app.toko_aktif' => false]);
 
-        $this->get('/etalase')->assertNotFound();
-        $this->get('/etalase/checkout')->assertNotFound();
+        $this->get('/home')->assertNotFound();
+        $this->get('/home/checkout')->assertNotFound();
         $this->post('/moota/webhook', [])->assertNotFound();
 
         $this->actingAs(User::factory()->create(['role' => 'admin']));
@@ -27,7 +27,7 @@ class TokoAktifTest extends TestCase
 
         Toko::siapkan();   // tidak membuat cabang Online lagi
         $this->assertSame(0, DB::table('branches')->where('kind', 'online')->count());
-        $this->get('/etalase/member/masuk')->assertOk();   // area member tidak ikut mati
+        $this->get('/home/member/masuk')->assertOk();   // area member tidak ikut mati
     }
 
     public function test_toko_aktif_bawaan_menu_dan_cabang_online_tersedia(): void

@@ -56,6 +56,7 @@ class EtalaseHostTest extends TestCase
     {
         $this->get(self::POS.'/etalase/produk/5')->assertStatus(301)->assertRedirect('http://order.kimaya.test/produk/5');
         $this->get(self::ORDER.'/etalase?c=SBY')->assertStatus(301)->assertRedirect('http://order.kimaya.test/?c=SBY');
+        $this->get(self::POS.'/home/produk/5')->assertStatus(301)->assertRedirect('http://order.kimaya.test/produk/5');
         $this->get(self::ORDER.'/etalase')->assertStatus(301)->assertRedirect('http://order.kimaya.test/');
     }
 

@@ -16,6 +16,7 @@ use App\Support\Wa;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -79,7 +80,7 @@ class TokoController extends Controller
 
         return Inertia::render('Toko/Pesanan', [
             'orders' => Page::of(
-                "o.id, o.order_no, o.buyer_name, o.buyer_phone, o.payable_total, o.status, o.created_at, b.name AS branch, (SELECT GROUP_CONCAT(CONCAT(i.qty, 'x ', i.item_name) SEPARATOR ', ') FROM shop_order_items i WHERE i.order_id = o.id) AS items",
+                "o.id, o.order_no, o.buyer_name, o.buyer_phone, o.payable_total, o.status, o.created_at, o.payment_proof IS NOT NULL AS ada_bukti, b.name AS branch, (SELECT GROUP_CONCAT(CONCAT(i.qty, 'x ', i.item_name) SEPARATOR ', ') FROM shop_order_items i WHERE i.order_id = o.id) AS items",
                 'FROM shop_orders o JOIN branches b ON b.id = o.branch_id WHERE '.implode(' AND ', $where), $bind, 'o.id DESC', (int) $request->query('page', 1),
             ),
             'status' => $status, 'q' => $q, 'cabang' => $cab, 'branches' => $request->user()->role === 'cs' ? [] : $this->cabangPilihan($request),
@@ -93,6 +94,15 @@ class TokoController extends Controller
             ],
             'mutasi' => $admin ? DB::select("SELECT id, amount, mutated_at, description FROM moota_mutations WHERE status = 'unmatched' ORDER BY id DESC LIMIT 20") : [],
         ]);
+    }
+
+    // File bukti transfer (disk privat): hanya staf, dan CS hanya cabangnya sendiri
+    public function bukti(Request $request, int $id)
+    {
+        $o = $this->jaga($request, DB::selectOne('SELECT branch_id, payment_proof FROM shop_orders WHERE id = ?', [$id]));
+        abort_unless($o->payment_proof && Storage::disk('local')->exists($o->payment_proof), 404);
+
+        return Storage::disk('local')->response($o->payment_proof);
     }
 
     public function pesananShow(Request $request, int $id)

@@ -1,7 +1,7 @@
 import { Head } from '@inertiajs/react';
 import { useState } from 'react';
 import Rangka, { type Dasar } from './Rangka';
-import { JudulHalaman, Kosong, Pil, Tiket, type Voucher as V } from './ui';
+import { BukaVoucher, Chip, JudulHalaman, Kosong, Tiket, type Voucher as V } from './ui';
 
 type Props = Dasar & { voucher: V[]; jumlah: { aktif: number; dipakai: number; kedaluwarsa: number } };
 
@@ -11,18 +11,21 @@ const TAB = [['aktif', 'Aktif'], ['dipakai', 'Terpakai'], ['kedaluwarsa', 'Kedal
 export default function Voucher(props: Props) {
     const { voucher, jumlah } = props;
     const [tab, setTab] = useState<(typeof TAB)[number][0]>('aktif');
+    const [buka, setBuka] = useState<V | null>(() => voucher.find((v) => v.code === location.hash.slice(1)) ?? null);   // dari Beranda: /member/voucher#KODE
     const daftar = voucher.filter((v) => v.state === tab);
 
     return (
         <Rangka aktif="voucher" dasar={props}>
             <Head title="Voucher saya" />
-            <JudulHalaman judul="Voucher saya" sub="Tunjukkan kode ke kasir. Satu kode untuk satu kali pakai, kecuali Gift Voucher yang dipakai bertahap sampai saldo habis dan voucher paket yang punya sisa kali pakai." />
-            <div className="-mx-5 flex gap-2 overflow-x-auto px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mx-0 lg:px-0">
-                {TAB.map(([k, label]) => <Pil key={k} aktif={tab === k} onClick={() => setTab(k)}>{label} ({jumlah[k]})</Pil>)}
-            </div>
-            <div className="mt-4">
-                {daftar.length === 0 ? <Kosong>Belum ada voucher di tab ini.</Kosong> : <div className="grid gap-4 lg:grid-cols-2">{daftar.map((v) => <Tiket key={v.code} v={v} />)}</div>}
-            </div>
+            {buka ? <BukaVoucher v={buka} tutup={() => setBuka(null)} /> : <>
+                <JudulHalaman judul="Voucher saya" sub="Klik voucher untuk membuka QR-nya, lalu tunjukkan ke kasir. Satu kode untuk satu kali pakai, kecuali Gift Voucher dan voucher paket." />
+                <div className="flex gap-6 overflow-x-auto border-b border-garis [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                    {TAB.map(([k, label]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)} className={`-mb-px inline-flex h-12 items-center gap-2 whitespace-nowrap border-b-[3px] px-1 font-semibold ${tab === k ? 'border-pri text-pri' : 'border-transparent text-mute'}`}>{label}<Chip nada={tab === k ? 'pri' : 'abu'}>{jumlah[k]}</Chip></button>)}
+                </div>
+                <div className="mt-5">
+                    {daftar.length === 0 ? <Kosong>Belum ada voucher di tab ini.</Kosong> : <div className="grid gap-4 md:grid-cols-2">{daftar.map((v) => <Tiket key={v.code} v={v} onClick={() => setBuka(v)} />)}</div>}
+                </div>
+            </>}
         </Rangka>
     );
 }

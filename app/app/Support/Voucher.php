@@ -4,6 +4,7 @@ namespace App\Support;
 
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 // Semua aturan voucher di satu tempat: menerbitkan kode, memeriksa kode di kasir, menghitung potongan, mengembalikan saat void.
@@ -304,6 +305,18 @@ class Voucher
 
     // ---------------------------------------------------------------- klaim lewat link (jenis Promo tautan)
 
+    // Alamat link untuk voucher baru, dari namanya; bentrok = diberi angka
+    public static function slug(string $nama): string
+    {
+        $dasar = Str::limit(Str::slug($nama), 70, '') ?: 'voucher';
+        for ($slug = $dasar, $n = 2; DB::table('voucher_templates')->where('claim_slug', $slug)->exists(); $n++) {
+            $slug = "$dasar-$n";
+        }
+
+        return $slug;
+    }
+
+    // Semua jenis punya link; halamannya menyesuaikan jenis (lihat EtalaseController::klaim)
     public static function linkKlaim(string $slug): string
     {
         return Etalase::url("/klaim/$slug");

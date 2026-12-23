@@ -66,6 +66,15 @@ class VoucherTest extends TestCase
 
     // ---------- bantuan
 
+    public function test_detail_voucher_menampilkan_pemilik_dan_pemakaiannya(): void
+    {
+        $tpl = $this->tpl();
+        $kode = $this->kode($tpl);
+        $this->actingAs($this->admin)->get("/voucher/template/$tpl/detail")->assertInertia(fn (Assert $p) => $p->component('Voucher/Detail')
+            ->where('voucher.id', $tpl)->where('ringkas.kode', 1)->where('codes.rows.0.code', $kode)->where('pakai.total', 0));
+        $this->get("/voucher/template/$tpl/detail?q=tidak-ada")->assertInertia(fn (Assert $p) => $p->where('codes.total', 0));
+    }
+
     protected function tpl(array $o = [], array $layanan = [], array $cabang = []): int
     {
         $id = DB::table('voucher_templates')->insertGetId(array_merge(['name' => 'T'.uniqid(), 'type' => 'nominal', 'value' => 200000, 'sell_price' => 200000, 'validity_mode' => 'days', 'validity_days' => 90,
@@ -1109,13 +1118,13 @@ class VoucherTest extends TestCase
     {
         $t = $this->tpl(['kind' => 'link', 'claim_slug' => 'promo', 'sell_price' => null, 'quota' => 2, 'sale_end_date' => '2026-12-31']);
         auth()->logout();
-        $klaim = fn (string $hp) => $this->post('/etalase/klaim/promo', ['name' => 'Budi', 'phone' => $hp]);
-        $this->get('/etalase/klaim/promo')->assertOk()->assertInertia(fn (Assert $p) => $p->component('Etalase/Klaim')->where('tutup', null)->where('kode', null));
+        $klaim = fn (string $hp) => $this->post('/home/klaim/promo', ['name' => 'Budi', 'phone' => $hp]);
+        $this->get('/home/klaim/promo')->assertOk()->assertInertia(fn (Assert $p) => $p->component('Etalase/Klaim')->where('tutup', null)->where('kode', null));
         $klaim('123')->assertSessionHasErrors('phone');
-        $klaim('081234500001')->assertRedirect('/etalase/klaim/promo')->assertSessionHasNoErrors();
+        $klaim('081234500001')->assertRedirect('/home/klaim/promo')->assertSessionHasNoErrors();
         $k = DB::table('voucher_codes')->first();
         $this->assertSame(['free', 0, '6281234500001', $t], [$k->source, (int) $k->price, $k->claim_phone, (int) $k->template_id]);
-        $this->get('/etalase/klaim/promo')->assertInertia(fn (Assert $p) => $p->where('kode.code', $k->code));
+        $this->get('/home/klaim/promo')->assertInertia(fn (Assert $p) => $p->where('kode.code', $k->code));
 
         $klaim('+62 812-3450-0001')->assertSessionHasErrors(['phone' => 'Nomor HP ini sudah pernah mengklaim voucher ini. Hubungi CS bila kodenya hilang.']);
         // kode dibatalkan: kuota tidak kembali dan nomor itu tetap tidak bisa klaim lagi
@@ -1129,7 +1138,7 @@ class VoucherTest extends TestCase
         DB::table('voucher_templates')->where('id', $t)->update(['is_active' => 1, 'sale_end_date' => '2026-01-01']);
         $klaim('081234500003')->assertSessionHasErrors('klaim');
         $this->assertSame(2, DB::table('voucher_codes')->count());
-        $this->get('/etalase/klaim/tidak-ada')->assertNotFound();
+        $this->get('/home/klaim/tidak-ada')->assertNotFound();
     }
 
     public function test_voucher_beberapa_kali_pakai_maksimal_sekali_per_bulan_dan_void_mengembalikan_jatah(): void
@@ -1186,5 +1195,26 @@ class VoucherTest extends TestCase
     {
         $t = $this->tpl(['validity_days' => 90, 'valid_max' => now()->addDays(10)->toDateString()]);
         $this->assertSame(now()->addDays(10)->toDateString(), DB::table('voucher_codes')->where('code', $this->kode($t))->value('expires_on'));
+    }
+
+    // Semua voucher punya link; hanya Promo tautan yang memberi kode gratis
+    public function test_link_semua_jenis_tidak_membocorkan_voucher_gratis(): void
+    {
+        $dasar = ['type' => 'nominal', 'value' => 50000, 'validity_mode' => 'days', 'validity_days' => 30, 'all_branches' => 1, 'is_active' => 1];
+        $online = $this->tpl([...$dasar, 'kind' => 'sold', 'sell_channel' => 'both', 'sell_price' => 40000, 'claim_slug' => 'online']);
+        $this->tpl([...$dasar, 'kind' => 'sold', 'sell_channel' => 'pos', 'sell_price' => 40000, 'claim_slug' => 'kasir']);
+        $this->tpl([...$dasar, 'kind' => 'personal', 'sell_price' => null, 'claim_slug' => 'pribadi']);
+        $cabang = DB::table('branches')->where('kind', 'outlet')->where('is_active', 1)->count();
+        $this->get('/home/klaim/online')->assertInertia(fn (Assert $p) => $p->where('tutup', null)->has('beli', $cabang)->where('beli.0.url', fn ($u) => str_contains($u, "/produk/t$online?c="))->where('t.harga', 40000));
+        foreach (['kasir' => 'kasir', 'pribadi' => 'langsung'] as $slug => $kata) {
+            $this->get("/home/klaim/$slug")->assertInertia(fn (Assert $p) => $p->has('beli', 0)->where('tutup', fn ($t) => str_contains($t, $kata)));
+        }
+        foreach (['online', 'kasir', 'pribadi'] as $slug) {
+            $this->post("/home/klaim/$slug", ['name' => 'Coba', 'phone' => '081200001234'])->assertSessionHasErrors('klaim');
+        }
+        $this->assertSame(0, DB::table('voucher_codes')->whereNotNull('claim_phone')->count());
+        DB::table('voucher_templates')->where('id', $online)->update(['is_active' => 0]);
+        $this->get('/home/klaim/online')->assertInertia(fn (Assert $p) => $p->has('beli', 0)->where('tutup', 'Voucher ini sedang tidak aktif.'));
+        $this->assertSame('online-2', \App\Support\Voucher::slug('Online'));
     }
 }

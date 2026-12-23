@@ -54,7 +54,7 @@ export default function Akses({ mode, google, tamu }: Props) {
     );
 
     return (
-        <EtalaseLayout penuh tanpaFooter>
+        <EtalaseLayout penuh tanpaBanner masuk>
             <Head title={JUDUL[mode]} />
             <div className="mx-auto max-w-[1200px] px-5 py-6 lg:py-10">
                 <div className="grid overflow-hidden rounded-[32px] lg:min-h-[640px] lg:grid-cols-2 lg:bg-white">

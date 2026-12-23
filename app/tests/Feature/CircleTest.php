@@ -227,14 +227,14 @@ class CircleTest extends TestCase
     {
         $a = $this->anggota();
         [, $sale] = $this->lunas($a);                       // komisi 20.000
-        $this->assertContains("Komisi Circle {$a->code} Rp 20.000 dibatalkan", Penjualan::dampakVoid($sale));
+        $this->assertContains("Komisi KOL {$a->code} Rp 20.000 dibatalkan", Penjualan::dampakVoid($sale));
 
         Penjualan::batalkan($sale, $this->admin->id);
         $this->assertSame(0, Circle::saldo($a->id)['total']);
         $this->assertSame(0, Circle::saldo($a->id)['pending']);   // yang dibatalkan tidak lagi dihitung tertahan
         $this->assertSame(1, DB::table('affiliate_ledger')->where('type', 'batal')->count());
         $this->assertSame(-20000, (int) DB::table('affiliate_ledger')->where('type', 'batal')->value('amount'));
-        $this->assertNotContains("Komisi Circle {$a->code} Rp 20.000 dibatalkan", Penjualan::dampakVoid($sale));
+        $this->assertNotContains("Komisi KOL {$a->code} Rp 20.000 dibatalkan", Penjualan::dampakVoid($sale));
 
         $this->assertSame(0, DB::transaction(fn () => Circle::batalkanSale($sale, $this->admin->id)));   // panggilan ulang = tidak melakukan apa-apa
         $this->assertSame(1, DB::table('affiliate_ledger')->where('type', 'batal')->count());
@@ -521,27 +521,27 @@ class CircleTest extends TestCase
     {
         $this->diskon15();
         $a = $this->anggota();
-        $this->get('/etalase?ref='.strtolower($a->code))->assertOk()
+        $this->get('/home?ref='.strtolower($a->code))->assertOk()
             ->assertCookie('circle_ref', $a->code)
             ->assertInertia(fn (Assert $p) => $p->where('circle.status', 'aktif')->where('circle.code', $a->code)
                 ->where('products.0.circle_diskon', 15000)->where('products.0.harga', 200000)->where('products.1.circle_diskon', 0));   // urut nama: products.0 = Free Balinese (ikut Circle), products.1 = Voucher Biasa
 
         // kunjungan berikutnya tanpa ?ref=: cookie yang mengingat
-        $this->withCookie('circle_ref', $a->code)->get('/etalase')
+        $this->withCookie('circle_ref', $a->code)->get('/home')
             ->assertInertia(fn (Assert $p) => $p->where('circle.status', 'aktif')->where('products.0.circle_diskon', 15000));
-        $this->withCookie('circle_ref', $a->code)->get("/etalase/produk/t{$this->v}?c=KE1")
+        $this->withCookie('circle_ref', $a->code)->get("/home/produk/t{$this->v}?c=KE1")
             ->assertInertia(fn (Assert $p) => $p->where('variants.0.circle_diskon', 15000)->where('variants.0.price', 200000)->missing('variants.0.affiliate_enabled'));
 
         // tanpa kode: tidak ada banner dan tidak ada potongan (cookie tes bertahan antar-request, jadi dikosongkan)
         $this->defaultCookies = [];
-        $this->get('/etalase')->assertInertia(fn (Assert $p) => $p->where('circle', null)->where('products.0.circle_diskon', 0));
+        $this->get('/home')->assertInertia(fn (Assert $p) => $p->where('circle', null)->where('products.0.circle_diskon', 0));
     }
 
     public function test_masa_cookie_mengikuti_pengaturan_ref_days(): void
     {
         $a = $this->anggota();
         Setting::put('circle', array_merge(Circle::atur(), ['ref_days' => 40]));
-        $r = $this->get('/etalase?ref='.$a->code);
+        $r = $this->get('/home?ref='.$a->code);
         $c = collect($r->headers->getCookies())->firstWhere(fn ($k) => $k->getName() === 'circle_ref');
         $this->assertNotNull($c);
         $this->assertEqualsWithDelta(now()->addDays(40)->getTimestamp(), $c->getExpiresTime(), 5);
@@ -551,11 +551,11 @@ class CircleTest extends TestCase
     {
         $this->diskon15();
         $a = $this->anggota();
-        $this->get('/etalase?ref=ZZZZZZZ')->assertCookieMissing('circle_ref')
+        $this->get('/home?ref=ZZZZZZZ')->assertCookieMissing('circle_ref')
             ->assertInertia(fn (Assert $p) => $p->where('circle.status', 'nonaktif')->where('circle.code', 'ZZZZZZZ')->where('products.0.circle_diskon', 0));
 
         // kode lama di browser tetap sah walau link terakhir salah
-        $this->withCookie('circle_ref', $a->code)->get('/etalase?ref=ZZZZZZZ')
+        $this->withCookie('circle_ref', $a->code)->get('/home?ref=ZZZZZZZ')
             ->assertInertia(fn (Assert $p) => $p->where('circle.status', 'nonaktif'));
     }
 
@@ -564,22 +564,22 @@ class CircleTest extends TestCase
         $a = $this->anggota();
         $b = $this->anggota();
         Circle::tangguhkan($a->id, $this->admin->id);
-        $this->withCookie('circle_ref', $a->code)->get('/etalase')
+        $this->withCookie('circle_ref', $a->code)->get('/home')
             ->assertInertia(fn (Assert $p) => $p->where('circle', null))
             ->assertCookieExpired('circle_ref');
 
         Cookie::flushQueuedCookies();   // jar cookie dipakai ulang antar-request dalam satu tes; di produksi tiap request proses baru
-        $this->withCookie('circle_ref', $b->code)->get('/etalase?ref='.$a->code)->assertCookieMissing('circle_ref');   // a ditangguhkan: bukan "terbaru yang sah"
+        $this->withCookie('circle_ref', $b->code)->get('/home?ref='.$a->code)->assertCookieMissing('circle_ref');   // a ditangguhkan: bukan "terbaru yang sah"
         $c = $this->anggota();
         Cookie::flushQueuedCookies();
-        $this->withCookie('circle_ref', $b->code)->get('/etalase?ref='.$c->code)->assertCookie('circle_ref', $c->code);
+        $this->withCookie('circle_ref', $b->code)->get('/home?ref='.$c->code)->assertCookie('circle_ref', $c->code);
     }
 
     public function test_member_membuka_link_miliknya_sendiri_tidak_dapat_diskon_dan_cookie_tidak_dipasang(): void
     {
         $this->diskon15();
         $a = $this->anggota();
-        $this->withSession(['member_customer_id' => $a->customer_id])->get('/etalase?ref='.$a->code)
+        $this->withSession(['member_customer_id' => $a->customer_id])->get('/home?ref='.$a->code)
             ->assertCookieMissing('circle_ref')
             ->assertInertia(fn (Assert $p) => $p->where('circle.status', 'sendiri')->where('products.0.circle_diskon', 0));
     }
@@ -588,17 +588,17 @@ class CircleTest extends TestCase
     {
         $this->diskon15();
         $a = $this->anggota();
-        $this->withCookie('circle_ref', $a->code)->get("/etalase/checkout?c=KE1&i=t{$this->v}:2")
+        $this->withCookie('circle_ref', $a->code)->get("/home/checkout?c=KE1&i=t{$this->v}:2")
             ->assertInertia(fn (Assert $p) => $p->where('items.0.price', 200000)->where('items.0.circle_diskon', 15000)->where('circle.status', 'aktif'));
-        $this->withCookie('circle_ref', $a->code)->get("/etalase/checkout?c=KE1&i=t{$this->vBiasa}:1")
+        $this->withCookie('circle_ref', $a->code)->get("/home/checkout?c=KE1&i=t{$this->vBiasa}:1")
             ->assertInertia(fn (Assert $p) => $p->where('items.0.circle_diskon', 0));
 
-        $this->withCookie('circle_ref', $a->code)->post('/etalase/pesan', ['name' => 'Budi', 'phone' => '081234567890', 'branch_id' => $this->outlet(), 'items' => [['template_id' => $this->v, 'qty' => 2]]])->assertSessionHasNoErrors();
+        $this->withCookie('circle_ref', $a->code)->post('/home/pesan', ['name' => 'Budi', 'phone' => '081234567890', 'branch_id' => $this->outlet(), 'items' => [['template_id' => $this->v, 'qty' => 2]]])->assertSessionHasNoErrors();
         $o = DB::table('shop_orders')->first();
         $this->assertSame($a->id, (int) $o->affiliate_id);
         $this->assertSame(30000, (int) $o->discount_total);
 
-        $this->get("/etalase/pesanan/{$o->token}")->assertInertia(fn (Assert $p) => $p->where('o.circle_code', $a->code)->where('o.discount_total', 30000));
+        $this->get("/home/pesanan/{$o->token}")->assertInertia(fn (Assert $p) => $p->where('o.circle_code', $a->code)->where('o.discount_total', 30000));
     }
 
     public function test_pesan_lewat_http_member_yang_sama_dengan_pemilik_kode_ditolak_bila_diketik_dan_diam_bila_dari_link(): void
@@ -607,20 +607,20 @@ class CircleTest extends TestCase
         $a = $this->anggota();
         $sesi = ['member_customer_id' => $a->customer_id];
         $isi = ['name' => 'Budi', 'phone' => '081234567890', 'branch_id' => $this->outlet(), 'items' => [['template_id' => $this->v, 'qty' => 1]]];
-        $this->withSession($sesi)->post('/etalase/pesan', $isi + ['coupon' => $a->code])->assertSessionHasErrors('coupon');
+        $this->withSession($sesi)->post('/home/pesan', $isi + ['coupon' => $a->code])->assertSessionHasErrors('coupon');
         $this->assertSame(0, DB::table('shop_orders')->count());
 
-        $this->withSession($sesi)->withCookie('circle_ref', $a->code)->post('/etalase/pesan', $isi)->assertSessionHasNoErrors();
+        $this->withSession($sesi)->withCookie('circle_ref', $a->code)->post('/home/pesan', $isi)->assertSessionHasNoErrors();
         $this->assertNull(DB::table('shop_orders')->value('affiliate_id'));
     }
 
     public function test_lepas_kode_menghapus_cookie_dan_kembali_ke_halaman_asal_tanpa_ref(): void
     {
-        $r = $this->withHeader('referer', 'http://localhost/etalase/produk/3?ref=ABCDEFG&c=KE1')->post('/etalase/circle/lepas');
-        $r->assertRedirect('/etalase/produk/3?c=KE1')->assertCookieExpired('circle_ref');
+        $r = $this->withHeader('referer', 'http://localhost/home/produk/3?ref=ABCDEFG&c=KE1')->post('/home/circle/lepas');
+        $r->assertRedirect('/home/produk/3?c=KE1')->assertCookieExpired('circle_ref');
 
         // referer luar tidak boleh jadi alamat tujuan luar (//host)
-        $this->withHeader('referer', 'https://x.test//evil.example/a')->post('/etalase/circle/lepas')->assertRedirect('/evil.example/a');
-        $this->flushHeaders()->post('/etalase/circle/lepas')->assertRedirect('/');   // tanpa referer: ke beranda
+        $this->withHeader('referer', 'https://x.test//evil.example/a')->post('/home/circle/lepas')->assertRedirect('/evil.example/a');
+        $this->flushHeaders()->post('/home/circle/lepas')->assertRedirect('/');   // tanpa referer: ke beranda
     }
 }

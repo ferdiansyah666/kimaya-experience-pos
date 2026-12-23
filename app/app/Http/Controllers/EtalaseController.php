@@ -13,6 +13,7 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
@@ -23,13 +24,35 @@ class EtalaseController extends Controller
     // Pembeli memilih cabang dulu (?c=KODE); voucher, Magic Card, dan pesanan mengikuti cabang itu. Bila hanya satu cabang yang berjualan, langsung dipakai.
     public function katalog(Request $request)
     {
+        return Inertia::render('Etalase/Katalog', [...$this->dataKatalog($request), 'booking' => $this->dataBooking($request)]);
+    }
+
+    // Katalog lengkap (halaman publik hanya menampilkan cuplikannya)
+    public function katalogSemua(Request $request)
+    {
+        return Inertia::render('Etalase/SemuaVoucher', $this->dataKatalog($request));
+    }
+
+    // Katalog di dalam area member (tanpa bagian landing)
+    public function katalogMember(Request $request)
+    {
+        return Inertia::render('Etalase/Member/Katalog', [...MemberController::dasar($request->attributes->get('customer')), ...$this->dataKatalog($request)]);
+    }
+
+    private function dataKatalog(Request $request): array
+    {
         // satu query kecil per cabang outlet (kini 8 cabang)
         $cabangs = array_values(array_filter(
             DB::select("SELECT id, code, name FROM branches WHERE kind = 'outlet' AND is_active = 1 ORDER BY name"),
             fn ($b) => $this->voucherDijual($b->id, ' LIMIT 1') || $this->magicCard($b->id)));
         $kode = strtoupper(trim((string) $request->query('c', '')));
-        $pilih = collect($cabangs)->firstWhere('code', $kode) ?? (count($cabangs) === 1 ? $cabangs[0] : null);
-        $q = trim((string) $request->query('q', ''));   // kolom cari di header: nama mengandung kata ini
+        // tanpa ?c= : cabang yang terakhir dipilih di browser ini, lalu cabang member yang sedang masuk
+        $member = $request->session()->get('member_customer_id');
+        $ingat = $request->session()->get('etalase_cabang') ?? ($member ? DB::table('customers')->where('id', $member)->value('branch_id') : null);
+        $pilih = collect($cabangs)->firstWhere('code', $kode) ?? collect($cabangs)->firstWhere('id', $ingat) ?? (count($cabangs) === 1 ? $cabangs[0] : null);
+        if ($kode && $pilih?->code === $kode) {
+            $request->session()->put('etalase_cabang', $pilih->id);
+        }
         $circle = $this->circleAktif($request);
         $produk = [];
         if ($pilih) {
@@ -38,15 +61,11 @@ class EtalaseController extends Controller
                     'harga' => (int) $p->price, 'normal' => $p->normal_price, 'isi' => 'Member', 'masa' => 'Berlaku seumur hidup', 'habis' => $p->stock !== null && $p->stock < 1, 'circle_diskon' => 0];
             }
             foreach ($this->voucherDijual($pilih->id) as $t) {
-                $produk[] = ['id' => "t{$t->id}", 'name' => $t->name, 'category' => $t->category, 'image' => $t->image,
-                    'harga' => (int) $t->sell_price, 'normal' => $t->normal_price, ...$this->kartu($t, $circle)];
-            }
-            if ($q !== '') {
-                $produk = array_values(array_filter($produk, fn ($p) => mb_stripos($p['name'], $q) !== false));
+                $produk[] = $this->kartuProduk($t, $circle);
             }
         }
 
-        return Inertia::render('Etalase/Katalog', ['cabangs' => $cabangs, 'cabang' => $pilih, 'products' => $produk, 'q' => $q]);
+        return ['cabangs' => $cabangs, 'cabang' => $pilih, 'products' => $produk];
     }
 
     // Voucher yang sedang dijual online di cabang ini, langsung dari template (syarat, harga, dan kuota sama dengan yang dipakai saat memesan)
@@ -71,6 +90,12 @@ class EtalaseController extends Controller
             'circle_diskon' => $circle ? Circle::diskon($t, (int) $t->sell_price) : 0];
     }
 
+    private function kartuProduk(object $t, ?string $circle): array
+    {
+        return ['id' => "t{$t->id}", 'name' => $t->name, 'category' => $t->category, 'image' => $t->image,
+            'harga' => (int) $t->sell_price, 'normal' => $t->normal_price, ...$this->kartu($t, $circle)];
+    }
+
     // Kode Circle yang sedang terpasang dan sah (status aktif); null bila tidak ada. Sudah dinilai oleh middleware CircleRef.
     private function circleAktif(Request $request): ?string
     {
@@ -87,12 +112,15 @@ class EtalaseController extends Controller
             if (! $b) {
                 return redirect(Etalase::base() ?: '/');   // tautan tanpa cabang: pilih cabang dulu di katalog
             }
-            $t = collect($this->voucherDijual($b->id))->firstWhere('id', (int) substr($id, 1));
+            $dijual = collect($this->voucherDijual($b->id));
+            $t = $dijual->firstWhere('id', (int) substr($id, 1));
             abort_unless($t, 404);
+            $circle = $this->circleAktif($request);
 
             return Inertia::render('Etalase/Produk', [
                 'p' => ['name' => $t->name, 'category' => $t->category, 'description' => $t->description, 'terms' => null, 'image' => $t->image, 'cabang_code' => $b->code, 'cabang_name' => $b->name, 'rincian' => Voucher::rincian($t)],
-                'variants' => [['id' => $id, 'kind' => 'voucher', 'price' => (int) $t->sell_price, 'normal_price' => $t->normal_price, ...$this->kartu($t, $this->circleAktif($request))]],
+                'variants' => [['id' => $id, 'kind' => 'voucher', 'price' => (int) $t->sell_price, 'normal_price' => $t->normal_price, ...$this->kartu($t, $circle)]],
+                'lain' => $dijual->where('id', '!=', $t->id)->take(4)->map(fn ($x) => $this->kartuProduk($x, $circle))->values(),
             ]);
         }
         $p = DB::selectOne("SELECT p.id, p.name, p.category, p.description, p.terms, p.images, p.branch_id, b.code AS cabang_code, b.name AS cabang_name FROM shop_products p JOIN branches b ON b.id = p.branch_id
@@ -104,6 +132,7 @@ class EtalaseController extends Controller
             'p' => ['name' => $p->name, 'category' => $p->category, 'description' => $p->description, 'terms' => $p->terms, 'image' => json_decode($p->images ?? '[]', true)[0] ?? null, 'cabang_code' => $p->cabang_code, 'cabang_name' => $p->cabang_name, 'rincian' => []],
             'variants' => array_map(fn ($x) => ['id' => "v{$x->variant_id}", 'kind' => 'membership', 'price' => (int) $x->price, 'normal_price' => $x->normal_price, 'isi' => 'Member', 'masa' => 'Berlaku seumur hidup',
                 'habis' => $x->stock !== null && $x->stock < 1, 'circle_diskon' => 0], array_values($v)),
+            'lain' => [],
         ]);
     }
 
@@ -181,6 +210,11 @@ class EtalaseController extends Controller
     // Form permintaan jadwal: isiannya hanya dirangkai jadi pesan WhatsApp ke cabang, tidak disimpan dan tidak mengecek slot
     public function booking(Request $request)
     {
+        return Inertia::render('Etalase/Booking', $this->dataBooking($request));
+    }
+
+    private function dataBooking(Request $request): array
+    {
         $layanan = collect(DB::select('SELECT s.branch_id, s.name, v.duration_min FROM services s JOIN service_variants v ON v.service_id = s.id AND v.is_active = 1 ORDER BY s.name, v.duration_min'))->groupBy('branch_id');
         $pusat = Phone::normalize(Toko::atur()['wa_cs']);
         $cabangs = [];
@@ -191,26 +225,50 @@ class EtalaseController extends Controller
             }
         }
 
-        return Inertia::render('Etalase/Booking', ['cabangs' => $cabangs, 'hariIni' => Voucher::hariIni(), 'nama' => $request->session()->get('member_nama') ?? '']);
+        return ['cabangs' => $cabangs, 'hariIni' => Voucher::hariIni(), 'nama' => $request->session()->get('member_nama') ?? ''];
     }
 
     // ---- klaim voucher lewat link (jenis Promo tautan), tanpa login. Tetap jalan walau Toko Online dimatikan.
 
     public function klaim(Request $request, string $slug)
     {
-        $t = DB::selectOne("SELECT * FROM voucher_templates WHERE claim_slug = ? AND kind = 'link'", [$slug]);
+        $t = DB::selectOne('SELECT * FROM voucher_templates WHERE claim_slug = ?', [$slug]);
         abort_unless($t, 404);
+        $link = $t->kind === 'link';
+        [$beli, $info] = $link ? [[], null] : $this->caraDapat($t);
         // kode hanya tampil di browser yang mengklaim (sesi), jadi halaman boleh dimuat ulang tanpa kodenya hilang
         $kode = $request->session()->get("klaim.{$t->id}");
         $k = $kode ? DB::selectOne("SELECT code, expires_on, recipient_name FROM voucher_codes WHERE code = ? AND template_id = ? AND status <> 'cancelled'", [$kode, $t->id]) : null;
 
         return Inertia::render('Etalase/Klaim', [
             't' => ['slug' => $slug, 'name' => $t->name, 'description' => $t->description, 'isi' => Voucher::isiTeks($t), 'rincian' => Voucher::rincian($t),
-                'masa' => $t->validity_mode === 'date' ? 'Berlaku sampai '.Voucher::tgl($t->valid_until) : "Berlaku {$t->validity_days} hari sejak diklaim".($t->valid_max ? ', paling lambat '.Voucher::tgl($t->valid_max) : ''),
-                'sampai' => Voucher::tgl($t->sale_end_date)],
-            'tutup' => Voucher::tutupKlaim($t),
+                'masa' => $t->validity_mode === 'date' ? 'Berlaku sampai '.Voucher::tgl($t->valid_until) : "Berlaku {$t->validity_days} hari sejak ".(['link' => 'diklaim', 'sold' => 'dibayar'][$t->is_compliment ? '' : $t->kind] ?? 'diterbitkan').($t->valid_max ? ', paling lambat '.Voucher::tgl($t->valid_max) : ''),
+                'harga' => $t->kind === 'sold' && $t->type !== 'gift' && ! $t->is_compliment ? $t->sell_price : null, 'normal_price' => $t->normal_price,
+                'sampai' => $link ? Voucher::tgl($t->sale_end_date) : null],
+            'tutup' => $link ? Voucher::tutupKlaim($t) : $info,
+            'beli' => $beli,
             'kode' => $k ? ['code' => $k->code, 'berlaku' => Voucher::tgl($k->expires_on), 'nama' => $k->recipient_name] : null,
         ]);
+    }
+
+    // Link voucher yang bukan Promo tautan tidak pernah memberi kode gratis: [cabang tempat membelinya online, penjelasan bila tidak bisa dibeli di sini]
+    private function caraDapat(object $t): array
+    {
+        if (! $t->is_active) {
+            return [[], 'Voucher ini sedang tidak aktif.'];
+        }
+        if ($t->is_compliment || $t->kind === 'personal') {
+            return [[], 'Voucher ini diberikan langsung oleh Kimaya, tidak bisa diklaim lewat link. Bila Anda sudah menerima kodenya, tunjukkan ke kasir.'];
+        }
+        if ($t->sell_channel === 'pos') {
+            return [[], 'Voucher ini hanya dijual di kasir cabang Kimaya. Hubungi CS bila ingin bertanya.'];
+        }
+        $h = Voucher::hariIni();
+        $dijual = config('app.toko_aktif') && DB::selectOne('SELECT 1 AS x FROM voucher_templates WHERE id = ? AND '.Voucher::ONLINE_SEMUA_CABANG, [$t->id, $h, $h, $h]);
+        $cabang = $dijual ? DB::select("SELECT code, name FROM branches b WHERE kind = 'outlet' AND is_active = 1
+            AND (? = 1 OR EXISTS (SELECT 1 FROM voucher_template_branches v WHERE v.template_id = ? AND v.branch_id = b.id)) ORDER BY name", [(int) $t->all_branches, $t->id]) : [];
+
+        return [array_map(fn ($b) => ['nama' => $b->name, 'url' => Etalase::base()."/produk/t{$t->id}?c={$b->code}"], $cabang), $cabang ? null : 'Voucher ini sedang tidak dijual.'];
     }
 
     public function klaimSimpan(Request $request, string $slug)
@@ -263,9 +321,25 @@ class EtalaseController extends Controller
         return redirect(Etalase::base()."/pesanan/$token");
     }
 
+    // Bukti transfer dari pembeli. Hanya bahan cek staf: pesanan TIDAK otomatis lunas. Unggah lagi = mengganti yang lama.
+    public function bukti(Request $request, string $token)
+    {
+        $o = DB::selectOne('SELECT id, status, payment_proof FROM shop_orders WHERE token = ?', [$token]);
+        abort_unless($o && in_array($o->status, ['unpaid', 'expired'], true), 404);
+        $request->validate(['bukti' => 'required|file|mimes:jpg,jpeg,png,webp,pdf|max:5120'], [], ['bukti' => 'Bukti transfer']);
+        $path = $request->file('bukti')->store('bukti-transfer', 'local');
+        DB::update('UPDATE shop_orders SET payment_proof = ?, proof_uploaded_at = NOW(), updated_at = NOW() WHERE id = ?', [$path, $o->id]);
+        if ($o->payment_proof) {
+            Storage::disk('local')->delete($o->payment_proof);
+        }
+
+        return back();
+    }
+
     public function pesanan(string $token)
     {
-        $o = DB::selectOne('SELECT id, order_no, buyer_name, status, subtotal, discount_total, unique_code, payable_total, expires_at, sale_id, customer_id, (SELECT a.code FROM affiliates a WHERE a.id = shop_orders.affiliate_id) AS circle_code FROM shop_orders WHERE token = ?', [$token]);
+        $o = DB::selectOne('SELECT id, order_no, buyer_name, status, subtotal, discount_total, unique_code, payable_total, expires_at, sale_id, customer_id, payment_proof IS NOT NULL AS ada_bukti, (SELECT a.code FROM affiliates a WHERE a.id = shop_orders.affiliate_id) AS circle_code,
+            (SELECT b.name FROM branches b WHERE b.id = shop_orders.branch_id) AS cabang FROM shop_orders WHERE token = ?', [$token]);
         abort_unless($o, 404);
         $selesai = $o->status === 'completed';
 

@@ -40,14 +40,14 @@ class HandleInertiaRequests extends Middleware
     {
         return [
             ...parent::share($request),
-            // awalan alamat etalase: '' di domain order, '/etalase' selain itu (lihat Support\Etalase)
+            // awalan alamat etalase: '' di domain order, '/home' selain itu (lihat Support\Etalase)
             'etalaseBase' => Etalase::base($request),
             // kode Circle yang terpasang dari link ?ref= (lihat CircleRef): {code, status: aktif|nonaktif|sendiri}; null = tidak ada
             'circle' => fn () => $request->attributes->get('circle'),
             // nama member yang sedang masuk di etalase (untuk header); null = belum masuk
             'memberNama' => $request->session()->get('member_nama'),
             // nomor WA CS per cabang untuk tombol Hubungi CS di etalase; hanya dihitung untuk request etalase
-            'cs' => fn () => $request->is('etalase', 'etalase/*') || Etalase::host() === $request->getHost() ? Toko::cs() : null,
+            'cs' => fn () => $request->is('home', 'home/*') || Etalase::host() === $request->getHost() ? Toko::cs() : null,
             // teks notifikasi berhasil dari ->with('pesan', ...); null = teks bawaan (lihat Components/Toaster)
             'pesan' => fn () => $request->session()->get('pesan'),
             'auth' => ['user' => $request->user() ? [

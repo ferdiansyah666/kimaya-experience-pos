@@ -37,12 +37,13 @@ use Inertia\Inertia;
 Route::post('/moota/webhook', [MootaController::class, 'webhook'])->middleware(['throttle:120,1', TokoAktif::class]);
 
 // Etalase publik (order.kimayaexperience.com): pembeli tanpa login. Pesan dibatasi laju supaya tidak bisa membanjiri stok.
-// Didaftarkan dua kali: di akar domain ETALASE_HOST (bila diisi) dan di /etalase (lokal; di produksi middleware EtalaseHost mengalihkannya ke domain order).
+// Didaftarkan dua kali: di akar domain ETALASE_HOST (bila diisi) dan di /home (lokal; di produksi middleware EtalaseHost mengalihkannya ke domain order).
 // Grup domain harus paling atas supaya '/' dan 'produk/{id}' di domain order tidak tertimpa rute staf.
 $etalase = function () {
     // Jual-beli (katalog sampai pesanan): mati bila TOKO_AKTIF=false. Area member di bawah tetap jalan.
     Route::middleware(TokoAktif::class)->group(function () {
         Route::get('/', [EtalaseController::class, 'katalog']);
+        Route::get('katalog', [EtalaseController::class, 'katalogSemua']);
         Route::get('produk/{id}', [EtalaseController::class, 'produk'])->where('id', 't?[0-9]+');
         Route::get('checkout', [EtalaseController::class, 'checkout']);
         Route::get('{halaman}', [EtalaseController::class, 'halaman'])->whereIn('halaman', ['tentang-kami', 'syarat-ketentuan', 'kebijakan-privasi', 'kontak']);
@@ -50,6 +51,7 @@ $etalase = function () {
         Route::post('pesan', [EtalaseController::class, 'pesan'])->middleware('throttle:10,1');
         Route::get('pesanan/{token}', [EtalaseController::class, 'pesanan'])->where('token', '[A-Za-z0-9]{40}');
         Route::get('pesanan/{token}/faktur', [EtalaseController::class, 'faktur'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:20,1');
+        Route::post('pesanan/{token}/bukti', [EtalaseController::class, 'bukti'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:10,1');
         Route::post('pesanan/{token}/batal', [EtalaseController::class, 'batal'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:10,1');
         Route::post('circle/lepas', [EtalaseController::class, 'lepasKode'])->middleware('throttle:20,1');
     });
@@ -72,6 +74,7 @@ $etalase = function () {
         Route::post('keluar', [MemberController::class, 'keluar']);
         Route::get('/', [MemberController::class, 'beranda'])->middleware('member');
         Route::middleware('member')->group(function () {
+            Route::get('katalog', [EtalaseController::class, 'katalogMember'])->middleware(TokoAktif::class);
             Route::get('poin', [MemberController::class, 'poin']);
             Route::get('voucher', [MemberController::class, 'voucher']);
             Route::get('pesanan', [MemberController::class, 'pesanan']);
@@ -88,7 +91,9 @@ $etalase = function () {
 if ($host = App\Support\Etalase::host()) {
     Route::domain($host)->middleware(CircleRef::class)->group($etalase);
 }
-Route::prefix('etalase')->middleware(CircleRef::class)->group($etalase);
+Route::prefix('home')->middleware(CircleRef::class)->group($etalase);
+// alamat lama /etalase/... tetap jalan
+Route::get('etalase/{sisa?}', fn () => redirect('/home'.substr(request()->getRequestUri(), strlen('/etalase')), 301))->where('sisa', '.*');
 
 Route::middleware('guest')->group(function () {
     Route::get('/masuk', [AuthController::class, 'form'])->name('login');
@@ -233,6 +238,7 @@ Route::middleware('auth')->group(function () {
         Route::middleware('akses:voucher_lihat')->group(function () {
             Route::get('template', [VoucherController::class, 'template']);
             Route::get('kode', [VoucherController::class, 'kode']);
+            Route::get('template/{id}/detail', [VoucherController::class, 'detailTemplate'])->whereNumber('id');
             Route::get('template/{id}/penerima', [VoucherController::class, 'penerima'])->whereNumber('id');
         });
         Route::middleware('akses:voucher_kelola')->group(function () {
@@ -272,6 +278,7 @@ Route::middleware('auth')->group(function () {
         Route::redirect('/', '/toko/pesanan');
         Route::get('pesanan', [TokoController::class, 'pesanan']);
         Route::get('pesanan/{id}', [TokoController::class, 'pesananShow'])->whereNumber('id');
+        Route::get('pesanan/{id}/bukti', [TokoController::class, 'bukti'])->whereNumber('id');
         Route::post('pesanan/{id}/lunas', [TokoController::class, 'lunas'])->whereNumber('id');
         Route::post('pesanan/{id}/aktifkan', [TokoController::class, 'aktifkan'])->whereNumber('id');
         Route::post('pesanan/{id}/batal', [TokoController::class, 'batal'])->whereNumber('id');

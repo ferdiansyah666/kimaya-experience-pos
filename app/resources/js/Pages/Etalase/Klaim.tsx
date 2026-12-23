@@ -1,40 +1,51 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { InputHp } from '@/Components/InputHp';
-import Qr from '@/Components/Qr';
 import { Field, inputCls } from '@/Components/ui';
-import KartuVoucher from './KartuVoucher';
+import { rp } from '@/lib/format';
+import { Kupon, Terkunci } from './KartuVoucher';
 import EtalaseLayout, { useBase } from './Layout';
+import { IsiKode } from './Member/ui';
 
 type Props = {
-    t: { slug: string; name: string; description: string | null; isi: string; masa: string; sampai: string; rincian: [string, string][] };
-    tutup: string | null;   // alasan tidak bisa diklaim; null = terbuka
+    t: { slug: string; name: string; description: string | null; isi: string; masa: string; sampai: string | null; harga: number | null; normal_price: number | null; rincian: [string, string][] };
+    tutup: string | null;   // alasan tidak bisa diklaim atau dibeli; null = terbuka
+    beli: { nama: string; url: string }[];   // voucher yang dijual online: cabang tempat membelinya
     kode: { code: string; berlaku: string; nama: string } | null;   // sudah diklaim di browser ini
 };
 
-// Halaman link klaim (jenis Promo tautan): isi nama dan HP, kode dan QR langsung tampil. Tanpa login.
-export default function Klaim({ t, tutup, kode }: Props) {
+// Halaman link voucher. Promo tautan: isi nama dan HP, kode dan QR langsung tampil, tanpa login. Dijual: pilih cabang lalu beli. Lainnya: penjelasan cara mendapatkannya.
+export default function Klaim({ t, tutup, beli, kode }: Props) {
     const base = useBase();
     const f = useForm({ name: '', phone: '' });
     const err = f.errors as Record<string, string>;
 
     return (
         <EtalaseLayout>
-            <Head title={`Klaim ${t.name}`} />
-            <div className="mx-auto grid max-w-4xl items-start gap-8 md:grid-cols-[340px_1fr] md:gap-12">
-                <div className="mx-auto aspect-[4/5] w-full max-w-[260px] overflow-hidden rounded-3xl md:max-w-none"><KartuVoucher name={t.name} isi={t.isi} masa={t.masa} /></div>
-                <div>
+            <Head title={t.name} />
+            <div className="mx-auto grid items-start gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-14">
+                <Kupon isi={t.isi} judul={t.name} rincian={[...t.rincian, ['Masa berlaku', t.masa.replace(/^Berlaku /, '')]]}>
+                    {kode ? <IsiKode kode={kode.code} berlaku={kode.berlaku} />
+                        : <Terkunci judul={beli.length ? 'Kode dan QR terbit setelah dibayar' : tutup ? 'Kode belum tersedia di halaman ini' : 'Kode dan QR tampil setelah diklaim'} />}
+                </Kupon>
+                {/* di HP formulir didahulukan; setelah diklaim, kupon berisi kode yang di atas */}
+                <div className={kode ? '' : 'order-first lg:order-none'}>
                     <h1 className="text-[26px] font-semibold leading-tight text-balance lg:text-[32px]">{t.name}</h1>
+                    {t.harga !== null && <p className="mt-2 text-[20px] font-semibold">{rp(t.harga)}{t.normal_price && t.normal_price > t.harga ? <span className="ml-2 text-[15px] font-normal text-mute line-through">{rp(t.normal_price)}</span> : null}</p>}
                     {kode ? (
-                        <section className="mt-5 rounded-3xl bg-white p-6 text-center">
-                            <p className="text-[15px]">Voucher untuk {kode.nama}</p>
-                            <Qr value={kode.code} size={180} className="mx-auto mt-4" />
-                            <div className="mt-4 break-all font-mono text-[24px] font-bold tracking-wider">{kode.code}</div>
-                            <p className="mt-1 text-[14px] text-mute">Berlaku sampai {kode.berlaku}</p>
+                        <section className="mt-5 rounded-3xl bg-white p-6">
+                            <p className="text-[17px] font-semibold">Voucher untuk {kode.nama}</p>
                             <p className="mt-4 text-[14px] text-ink2">Simpan tangkapan layar halaman ini, lalu tunjukkan kodenya ke kasir. Bila Anda member dengan nomor HP yang sama, voucher ini juga ada di akun Anda.</p>
                             <Link href={`${base}/member/voucher`} className="mt-4 inline-block text-[14px] font-medium underline underline-offset-4">Buka akun member</Link>
                         </section>
                     ) : tutup ? (
                         <p role="status" className="mt-5 rounded-2xl bg-warn-tint px-5 py-4 text-[15px]">{tutup}</p>
+                    ) : beli.length ? (
+                        <section className="mt-5 rounded-3xl bg-white p-6">
+                            <h2 className="text-[15px] font-semibold">Beli di cabang mana?</h2>
+                            <ul className="mt-2 divide-y divide-garis">
+                                {beli.map((b) => <li key={b.url}><Link href={b.url} className="flex min-h-[52px] items-center justify-between gap-4 text-[15px] hover:text-pri">{b.nama}<span className="text-[14px] font-semibold text-pri">Beli</span></Link></li>)}
+                            </ul>
+                        </section>
                     ) : (
                         <form onSubmit={(e) => { e.preventDefault(); f.post(`${base}/klaim/${t.slug}`, { preserveScroll: true }); }} className="mt-5 space-y-4 rounded-3xl bg-white p-6">
                             <p className="text-[14px] text-mute">Gratis, bisa diklaim sampai {t.sampai}. Satu nomor HP satu voucher.</p>
@@ -44,9 +55,6 @@ export default function Klaim({ t, tutup, kode }: Props) {
                             <button disabled={f.processing} className="h-12 w-full rounded-full bg-pri text-[15px] font-semibold text-white disabled:opacity-60">{f.processing ? 'Memproses...' : 'Klaim voucher'}</button>
                         </form>
                     )}
-                    <dl className="mt-6 space-y-3 text-[14px]">
-                        {[...t.rincian, ['Masa berlaku', t.masa]].map(([k, v]) => <div key={k} className="grid grid-cols-[130px_1fr] gap-3"><dt className="text-mute">{k}</dt><dd>{v}</dd></div>)}
-                    </dl>
                     {t.description && <p className="mt-5 whitespace-pre-line border-t border-garis pt-5 text-[14px] leading-relaxed text-ink2">{t.description}</p>}
                 </div>
             </div>

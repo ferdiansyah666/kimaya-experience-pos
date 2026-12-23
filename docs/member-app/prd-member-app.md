@@ -209,6 +209,7 @@ Semua voucher diatur di satu halaman **Voucher**. Satu voucher hanya punya satu 
 | Untuk 1 customer | Admin menerbitkan lewat Terbitkan gratis, maksimal 100 kode | Semua | Tidak ada |
 | E-Gift Compliment | CS atau Admin, alasan wajib | Gratis treatment, Gift | Tidak ada |
 
+- **Link voucher:** semua voucher punya link `/klaim/<slug>`, dan halamannya mengikuti jenis. Promo tautan memberi kode. Dijual online menampilkan harga dan pilihan cabang untuk membeli. Hanya kasir, Untuk 1 customer, dan E-Gift Compliment hanya menjelaskan cara mendapatkannya. Link tidak berubah walau nama voucher diganti.
 - **Salin voucher:** membuat voucher baru dari voucher yang ada, nama baru wajib. Untuk memakai isi yang sama dengan jenis lain.
 - **Masa tawar:** Dijual opsional, Promo tautan wajib punya tanggal akhir klaim.
 - **Masa pakai:** jumlah hari (dengan batas paling lambat opsional) atau sampai tanggal tertentu, tidak lebih awal dari akhir jual atau klaim. Hari terakhir masih berlaku, WIB. Perubahan template hanya untuk kode baru.

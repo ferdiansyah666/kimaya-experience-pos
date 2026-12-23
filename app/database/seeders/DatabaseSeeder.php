@@ -192,7 +192,7 @@ class DatabaseSeeder extends Seeder
             ['Disc 20% Body Care', 'percent', 20, 100000, 50000, 60, [[$svc('Body Scrub'), null], [$svc('Signature Body Wrap'), null]], [$sby, $mlg]],
             ['Kompensasi 100K', 'nominal', 100000, null, null, 30, [], []],
         ] as [$nama, $tipe, $nilai, $maks, $harga, $hari, $layanan, $cabang]) {
-            $id = DB::table('voucher_templates')->insertGetId(['name' => $nama, 'type' => $tipe, 'value' => $nilai, 'max_discount' => $maks, 'sell_price' => $harga, 'validity_mode' => 'days', 'validity_days' => $hari,
+            $id = DB::table('voucher_templates')->insertGetId(['name' => $nama, 'claim_slug' => Voucher::slug($nama), 'kind' => $harga === null ? 'personal' : 'sold', 'type' => $tipe, 'value' => $nilai, 'max_discount' => $maks, 'sell_price' => $harga, 'validity_mode' => 'days', 'validity_days' => $hari,
                 'all_branches' => ! $cabang, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
             foreach ($layanan as [$s, $v]) {
                 DB::table('voucher_template_services')->insert(['template_id' => $id, 'service_id' => $s, 'variant_id' => $v]);

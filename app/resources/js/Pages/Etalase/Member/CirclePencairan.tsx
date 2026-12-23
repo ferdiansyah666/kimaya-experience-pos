@@ -30,7 +30,7 @@ export default function CirclePencairan(props: Props) {
     return (
         <Rangka aktif="circle" dasar={props}>
             <Head title="Ajukan pencairan" />
-            <Link href={`${base}/member/circle`} className="mb-2 inline-block text-[13px] text-mute hover:text-pri">&larr; Kimaya Circle</Link>
+            <Link href={`${base}/member/circle`} className="mb-2 inline-block text-[13px] text-mute hover:text-pri">&larr; Kimaya KOL</Link>
             <JudulHalaman judul="Ajukan pencairan" sub="Admin mentransfer manual ke rekeningmu, jumlahnya sama dengan saldo yang diajukan." />
             <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:gap-5">
                 <Kartu className="space-y-4 p-6">

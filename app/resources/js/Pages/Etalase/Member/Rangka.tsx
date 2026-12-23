@@ -1,19 +1,20 @@
 import HubungiCs from '../HubungiCs';
 import { Link, router, usePage } from '@inertiajs/react';
-import { Headset, House, Receipt, SignOut, Star, Ticket, User, Users } from '@phosphor-icons/react';
+import { Handbag, Headset, House, Receipt, SignOut, Star, Ticket, User, Users } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 import EtalaseLayout, { useBase, type TabKey } from '../Layout';
 import { Avatar, Chip } from './ui';
 
-export type Aktif = 'beranda' | 'voucher' | 'poin' | 'pesanan' | 'circle' | 'profil';
+export type Aktif = 'beranda' | 'katalog' | 'voucher' | 'poin' | 'pesanan' | 'circle' | 'profil';
 export type Dasar = { c: { name: string; phone: string | null; memberId: string | null; since: string | null }; voucherAktif: number };
 
 const MENU: { key: Aktif; label: string; path: string; Ikon: typeof House }[] = [
     { key: 'beranda', label: 'Beranda', path: '/member', Ikon: House },
+    { key: 'katalog', label: 'Beli voucher', path: '/member/katalog', Ikon: Handbag },
     { key: 'voucher', label: 'Voucher saya', path: '/member/voucher', Ikon: Ticket },
     { key: 'poin', label: 'Riwayat poin', path: '/member/poin', Ikon: Star },
     { key: 'pesanan', label: 'Pesanan', path: '/member/pesanan', Ikon: Receipt },
-    { key: 'circle', label: 'Kimaya Circle', path: '/member/circle', Ikon: Users },
+    { key: 'circle', label: 'Kimaya KOL', path: '/member/circle', Ikon: Users },
     { key: 'profil', label: 'Profil', path: '/member/profil', Ikon: User },
 ];
 
@@ -21,11 +22,11 @@ const MENU: { key: Aktif; label: string; path: string; Ikon: typeof House }[] = 
 export default function Rangka({ aktif, dasar, children }: { aktif: Aktif; dasar: Dasar; children: ReactNode }) {
     const base = useBase();
     const { c, voucherAktif } = dasar;
-    const tab: TabKey = aktif === 'pesanan' || aktif === 'circle' ? 'profil' : aktif;
+    const tab: TabKey = aktif === 'pesanan' || aktif === 'circle' ? 'profil' : aktif === 'katalog' ? 'toko' : aktif;
     const item = 'flex h-12 items-center gap-3 rounded-full px-[18px] text-[15px]';
 
     return (
-        <EtalaseLayout penuh tanpaFooter tab={tab}>
+        <EtalaseLayout penuh tanpaBanner tab={tab}>
             <div className="mx-auto grid max-w-[1200px] gap-7 px-5 pb-6 pt-5 lg:grid-cols-[272px_minmax(0,1fr)] lg:pb-14 lg:pt-8">
                 <aside className="hidden lg:block">
                     <div className="sticky top-[108px] rounded-3xl bg-white p-3">

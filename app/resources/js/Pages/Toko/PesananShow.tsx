@@ -9,7 +9,7 @@ import { StatusBadge, TokoLayout } from './shared';
 
 type Mutasi = { id: number; amount: number; mutated_at: string; description: string | null };
 type Props = {
-    o: { id: number; order_no: string; buyer_name: string; buyer_phone: string; buyer_birth_date: string | null; status: string; subtotal: number; discount_total: number; unique_code: number; payable_total: number; coupon_code: string | null; created_at: string; expires_at: string; paid_at: string | null; paid_via: string | null; paid_note: string | null; token: string };
+    o: { id: number; order_no: string; buyer_name: string; buyer_phone: string; buyer_birth_date: string | null; status: string; subtotal: number; discount_total: number; unique_code: number; payable_total: number; coupon_code: string | null; created_at: string; expires_at: string; payment_proof: string | null; proof_uploaded_at: string | null; paid_at: string | null; paid_via: string | null; paid_note: string | null; token: string };
     items: { item_name: string; qty: number; price: number; discount: number; kind: string }[];
     kode: { code: string; expires_on: string; status: string; name: string; wa: string | null }[];
     mutasi: (Mutasi & { bank_id: string; moota_id: string }) | null;
@@ -46,7 +46,7 @@ export default function PesananShow(p: Props) {
                     </table></div>
                     <div className="mt-4 ml-auto max-w-[320px] space-y-1 text-[13px]">
                         <div className="flex justify-between"><span className="text-[#5F5F5F]">Sub total</span><b>{rp(o.subtotal)}</b></div>
-                        {o.discount_total > 0 && <div className="flex justify-between"><span className="text-[#5F5F5F]">Diskon{o.coupon_code ? ` (${o.coupon_code})` : p.circle ? ` (Circle ${p.circle.code})` : ''}</span><b>-{rp(o.discount_total)}</b></div>}
+                        {o.discount_total > 0 && <div className="flex justify-between"><span className="text-[#5F5F5F]">Diskon{o.coupon_code ? ` (${o.coupon_code})` : p.circle ? ` (KOL ${p.circle.code})` : ''}</span><b>-{rp(o.discount_total)}</b></div>}
                         <div className="flex justify-between"><span className="text-[#5F5F5F]">Kode unik</span><b>{rp(o.unique_code)}</b></div>
                         <div className="flex justify-between border-t border-[#E4E4E4] pt-1 text-[15px]"><b>Total bayar</b><b>{rp(o.payable_total)}</b></div>
                     </div>
@@ -72,14 +72,14 @@ export default function PesananShow(p: Props) {
                 <aside className="space-y-5">
                     {p.circle && (
                         <section className="rounded-3xl bg-white p-6 text-[13px]">
-                            <h2 className="text-[16px] font-semibold">Kimaya Circle</h2>
+                            <h2 className="text-[16px] font-semibold">Kimaya KOL</h2>
                             <div className="mt-2 space-y-1">
                                 <div className="flex justify-between"><span className="text-[#5F5F5F]">Anggota</span><b>{p.circle.name}</b></div>
                                 <div className="flex justify-between"><span className="text-[#5F5F5F]">Kode</span><b className="font-mono">{p.circle.code}</b></div>
                                 <div className="flex justify-between"><span className="text-[#5F5F5F]">Komisi berlaku</span><b>{rp(p.circle.komisi)}</b></div>
                             </div>
                             {p.circle.sendiri && <div className="mt-3 rounded-xl bg-[#FFF4D6] px-4 py-3 text-[#B7791F]">Nomor HP pembeli sama dengan pemilik kode. Kemungkinan beli sendiri. Cek dulu, bila memang tidak wajar batalkan komisinya.</div>}
-                            {admin && p.circle.komisi > 0 && <button onClick={() => setModal('komisi')} className="mt-3 block w-full rounded-full border border-[#DADADA] py-2 text-center font-semibold">Batalkan komisi Circle</button>}
+                            {admin && p.circle.komisi > 0 && <button onClick={() => setModal('komisi')} className="mt-3 block w-full rounded-full border border-[#DADADA] py-2 text-center font-semibold">Batalkan komisi KOL</button>}
                         </section>
                     )}
                     <section className="rounded-3xl bg-white p-6 text-[13px]">
@@ -99,6 +99,8 @@ export default function PesananShow(p: Props) {
                             <div className="flex justify-between"><span className="text-[#5F5F5F]">Dibayar</span><b>{o.paid_at ? tgl(o.paid_at) : '-'}</b></div>
                             {o.paid_via && <div className="flex justify-between"><span className="text-[#5F5F5F]">Cara</span><b>{o.paid_via === 'moota' ? 'Otomatis (Moota)' : 'Lunas manual'}</b></div>}
                             {o.paid_note && <div className="text-[#5F5F5F]">Catatan: {o.paid_note}</div>}
+                            <div className="flex justify-between"><span className="text-[#5F5F5F]">Bukti transfer</span><b>{o.proof_uploaded_at ? tgl(o.proof_uploaded_at) : 'Belum ada'}</b></div>
+                            {o.payment_proof && <a href={`/toko/pesanan/${o.id}/bukti`} target="_blank" rel="noreferrer" className="mt-2 block rounded-full border border-pri py-2 text-center font-semibold text-pri">Lihat bukti transfer</a>}
                             {p.mutasi && <div className="mt-2 rounded-xl bg-[#F7F7F7] p-3">Mutasi bank {rp(p.mutasi.amount)}<div className="text-[#8C8C8C]">{tgl(p.mutasi.mutated_at)} &middot; ref {p.mutasi.moota_id}</div></div>}
                         </div>
                     </section>
@@ -177,7 +179,7 @@ function BatalKomisi({ p, onClose }: { p: Props; onClose: () => void }) {
     const err = f.errors as Record<string, string>;
 
     return (
-        <Modal title="Batalkan komisi Circle" sub={`Komisi ${rp(p.circle!.komisi)} untuk ${p.circle!.name} dibatalkan. Voucher dan pembayaran pembeli tidak berubah.`} onClose={onClose}>
+        <Modal title="Batalkan komisi KOL" sub={`Komisi ${rp(p.circle!.komisi)} untuk ${p.circle!.name} dibatalkan. Voucher dan pembayaran pembeli tidak berubah.`} onClose={onClose}>
             <form onSubmit={(e) => { e.preventDefault(); f.post(`/toko/pesanan/${p.o.id}/batal-komisi`, { preserveScroll: true, onSuccess: onClose }); }} className="space-y-3">
                 <Field label="Alasan" error={f.errors.note} hint="Contoh: beli sendiri, dikonfirmasi lewat WA."><input className={inputCls} value={f.data.note} onChange={(e) => f.setData('note', e.target.value)} /></Field>
                 {err.order && <div className="text-[12px] text-[#E5483B]">{err.order}</div>}
