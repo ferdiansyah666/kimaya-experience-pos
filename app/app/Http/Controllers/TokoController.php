@@ -13,6 +13,7 @@ use App\Support\Setting;
 use App\Support\Toko;
 use App\Support\Voucher;
 use App\Support\Wa;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -69,8 +70,8 @@ class TokoController extends Controller
             $bind[] = $status;
         }
         if ($q !== '') {
-            // pencarian tanpa angka tidak boleh ikut mencocokkan HP, karena '%%' cocok dengan semua nomor
-            $angka = Phone::cari($q);
+            // pencarian berisi huruf (nama, kode) tidak ikut mencocokkan HP: '%%' cocok dengan semua nomor, dan angka di dalam kode bisa kebetulan ada di nomor orang lain
+            $angka = preg_match('/\pL/u', $q) ? '' : Phone::cari($q);
             $where[] = '(o.order_no LIKE ? OR o.buyer_name LIKE ?'.($angka !== '' ? ' OR o.buyer_phone LIKE ?' : '').')';
             array_push($bind, "%$q%", "%$q%", ...($angka !== '' ? ["%$angka%"] : []));
         }
@@ -168,15 +169,24 @@ class TokoController extends Controller
 
     public function lunas(Request $request, int $id)
     {
-        $o = $this->jaga($request, DB::selectOne('SELECT id, branch_id, payable_total FROM shop_orders WHERE id = ?', [$id]));
-        $d = $request->validate(['note' => 'required|string|min:3|max:255', 'mutation_id' => 'nullable|integer']);
+        $o = $this->jaga($request, DB::selectOne('SELECT id, branch_id, payable_total, created_at FROM shop_orders WHERE id = ?', [$id]));
+        $d = $request->validate(['note' => 'required|string|min:3|max:255', 'mutation_id' => 'nullable|integer', 'paid_at' => 'required_without:mutation_id|nullable|date_format:Y-m-d\TH:i'],
+            ['paid_at.required_without' => 'Isi waktu transfer sesuai mutasi bank.', 'paid_at.date_format' => 'Waktu transfer tidak valid.']);
         // CS dan Admin boleh memasangkan mutasi yang nominalnya beda dari total bayar (keputusan 28 Nov), asal alasannya ditulis jelas.
         // Nominal mutasi dan selisihnya ikut tercatat di audit (Toko::lunas).
-        $m = ! empty($d['mutation_id']) ? DB::selectOne('SELECT amount FROM moota_mutations WHERE id = ?', [$d['mutation_id']]) : null;
+        $m = ! empty($d['mutation_id']) ? DB::selectOne('SELECT amount, mutated_at FROM moota_mutations WHERE id = ?', [$d['mutation_id']]) : null;
         if ($m && (int) $m->amount !== (int) $o->payable_total && mb_strlen(trim($d['note'])) < 10) {
             throw ValidationException::withMessages(['note' => 'Nominal mutasi beda dari total bayar. Tulis alasannya dengan jelas (minimal 10 huruf).']);
         }
-        Toko::lunas($id, ['via' => 'manual', 'user_id' => $request->user()->id, 'note' => $d['note'], 'mutation_id' => $d['mutation_id'] ?? null, 'reference' => 'Lunas manual: '.$d['note']]);
+        // waktu penjualan = waktu transfer di mutasi bank (isian staf dalam WIB; kosong = waktu mutasi yang dipilih)
+        $bayar = ! empty($d['paid_at']) ? Carbon::createFromFormat('Y-m-d\TH:i', $d['paid_at'], Jadwal::TZ)->startOfMinute()->utc() : ($m ? Carbon::parse($m->mutated_at) : now());
+        if (! empty($d['paid_at']) && $bayar->gt(now())) {
+            throw ValidationException::withMessages(['paid_at' => 'Waktu transfer tidak boleh di masa depan.']);
+        }
+        if (! empty($d['paid_at']) && $bayar->lt(Carbon::parse($o->created_at)->startOfMinute())) {
+            throw ValidationException::withMessages(['paid_at' => 'Waktu transfer lebih awal dari pesanan dibuat ('.Jadwal::wib($o->created_at)->format('d/m/Y H.i').' WIB). Periksa lagi mutasinya.']);
+        }
+        Toko::lunas($id, ['paid_at' => $bayar->toDateTimeString(), 'via' => 'manual', 'user_id' => $request->user()->id, 'note' => $d['note'], 'mutation_id' => $d['mutation_id'] ?? null, 'reference' => 'Lunas manual: '.$d['note']]);
 
         return back();
     }
@@ -216,7 +226,7 @@ class TokoController extends Controller
         return Inertia::render('Toko/Produk', [
             'products' => Page::of(
                 "p.id, p.name, p.category, p.is_active, b.name AS branch, (SELECT COUNT(*) FROM shop_variants v WHERE v.product_id = p.id) AS variants, (SELECT MIN(v.price) FROM shop_variants v WHERE v.product_id = p.id AND v.is_active = 1) AS dari",
-                'FROM shop_products p JOIN branches b ON b.id = p.branch_id WHERE p.name LIKE ?'.($cab ? ' AND p.branch_id = ?' : ''), $cab ? ["%$q%", $cab] : ["%$q%"], 'p.sort_order, p.id DESC', (int) $request->query('page', 1),
+                "FROM shop_products p JOIN branches b ON b.id = p.branch_id WHERE EXISTS (SELECT 1 FROM shop_variants v WHERE v.product_id = p.id AND v.kind = 'membership') AND p.name LIKE ?".($cab ? ' AND p.branch_id = ?' : ''), $cab ? ["%$q%", $cab] : ["%$q%"], 'p.sort_order, p.id DESC', (int) $request->query('page', 1),
             ),
             'q' => $q, 'cabang' => $cab, 'branches' => $request->user()->role === 'cs' ? [] : $this->cabangPilihan($request),
         ]);
@@ -229,16 +239,13 @@ class TokoController extends Controller
         if ($p) {
             $this->jaga($request, $p);
         }
-        $items = $id ? DB::select('SELECT v.*, (SELECT COUNT(*) FROM shop_order_items i WHERE i.variant_id = v.id) AS terjual FROM shop_variants v WHERE v.product_id = ? ORDER BY v.id', [$id]) : [];
+        $items = $id ? DB::select('SELECT v.*, (SELECT COUNT(*) FROM shop_order_items i WHERE i.variant_id = v.id) AS terjual FROM shop_variants v WHERE v.product_id = ? AND v.kind = \'membership\' ORDER BY v.is_active DESC, v.id LIMIT 1', [$id]) : [];
         $pilihan = $this->cabangPilihan($request);
 
         return Inertia::render('Toko/ProdukForm', [
             'p' => $p, 'variants' => $items, 'branches' => $pilihan,
             // produk baru: CS cabangnya, Admin cabang yang sedang dipilih di daftar (atau cabang pertama)
             'cabangAwal' => $p ? (int) $p->branch_id : ($this->cab($request) ?? (int) ($pilihan[0]->id ?? 0)),
-            // template beserta cabang berlakunya; browser menyaringnya mengikuti cabang yang dipilih, server memeriksa lagi saat simpan
-            'templates' => array_map(fn ($t) => [...(array) $t, 'branch_ids' => $t->branch_ids ? array_map('intval', explode(',', $t->branch_ids)) : []],
-                DB::select("SELECT t.id, t.name, t.type, t.sell_price, t.validity_mode, t.validity_days, t.valid_until, t.all_branches, (SELECT GROUP_CONCAT(b.branch_id) FROM voucher_template_branches b WHERE b.template_id = t.id) AS branch_ids FROM voucher_templates t WHERE t.is_active = 1 AND t.is_compliment = 0 ORDER BY t.name")),
         ]);
     }
 
@@ -250,11 +257,9 @@ class TokoController extends Controller
             'name' => 'required|string|max:255', 'category' => 'nullable|string|max:60', 'description' => 'nullable|string|max:5000', 'terms' => 'nullable|string|max:5000',
             'is_active' => 'boolean', 'image' => 'nullable|image|max:3072',
             'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')->where('kind', 'outlet')],
-            'variants' => 'required|array|min:1|max:20',
+            // hanya Magic Card: voucher dijual lewat menu Voucher (Dijual di: online)
+            'variants' => 'required|array|size:1',
             'variants.*.id' => 'nullable|integer',
-            'variants.*.kind' => ['required', Rule::in(['voucher', 'membership'])],
-            'variants.*.voucher_template_id' => 'nullable|integer|exists:voucher_templates,id',
-            'variants.*.duration_min' => 'nullable|integer|min:1|max:1440',
             'variants.*.price' => 'required|integer|min:1|max:100000000',          // tanpa pilihan tanpa harga (keputusan PIC)
             'variants.*.normal_price' => 'nullable|integer|min:1|max:100000000',
             'variants.*.stock' => 'nullable|integer|min:0|max:100000',
@@ -264,25 +269,6 @@ class TokoController extends Controller
         $cabang = $u->role === 'cs' ? (int) $u->branch_id : (int) ($d['branch_id'] ?? $lama->branch_id ?? 0);
         if (! $cabang) {
             throw ValidationException::withMessages(['branch_id' => 'Pilih cabang produk ini.']);
-        }
-        foreach ($d['variants'] as $i => $v) {
-            if ($v['kind'] === 'voucher' && empty($v['voucher_template_id'])) {
-                throw ValidationException::withMessages(["variants.$i.voucher_template_id" => 'Pilih template voucher.']);
-            }
-            if ($v['kind'] === 'voucher') {
-                $t = DB::selectOne('SELECT type, all_branches, min_amount, max_amount FROM voucher_templates WHERE id = ? AND is_active = 1 AND is_compliment = 0', [$v['voucher_template_id']]);
-                if (! $t) {
-                    throw ValidationException::withMessages(["variants.$i.voucher_template_id" => 'Template voucher tidak aktif.']);
-                }
-                // gift: harga varian = nominal saldo yang terbit, jadi harus dalam batas template
-                if ($t->type === 'gift' && ($v['price'] < $t->min_amount || $v['price'] > $t->max_amount)) {
-                    throw ValidationException::withMessages(["variants.$i.price" => 'Harga Gift Voucher = nominal saldo, harus antara Rp '.number_format($t->min_amount, 0, ',', '.').' dan Rp '.number_format($t->max_amount, 0, ',', '.').'.']);
-                }
-                // voucher yang dijual di cabang ini harus bisa dipakai di cabang ini
-                if (! $t->all_branches && ! DB::selectOne('SELECT 1 AS x FROM voucher_template_branches WHERE template_id = ? AND branch_id = ?', [$v['voucher_template_id'], $cabang])) {
-                    throw ValidationException::withMessages(["variants.$i.voucher_template_id" => 'Template ini tidak berlaku di cabang produk.']);
-                }
-            }
         }
 
         DB::transaction(function () use ($request, $d, $cabang, &$id) {
@@ -300,15 +286,15 @@ class TokoController extends Controller
                 $id = (int) DB::getPdo()->lastInsertId();
             }
 
-            $ada = array_column(DB::select('SELECT id FROM shop_variants WHERE product_id = ? FOR UPDATE', [$id]), 'id');
+            $ada = array_column(DB::select('SELECT id FROM shop_variants WHERE product_id = ? AND kind = \'membership\' FOR UPDATE', [$id]), 'id');
             $dikirim = [];
             foreach ($d['variants'] as $v) {
-                $baris = [$v['kind'], $v['kind'] === 'voucher' ? $v['voucher_template_id'] : null, $v['duration_min'] ?? null, $v['price'], $v['normal_price'] ?? null, $v['stock'] ?? null, (int) ($v['is_active'] ?? 1)];
+                $baris = [$v['price'], $v['normal_price'] ?? null, $v['stock'] ?? null, (int) ($v['is_active'] ?? 1)];
                 if (! empty($v['id']) && in_array((int) $v['id'], $ada, true)) {
-                    DB::update('UPDATE shop_variants SET kind = ?, voucher_template_id = ?, duration_min = ?, price = ?, normal_price = ?, stock = ?, is_active = ?, updated_at = NOW() WHERE id = ?', [...$baris, $v['id']]);
+                    DB::update('UPDATE shop_variants SET price = ?, normal_price = ?, stock = ?, is_active = ?, updated_at = NOW() WHERE id = ?', [...$baris, $v['id']]);
                     $dikirim[] = (int) $v['id'];
                 } else {
-                    DB::insert('INSERT INTO shop_variants (product_id, kind, voucher_template_id, duration_min, price, normal_price, stock, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())', [$id, ...$baris]);
+                    DB::insert('INSERT INTO shop_variants (product_id, kind, price, normal_price, stock, is_active, created_at, updated_at) VALUES (?, \'membership\', ?, ?, ?, ?, NOW(), NOW())', [$id, ...$baris]);
                 }
             }
             // varian yang dihapus dari form: hapus bila belum pernah terjual, bila sudah pernah jadi nonaktif (FK RESTRICT menjaga riwayat)

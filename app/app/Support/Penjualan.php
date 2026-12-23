@@ -226,7 +226,7 @@ class Penjualan
             }
 
             return $sale;
-        });
+        }, 3);   // dicoba ulang bila saling kunci dengan penjualan voucher berkuota yang bersamaan
     }
 
     // Layanan yang dibayar langsung di kasir otomatis tercatat di Agenda dan tertaut ke faktur. Syarat: ada customer (agenda wajib punya customer)
@@ -451,12 +451,13 @@ class Penjualan
             // dijual hanya di cabang tempat voucher berlaku, selama template aktif, masa berlaku & periode jual belum lewat, dan kuota masih ada.
             // FOR UPDATE: dua kasir yang menjual sisa kuota terakhir bersamaan tidak bisa sama-sama lolos.
             $h = Voucher::hariIni();
-            $v = DB::selectOne('SELECT id, name, type, sell_price, min_amount, max_amount, quota, is_compliment, '.Voucher::TERJUAL.' AS terjual FROM voucher_templates WHERE id = ? AND '.Voucher::SYARAT_JUAL.' FOR UPDATE', [$it['voucher_id'] ?? 0, $h, $h, $h, $cabang]);
+            $v = DB::selectOne('SELECT id, name, type, sell_price, min_amount, max_amount, quota, is_compliment FROM voucher_templates WHERE id = ? AND '.Voucher::SYARAT_JUAL.' FOR UPDATE', [$it['voucher_id'] ?? 0, $h, $h, $h, $cabang]);
             if (! $v) {
                 throw ValidationException::withMessages(["items.$i.voucher_id" => 'Voucher ini tidak bisa dijual di cabang ini (nonaktif atau di luar periode jual).']);
             }
-            if ($v->quota !== null && $v->terjual + $qty > $v->quota) {
-                throw ValidationException::withMessages(["items.$i.qty" => "Kuota {$v->name} tinggal ".max(0, $v->quota - $v->terjual).'.']);
+            $sisa = Voucher::sisaKuota($v);
+            if ($sisa !== null && $qty > $sisa) {
+                throw ValidationException::withMessages(["items.$i.qty" => $sisa ? "Kuota {$v->name} tinggal $sisa, termasuk yang sedang dipesan online." : "Kuota {$v->name} sudah habis."]);
             }
             $harga = (int) $v->sell_price;
             if ($v->type === 'gift') {
@@ -721,7 +722,7 @@ class Penjualan
                     continue;
                 }
                 $v = in_array($kode, array_column($vouchers, 'code'), true)
-                    ? ['id' => null, 'code' => $kode, 'name' => null, 'type' => null, 'value' => null, 'expires_on' => null, 'amount' => 0, 'hangus' => 0, 'balance' => null, 'uses_left' => null, 'error' => 'Kode ini sudah dimasukkan di transaksi ini.', 'pakai' => [], 'unit' => null]
+                    ? ['id' => null, 'code' => $kode, 'name' => null, 'type' => null, 'value' => null, 'expires_on' => null, 'amount' => 0, 'hangus' => 0, 'balance' => null, 'uses_left' => null, 'max_uses' => null, 'error' => 'Kode ini sudah dimasukkan di transaksi ini. Satu transaksi hanya bisa 1 pemakaian, buat transaksi baru untuk jatah berikutnya.', 'pakai' => [], 'unit' => null]
                     : Voucher::cek($kode, $cabang, $sisa, $batas, $ctx['barang'], ((int) ($p['amount'] ?? 0)) ?: null, $ctx['kartu']);
                 $vouchers[] = $v;
                 if (! $v['error']) {

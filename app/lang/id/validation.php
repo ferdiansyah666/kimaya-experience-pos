@@ -71,5 +71,15 @@ return [
         'jadwal' => 'Jadwal layanan', 'selesai' => 'Jam selesai', 'tgl' => 'Tanggal', 'date' => 'Tanggal', 'jam' => 'Jam',
         'cs_id' => 'CS bertugas', 'therapist_id' => 'Terapis', 'customer_id' => 'Customer', 'reason' => 'Alasan', 'note' => 'Catatan',
         'amount' => 'Nominal', 'name' => 'Nama', 'phone' => 'No. HP', 'email' => 'Email', 'password' => 'Kata sandi', 'code' => 'Kode',
+        // tanpa nama di sini, pesan salah menampilkan nama kolom database ("value wajib diisi")
+        'account_name' => 'Nama pemilik rekening', 'account_no' => 'Nomor rekening', 'address' => 'Alamat', 'affiliate_commission_value' => 'Komisi Circle', 'affiliate_discount_value' => 'Diskon Circle',
+        'base_price' => 'Harga', 'birth_date' => 'Tanggal lahir', 'branch_id' => 'Cabang', 'branch_ids' => 'Cabang berlaku', 'category' => 'Kategori', 'commission_value' => 'Nilai komisi', 'cost' => 'Harga modal', 'coupon' => 'Kode kupon',
+        'dari' => 'Tanggal mulai', 'ke' => 'Tanggal akhir', 'description' => 'Deskripsi', 'discount_value' => 'Nilai diskon', 'duration_min' => 'Durasi', 'end' => 'Selesai', 'start' => 'Mulai', 'expire_hours' => 'Batas bayar', 'expires_on' => 'Berlaku sampai',
+        'gender' => 'Jenis kelamin', 'hold_days' => 'Masa tahan komisi', 'image' => 'Foto', 'items' => 'Item', 'login' => 'Nomor HP atau Member ID', 'max_amount' => 'Nominal maksimal', 'max_discount' => 'Maksimal potongan', 'max_uses' => 'Jumlah pemakaian',
+        'method_id' => 'Metode bayar', 'payment_method_id' => 'Metode bayar', 'payments' => 'Pembayaran', 'min_amount' => 'Nominal gift', 'min_order' => 'Minimal belanja', 'min_payout' => 'Minimal pencairan', 'min_stock' => 'Stok minimal', 'min_transaction' => 'Minimal transaksi',
+        'mutation_id' => 'Mutasi bank', 'new_phone' => 'Nomor HP baru', 'normal_price' => 'Harga coret', 'notes' => 'Catatan', 'opening_hours' => 'Jam buka', 'paid_at' => 'Waktu transfer', 'points' => 'Poin', 'price' => 'Harga', 'product_id' => 'Produk', 'products' => 'Produk',
+        'qty' => 'Jumlah', 'quota' => 'Kuota', 'recipient_name' => 'Nama penerima', 'recipient_phone' => 'Nomor HP penerima', 'ref_days' => 'Lama kode diingat', 'role' => 'Peran', 'sale_start_date' => 'Tanggal mulai', 'sale_end_date' => 'Tanggal akhir', 'sell_channel' => 'Tempat jual', 'sell_price' => 'Harga jual',
+        'services' => 'Treatment', 'sku' => 'SKU', 'template_id' => 'Voucher', 'terms' => 'Persetujuan syarat', 'type' => 'Tipe', 'unit' => 'Satuan', 'valid_max' => 'Tanggal paling lambat', 'valid_until' => 'Berlaku sampai', 'validity_days' => 'Masa berlaku', 'value' => 'Nilai', 'variant_id' => 'Durasi', 'variants' => 'Durasi', 'wa_cs' => 'WhatsApp CS',
+        'variants.*.price' => 'Harga', 'variants.*.normal_price' => 'Harga coret', 'variants.*.stock' => 'Stok', 'varian.*.base_price' => 'Harga', 'varian.*.duration_min' => 'Durasi', 'payments.*.amount' => 'Nominal pembayaran', 'payments.*.reference' => 'Referensi pembayaran', 'items.*.qty' => 'Jumlah', 'items.*.price' => 'Harga', 'items.*.therapist_id' => 'Terapis',
     ],
 ];

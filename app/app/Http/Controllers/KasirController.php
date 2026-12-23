@@ -164,7 +164,7 @@ class KasirController extends Controller
 
         return array_map(fn ($t) => [
             'id' => (int) $t->id, 'name' => $t->name, 'type' => $t->type, 'value' => $t->value === null ? null : (int) $t->value, 'max_discount' => $t->max_discount === null ? null : (int) $t->max_discount,
-            'compliment' => (bool) $t->is_compliment, 'price' => (int) $t->sell_price, 'min' => $t->min_amount === null ? null : (int) $t->min_amount, 'max' => $t->max_amount === null ? null : (int) $t->max_amount, 'normal' => $t->normal_price > $t->sell_price ? (int) $t->normal_price : null, 'sisa' => $t->quota === null ? null : (int) $t->quota - (int) $t->terjual, 'layanan' => Voucher::untukTeks(Voucher::syarat($t)), 'masa' => Voucher::masaTeks($t),
+            'compliment' => (bool) $t->is_compliment, 'price' => (int) $t->sell_price, 'min' => $t->min_amount === null ? null : (int) $t->min_amount, 'max' => $t->max_amount === null ? null : (int) $t->max_amount, 'normal' => $t->normal_price > $t->sell_price ? (int) $t->normal_price : null, 'sisa' => $t->quota === null ? null : (int) $t->quota - (int) $t->terjual, 'layanan' => Voucher::untukTeks($s = Voucher::syarat($t)), 'pakai' => Voucher::pakaiTeks($s), 'masa' => Voucher::masaTeks($t),
         ], $rows);
     }
 

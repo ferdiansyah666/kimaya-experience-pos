@@ -22,8 +22,7 @@ class MootaTest extends TestCase
         Carbon::setTestNow('2026-11-27 03:00:00');
         config(['services.moota.secret' => 'rahasia']);
         $tpl = DB::table('voucher_templates')->insertGetId(['name' => 'Free Balinese', 'type' => 'free_treatment', 'sell_price' => 200000, 'validity_mode' => 'days', 'validity_days' => 90, 'all_branches' => 1, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
-        $p = DB::table('shop_products')->insertGetId(['branch_id' => $this->outlet(), 'name' => 'Free Balinese Massage', 'created_at' => now(), 'updated_at' => now()]);
-        $this->v = DB::table('shop_variants')->insertGetId(['product_id' => $p, 'kind' => 'voucher', 'voucher_template_id' => $tpl, 'duration_min' => 60, 'price' => 200000, 'stock' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        $this->v = $this->jualOnline($tpl, 1);
     }
 
     protected function tearDown(): void
@@ -46,7 +45,7 @@ class MootaTest extends TestCase
 
     protected function pesan(): object
     {
-        return Toko::pesan(['name' => 'Budi', 'phone' => '0812-3456-7890', 'items' => [['variant_id' => $this->v, 'qty' => 1]]]);
+        return Toko::pesan(['name' => 'Budi', 'phone' => '0812-3456-7890', 'branch_id' => $this->outlet(), 'items' => [['template_id' => $this->v, 'qty' => 1]]]);
     }
 
     public function test_tanda_tangan_salah_ditolak(): void
@@ -85,13 +84,13 @@ class MootaTest extends TestCase
         $o = $this->pesan();                                   // stok 1 -> 0
         Carbon::setTestNow(now()->addHours(3));
         Toko::kedaluwarsa();                                    // stok kembali 1
-        Toko::pesan(['name' => 'Ani', 'phone' => '081200000009', 'items' => [['variant_id' => $this->v, 'qty' => 1]]]);   // pembeli lain mengambil stok
+        Toko::pesan(['name' => 'Ani', 'phone' => '081200000009', 'branch_id' => $this->outlet(), 'items' => [['template_id' => $this->v, 'qty' => 1]]]);   // pembeli lain mengambil stok
         $this->kirim([$this->mutasi((int) $o->payable_total, 'M9')])->assertOk()->assertJson(['perlu_dicek' => 1]);
 
         $this->assertSame('review', DB::table('shop_orders')->where('id', $o->id)->value('status'));
         $this->assertSame('review', DB::table('moota_mutations')->value('status'));
         $this->assertSame(0, DB::table('sales')->count());
-        $this->assertSame(0, (int) DB::table('shop_variants')->where('id', $this->v)->value('stock'));   // tetap milik pembeli kedua
+        $this->assertSame(0, $this->sisaTpl($this->v));   // tetap milik pembeli kedua
     }
 
     // BCA hanya mengirim tanggal (jam 00:00 WIB): jam faktur tidak boleh 00.00

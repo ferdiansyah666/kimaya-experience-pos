@@ -26,8 +26,7 @@ class TokoTest extends TestCase
         Carbon::setTestNow('2026-11-27 03:00:00');   // 10.00 WIB
         $this->admin = User::factory()->create(['role' => 'admin', 'is_active' => 1]);
         $tpl = DB::table('voucher_templates')->insertGetId(['name' => 'Free Balinese', 'type' => 'free_treatment', 'sell_price' => 200000, 'validity_mode' => 'days', 'validity_days' => 90, 'all_branches' => 1, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
-        $p = DB::table('shop_products')->insertGetId(['branch_id' => $this->outlet(), 'name' => 'Free Balinese Massage', 'created_at' => now(), 'updated_at' => now()]);
-        $this->v60 = DB::table('shop_variants')->insertGetId(['product_id' => $p, 'kind' => 'voucher', 'voucher_template_id' => $tpl, 'duration_min' => 60, 'price' => 200000, 'stock' => 5, 'created_at' => now(), 'updated_at' => now()]);
+        $this->v60 = $this->jualOnline($tpl, 5);
         $m = DB::table('shop_products')->insertGetId(['branch_id' => $this->outlet(), 'name' => 'Magic Card', 'created_at' => now(), 'updated_at' => now()]);
         $this->vMember = DB::table('shop_variants')->insertGetId(['product_id' => $m, 'kind' => 'membership', 'price' => 100000, 'created_at' => now(), 'updated_at' => now()]);
     }
@@ -40,18 +39,18 @@ class TokoTest extends TestCase
 
     protected function pesan(array $o = []): object
     {
-        return Toko::pesan(array_merge(['name' => 'Budi', 'phone' => '0812-3456-7890', 'items' => [['variant_id' => $this->v60, 'qty' => 1]]], $o));
+        return Toko::pesan(array_merge(['name' => 'Budi', 'phone' => '0812-3456-7890', 'branch_id' => $this->outlet(), 'items' => [['template_id' => $this->v60, 'qty' => 1]]], $o));
     }
 
     public function test_pesan_menghitung_total_kode_unik_dan_menahan_stok(): void
     {
-        $o = $this->pesan(['items' => [['variant_id' => $this->v60, 'qty' => 2]]]);
+        $o = $this->pesan(['branch_id' => $this->outlet(), 'items' => [['template_id' => $this->v60, 'qty' => 2]]]);
         $this->assertSame('unpaid', $o->status);
         $this->assertSame('6281234567890', $o->buyer_phone);
         $this->assertSame(400000, (int) $o->subtotal);
         $this->assertGreaterThanOrEqual(1, $o->unique_code);
         $this->assertSame(400000 + $o->unique_code, (int) $o->payable_total);
-        $this->assertSame(3, (int) DB::table('shop_variants')->where('id', $this->v60)->value('stock'));
+        $this->assertSame(3, $this->sisaTpl($this->v60));
         $this->assertSame(1, DB::table('shop_order_items')->where('order_id', $o->id)->count());
     }
 
@@ -59,10 +58,10 @@ class TokoTest extends TestCase
     {
         $this->expectException(ValidationException::class);
         try {
-            $this->pesan(['items' => [['variant_id' => $this->v60, 'qty' => 6]]]);
+            $this->pesan(['branch_id' => $this->outlet(), 'items' => [['template_id' => $this->v60, 'qty' => 6]]]);
         } finally {
             $this->assertSame(0, DB::table('shop_orders')->count());
-            $this->assertSame(5, (int) DB::table('shop_variants')->where('id', $this->v60)->value('stock'));
+            $this->assertSame(5, $this->sisaTpl($this->v60));
         }
     }
 
@@ -84,7 +83,7 @@ class TokoTest extends TestCase
 
     public function test_lunas_membuat_faktur_voucher_dan_pembayaran_sekali_saja(): void
     {
-        $o = $this->pesan(['items' => [['variant_id' => $this->v60, 'qty' => 2]]]);
+        $o = $this->pesan(['branch_id' => $this->outlet(), 'items' => [['template_id' => $this->v60, 'qty' => 2]]]);
         $sale = Toko::lunas($o->id, ['via' => 'moota', 'reference' => 'MT-1']);
         $sale2 = Toko::lunas($o->id, ['via' => 'moota', 'reference' => 'MT-1']);   // webhook ganda
         $this->assertSame($sale, $sale2);
@@ -100,16 +99,29 @@ class TokoTest extends TestCase
         $this->assertSame(0, (int) DB::table('sale_items')->where('sale_id', $sale)->sum('commission_amount'));
     }
 
-    public function test_gift_voucher_online_terbit_dengan_saldo_sebesar_harga_varian(): void
+    public function test_gift_voucher_dan_voucher_kasir_saja_tidak_bisa_dipesan_online(): void
     {
-        $tpl = DB::table('voucher_templates')->insertGetId(['name' => 'Gift Voucher', 'type' => 'gift', 'min_amount' => 100000, 'max_amount' => 1000000, 'validity_mode' => 'days', 'validity_days' => 365, 'all_branches' => 1, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
-        $p = DB::table('shop_products')->insertGetId(['branch_id' => $this->outlet(), 'name' => 'Gift Voucher', 'created_at' => now(), 'updated_at' => now()]);
-        $v = DB::table('shop_variants')->insertGetId(['product_id' => $p, 'kind' => 'voucher', 'voucher_template_id' => $tpl, 'price' => 500000, 'created_at' => now(), 'updated_at' => now()]);
+        $gift = DB::table('voucher_templates')->insertGetId(['name' => 'Gift Voucher', 'type' => 'gift', 'min_amount' => 100000, 'max_amount' => 100000, 'validity_mode' => 'days', 'validity_days' => 365, 'all_branches' => 1, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        $this->jualOnline($gift);
+        DB::table('voucher_templates')->where('id', $this->v60)->update(['sell_channel' => 'pos']);
+        foreach ([$gift, $this->v60] as $t) {
+            try {
+                $this->pesan(['branch_id' => $this->outlet(), 'items' => [['template_id' => $t, 'qty' => 1]]]);
+                $this->fail('seharusnya ditolak');
+            } catch (ValidationException $e) {
+                $this->assertStringContainsString('tidak dijual', $e->getMessage());
+            }
+        }
+    }
 
-        $sale = Toko::lunas($this->pesan(['items' => [['variant_id' => $v, 'qty' => 2]]])->id, ['via' => 'moota', 'reference' => 'MT-G']);
-        $kode = DB::table('voucher_codes')->where('sale_id', $sale)->get();
-        $this->assertCount(2, $kode);
-        $this->assertSame([500000, 500000, 'gift', 500000], [(int) $kode[0]->balance, (int) $kode[0]->price, json_decode($kode[0]->terms, true)['type'], json_decode($kode[0]->terms, true)['value']]);
+    // Harga, isi, dan masa berlaku pesanan yang sudah dibuat tidak berubah saat Admin mengubah template
+    public function test_perubahan_template_tidak_mengubah_pesanan_yang_sudah_ada(): void
+    {
+        $o = $this->pesan();
+        DB::table('voucher_templates')->where('id', $this->v60)->update(['sell_price' => 999000, 'validity_days' => 5]);
+        Toko::lunas($o->id, ['via' => 'moota']);
+        $k = DB::table('voucher_codes')->first();
+        $this->assertSame([200000, '2027-02-25'], [(int) $k->price, $k->expires_on]);
     }
 
     public function test_kode_voucher_tidak_bisa_terbit_dobel_untuk_baris_yang_sama(): void
@@ -123,11 +135,11 @@ class TokoTest extends TestCase
 
     public function test_kedaluwarsa_mengembalikan_stok_tepat_sekali(): void
     {
-        $o = $this->pesan(['items' => [['variant_id' => $this->v60, 'qty' => 2]]]);
+        $o = $this->pesan(['branch_id' => $this->outlet(), 'items' => [['template_id' => $this->v60, 'qty' => 2]]]);
         Carbon::setTestNow(now()->addHours(3));
         $this->assertSame(1, Toko::kedaluwarsa());
         $this->assertSame(0, Toko::kedaluwarsa());   // jalan lagi: tidak ada yang berubah
-        $this->assertSame(5, (int) DB::table('shop_variants')->where('id', $this->v60)->value('stock'));
+        $this->assertSame(5, $this->sisaTpl($this->v60));
         $this->assertSame('expired', DB::table('shop_orders')->where('id', $o->id)->value('status'));
     }
 
@@ -138,7 +150,7 @@ class TokoTest extends TestCase
         Toko::kedaluwarsa();
         $sale = Toko::lunas($o->id, ['via' => 'moota']);
         $this->assertNotNull($sale);
-        $this->assertSame(4, (int) DB::table('shop_variants')->where('id', $this->v60)->value('stock'));   // stok ditahan lagi
+        $this->assertSame(4, $this->sisaTpl($this->v60));   // stok ditahan lagi
     }
 
     public function test_pembayaran_terlambat_ditolak_bila_stok_sudah_habis(): void
@@ -146,7 +158,7 @@ class TokoTest extends TestCase
         $o = $this->pesan();
         Carbon::setTestNow(now()->addHours(3));
         Toko::kedaluwarsa();
-        DB::table('shop_variants')->where('id', $this->v60)->update(['stock' => 0]);
+        $this->pesan(['phone' => '081200000099', 'items' => [['template_id' => $this->v60, 'qty' => 5]]]);   // pembeli lain mengambil sisa kuota
         $this->expectException(ValidationException::class);
         Toko::lunas($o->id, ['via' => 'moota']);
     }
@@ -162,11 +174,11 @@ class TokoTest extends TestCase
             $this->fail('kuota habis harusnya ditolak');
         } catch (ValidationException) {
             $this->assertSame(1, DB::table('shop_orders')->count());   // pesanan kedua dibatalkan seluruhnya
-            $this->assertSame(4, (int) DB::table('shop_variants')->where('id', $this->v60)->value('stock'));
+            $this->assertSame(4, $this->sisaTpl($this->v60));
         }
         Toko::batal($o->id, $this->admin->id);
         $this->assertSame(0, (int) DB::table('shop_coupons')->where('code', 'HEMAT10')->value('used_count'));
-        $this->assertSame(5, (int) DB::table('shop_variants')->where('id', $this->v60)->value('stock'));
+        $this->assertSame(5, $this->sisaTpl($this->v60));
     }
 
     public function test_lunas_manual_wajib_catatan_dan_tercatat_di_audit(): void

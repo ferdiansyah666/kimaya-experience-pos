@@ -1,3 +1,4 @@
+import HubungiCs from '../HubungiCs';
 import { Link, router, usePage } from '@inertiajs/react';
 import { Headset, House, Receipt, SignOut, Star, Ticket, User, Users } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
@@ -19,7 +20,6 @@ const MENU: { key: Aktif; label: string; path: string; Ikon: typeof House }[] = 
 // Rangka semua halaman member. Desktop: panel menu di kiri. Mobile: tab bawah dari EtalaseLayout (Pesanan dan Kimaya Circle ada di bawah tab Profil).
 export default function Rangka({ aktif, dasar, children }: { aktif: Aktif; dasar: Dasar; children: ReactNode }) {
     const base = useBase();
-    const csWa = usePage<{ csWa: string | null }>().props.csWa;
     const { c, voucherAktif } = dasar;
     const tab: TabKey = aktif === 'pesanan' || aktif === 'circle' ? 'profil' : aktif;
     const item = 'flex h-12 items-center gap-3 rounded-full px-[18px] text-[15px]';
@@ -49,7 +49,7 @@ export default function Rangka({ aktif, dasar, children }: { aktif: Aktif; dasar
                             })}
                         </nav>
                         <div className="mx-3 my-2 h-px bg-garis" />
-                        {csWa && <a href={`https://wa.me/${csWa}?text=${encodeURIComponent(`Halo Kimaya, saya ${c.name}.`)}`} target="_blank" rel="noreferrer" className={`${item} h-11 font-medium text-ink2 hover:bg-pri-tint`}><Headset size={22} />Bantuan CS</a>}
+                        <HubungiCs teks={`Halo Kimaya, saya ${c.name}.`} className={`${item} h-11 font-medium text-ink2 hover:bg-pri-tint`}><Headset size={22} />Bantuan CS</HubungiCs>
                         <button onClick={() => router.post(`${base}/member/keluar`)} className={`${item} h-11 w-full font-medium text-bad hover:bg-bad-tint`}><SignOut size={22} />Keluar</button>
                     </div>
                 </aside>

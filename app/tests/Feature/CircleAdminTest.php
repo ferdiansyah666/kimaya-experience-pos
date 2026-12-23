@@ -27,8 +27,7 @@ class CircleAdminTest extends TestCase
         Carbon::setTestNow('2026-12-22 03:00:00');
         $this->admin = User::factory()->create(['role' => 'admin', 'is_active' => 1]);
         $this->tpl = DB::table('voucher_templates')->insertGetId(['name' => 'Free Balinese', 'type' => 'free_treatment', 'sell_price' => 200000, 'validity_mode' => 'days', 'validity_days' => 90, 'all_branches' => 1, 'is_active' => 1, 'affiliate_enabled' => 1, 'created_at' => now(), 'updated_at' => now()]);
-        $p = DB::table('shop_products')->insertGetId(['branch_id' => $this->outlet(), 'name' => 'Free Balinese', 'created_at' => now(), 'updated_at' => now()]);
-        $this->v = DB::table('shop_variants')->insertGetId(['product_id' => $p, 'kind' => 'voucher', 'voucher_template_id' => $this->tpl, 'duration_min' => 60, 'price' => 200000, 'stock' => 50, 'created_at' => now(), 'updated_at' => now()]);
+        $this->v = $this->jualOnline($this->tpl, 50);
         Setting::put('circle', array_merge(Circle::atur(), ['commission_type' => 'percent', 'commission_value' => 10, 'hold_days' => 3, 'min_payout' => 100000]));
         $this->actingAs($this->admin);
     }
@@ -46,7 +45,7 @@ class CircleAdminTest extends TestCase
 
     private function pesananLunas(object $a, string $hp = '081299990000', int $qty = 1): int
     {
-        $o = Toko::pesan(['name' => 'Budi', 'phone' => $hp, 'items' => [['variant_id' => $this->v, 'qty' => $qty]]]);
+        $o = Toko::pesan(['name' => 'Budi', 'phone' => $hp, 'branch_id' => $this->outlet(), 'items' => [['template_id' => $this->v, 'qty' => $qty]]]);
         DB::table('shop_orders')->where('id', $o->id)->update(['affiliate_id' => $a->id]);
         Toko::lunas($o->id, ['via' => 'moota', 'reference' => 'MT-'.$o->id]);
 
@@ -180,14 +179,14 @@ class CircleAdminTest extends TestCase
         $this->get("/toko/pesanan/$oSendiri")->assertInertia(fn (Assert $p) => $p->where('circle.komisi', 0));
         $this->post("/toko/pesanan/$oSendiri/batal-komisi", ['note' => 'Beli sendiri'])->assertSessionHasErrors('order');   // sudah dibatalkan
 
-        $biasa = Toko::pesan(['name' => 'X', 'phone' => '081277770000', 'items' => [['variant_id' => $this->v, 'qty' => 1]]]);
+        $biasa = Toko::pesan(['name' => 'X', 'phone' => '081277770000', 'branch_id' => $this->outlet(), 'items' => [['template_id' => $this->v, 'qty' => 1]]]);
         $this->get("/toko/pesanan/{$biasa->id}")->assertInertia(fn (Assert $p) => $p->where('circle', null));   // tanpa kode Circle
     }
 
     public function test_pencarian_pesanan_dengan_nama_tidak_mencocokkan_semua_nomor_hp(): void
     {
-        $budi = Toko::pesan(['name' => 'Budi Santoso', 'phone' => '081211110000', 'items' => [['variant_id' => $this->v, 'qty' => 1]]]);
-        Toko::pesan(['name' => 'Sari Dewi', 'phone' => '081222220000', 'items' => [['variant_id' => $this->v, 'qty' => 1]]]);
+        $budi = Toko::pesan(['name' => 'Budi Santoso', 'phone' => '081211110000', 'branch_id' => $this->outlet(), 'items' => [['template_id' => $this->v, 'qty' => 1]]]);
+        Toko::pesan(['name' => 'Sari Dewi', 'phone' => '081222220000', 'branch_id' => $this->outlet(), 'items' => [['template_id' => $this->v, 'qty' => 1]]]);
 
         $this->get('/toko/pesanan?q=Budi')->assertInertia(fn (Assert $p) => $p->has('orders.rows', 1)->where('orders.rows.0.id', $budi->id));
         $this->get('/toko/pesanan?q=62812-2222')->assertInertia(fn (Assert $p) => $p->has('orders.rows', 1)->where('orders.rows.0.buyer_name', 'Sari Dewi'));   // dengan angka, HP tetap dicari

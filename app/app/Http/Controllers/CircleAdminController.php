@@ -29,8 +29,8 @@ class CircleAdminController extends Controller
             $bind[] = $status;
         }
         if ($q !== '') {
-            // pencarian tanpa angka tidak boleh ikut mencocokkan HP, karena '%%' cocok dengan semua nomor
-            $angka = Phone::cari($q);
+            // pencarian berisi huruf (nama, kode) tidak ikut mencocokkan HP: '%%' cocok dengan semua nomor, dan angka di dalam kode bisa kebetulan ada di nomor orang lain
+            $angka = preg_match('/\pL/u', $q) ? '' : Phone::cari($q);
             $where[] = '(c.name LIKE ? OR a.code LIKE ?'.($angka !== '' ? ' OR c.phone LIKE ?' : '').')';
             array_push($bind, "%$q%", '%'.strtoupper($q).'%', ...($angka !== '' ? ["%$angka%"] : []));
         }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Support\Circle;
 use App\Support\Etalase;
 use App\Support\Toko;
+use App\Support\Voucher;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -66,21 +67,18 @@ class MemberCircleController extends Controller
         return [now()->toDateTimeString(), $a->id, ...($f === 'semua' ? [] : [$f])];
     }
 
-    // Voucher yang sedang dijual dan ikut Circle, dengan diskon pembeli dan komisi anggota pada harga jualnya. Habis stok atau masa jual lewat tidak ditampilkan.
+    // Voucher yang sedang dijual online dan ikut Circle, dengan diskon pembeli dan komisi anggota pada harga jualnya. Kuota habis atau di luar periode tidak ditampilkan.
     private function voucherDijual(): array
     {
-        $rows = DB::select("SELECT v.price, v.duration_min, v.stock, p.name AS produk, b.name AS cabang, t.*
-            FROM shop_variants v JOIN shop_products p ON p.id = v.product_id JOIN voucher_templates t ON t.id = v.voucher_template_id JOIN branches b ON b.id = p.branch_id
-            WHERE v.is_active = 1 AND v.kind = 'voucher' AND p.is_active = 1 AND t.is_active = 1 AND t.affiliate_enabled = 1 AND b.kind = 'outlet' AND b.is_active = 1
-            ORDER BY p.name, v.duration_min, b.name");
+        $h = Voucher::hariIni();
         $out = [];
-        foreach ($rows as $r) {
-            if (($r->stock !== null && $r->stock < 1) || ! Toko::masa($r)) {
+        foreach (DB::select('SELECT * FROM voucher_templates WHERE affiliate_enabled = 1 AND '.Voucher::ONLINE_SEMUA_CABANG.' ORDER BY name', [$h, $h, $h]) as $t) {
+            if (Voucher::sisaKuota($t) === 0) {
                 continue;
             }
-            $diskon = Circle::diskon($r, (int) $r->price);
-            $out[] = ['name' => $r->produk.($r->duration_min ? " {$r->duration_min} menit" : ''), 'cabang' => $r->cabang, 'harga' => (int) $r->price, 'diskon' => $diskon,
-                'komisi' => Circle::komisiNilai($r, (int) $r->price - $diskon, 1)[0]];
+            $harga = (int) $t->sell_price;
+            $diskon = Circle::diskon($t, $harga);
+            $out[] = ['name' => $t->name, 'cabang' => ucfirst(Voucher::cabangTeks(Voucher::syarat($t))), 'harga' => $harga, 'diskon' => $diskon, 'komisi' => Circle::komisiNilai($t, $harga - $diskon, 1)[0]];
         }
 
         return $out;

@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Versi | 1.0 (draf untuk PIC) |
-| Tanggal | 22 Desember 2026 |
-| Status | Draf. Keputusan sudah disepakati dengan product owner, pertanyaan terbuka ada di bagian 12 |
+| Versi | 1.1 (jenis voucher dan jawaban pertanyaan) |
+| Tanggal | 23 Desember 2026 |
+| Status | Disepakati dengan product owner. Pertanyaan bagian 12 sudah terjawab |
 | Melengkapi | `prd.md` di akar proyek (PRD Kimaya Experience POS v1.1) |
 | Stack | Satu aplikasi dengan POS: Laravel + Inertia (React) + Tailwind, MySQL, raw SQL query |
 
@@ -39,6 +39,7 @@ PRD POS v1.1 mengecualikan member app dan login customer, tetapi Toko Online (M1
 | A5 | Voucher Saya dan Pesanan | Daftar kode voucher, QR, status, riwayat pesanan | Ada |
 | A6 | Booking via WhatsApp | Form permintaan jadwal (layanan, cabang, tanggal, jam pilihan), lalu dialihkan ke WA cabang | Baru |
 | A7 | Kimaya Circle | Kode dan link referral, komisi, saldo, pencairan | Baru |
+| A8 | Jenis Voucher | Satu halaman Voucher untuk semua: Dijual, Promo tautan, Untuk 1 customer, E-Gift Compliment | Sudah dikoding |
 
 ### 2.2 Tidak masuk (sengaja dibuang)
 Tier member, booking yang tersimpan di sistem atau cek slot, payment gateway, Moota, unggah bukti transfer, tukar poin menjadi voucher, halaman cek poin tanpa login, perhitungan pajak komisi, refund otomatis.
@@ -79,11 +80,11 @@ CS terkunci ke cabangnya. Pesanan online dimiliki satu cabang outlet (`shop_orde
 
 ### A1. Landing dan Katalog
 - Katalog dikelompokkan **per cabang** (sudah begitu di kode): pembeli memilih cabang dulu, hanya cabang outlet yang punya produk aktif. Satu pesanan hanya untuk satu cabang.
-- Kartu produk (`shop_products`): foto sampul, kategori, nama, harga "Mulai" dari varian aktif termurah, harga coret dan badge hemat bila ada. Kartu tidak memuat tanggal berlaku.
-- Pencarian nama produk ada di header. Filter kategori memakai kolom `category` yang sudah ada (usulan, teks bebas).
-- Hanya produk aktif dengan minimal satu varian aktif yang tampil. Varian (`shop_variants`) berupa durasi (mis. 60 menit, 90 menit), kosong untuk voucher nominal dan Magic Card. Stok kosong tampil "Habis".
-- Masa berlaku tampil per varian: "Berlaku sampai 31 Jul 2027" (template mode tanggal), "Berlaku 90 hari sejak dibayar" (mode hari), "Berlaku seumur hidup" (Magic Card).
-- Halaman detail = satu `voucher_templates`: nama, jenis (type + value), harga jual dan coret, minimal transaksi, masa berlaku, periode jual, sisa kuota, berlaku di cabang/layanan/produk, syarat (`description`). Gambar di kiri halaman detail adalah kartu voucher yang digambar dari data template, bukan foto. Template tidak punya kategori (lihat Q11).
+- Kartu voucher diambil langsung dari template voucher berjenis Dijual yang "Dijual di" Kasir + online atau Hanya online: kartu otomatis dari data template (atau foto bila diunggah), kategori, nama, harga, harga coret, dan badge hemat. Halaman Produk Toko Online hanya untuk Magic Card (`shop_products`).
+- Pencarian nama produk ada di header. Filter kategori memakai `voucher_templates.category` (teks bebas, satu kategori per voucher).
+- Hanya voucher aktif, dalam periode jual, dan berlaku di cabang yang dipilih yang tampil. Kuota habis tampil "Habis". Template hasil impor Zenwel tidak pernah tampil.
+- Masa berlaku tampil per voucher: "Berlaku sampai 31 Jul 2027" (template mode tanggal), "Berlaku 90 hari sejak dibayar" (mode hari), "Berlaku seumur hidup" (Magic Card).
+- Halaman detail = satu `voucher_templates`: nama, jenis (type + value), harga jual dan coret, minimal transaksi, masa berlaku, periode jual, sisa kuota, berlaku di cabang/layanan/produk, syarat (`description`). Gambar di kiri adalah kartu voucher otomatis dari data template, atau foto bila Admin mengunggahnya.
 - Voucher unggulan belum ada di sistem. Usulan tanpa kolom baru: beberapa produk pertama menurut `sort_order`.
 - Daftar cabang: nama, alamat, telepon, jam buka (teks bebas) dari tabel `branches`. Tidak ada foto cabang di database.
 - Halaman info: Tentang Kami, Syarat dan Ketentuan, Kebijakan Privasi, Kontak.
@@ -91,7 +92,7 @@ CS terkunci ke cabangnya. Pesanan online dimiliki satu cabang outlet (`shop_orde
 - Tidak ada kode produk dan tidak ada poin benefit di halaman produk (ketentuan PIC 27 Nov).
 
 ### A2. Checkout dan Pembayaran
-**Alur pembeli:** katalog, pilih voucher dan varian, keranjang, checkout, layar bayar, transfer, halaman status, kode voucher terbit setelah lunas.
+**Alur pembeli:** katalog, pilih cabang dan voucher, keranjang, checkout, layar bayar, transfer, halaman status, kode voucher terbit setelah lunas.
 
 **Checkout:**
 - Pembeli mengisi nama dan nomor HP (wajib, dinormalisasi ke format 62...). Tanggal lahir wajib bila membeli Magic Card.
@@ -99,10 +100,11 @@ CS terkunci ke cabangnya. Pesanan online dimiliki satu cabang outlet (`shop_orde
 - Bila pembeli login dan berstatus member, tersedia opsi **Pakai poin** (lihat A4).
 - Sistem menghitung total di server: subtotal, diskon, poin, kode unik, total yang harus ditransfer.
 
-**Layar bayar:** rekening tujuan, nominal persis (sudah termasuk kode unik), batas waktu, tombol salin, dan tombol "Saya sudah transfer, hubungi CS" yang membuka WhatsApp CS dengan pesan terisi (nomor pesanan, nominal, nama). Tidak ada unggah bukti transfer dan tidak ada gambar yang disimpan.
+**Layar bayar:** rekening tujuan, nominal persis (sudah termasuk kode unik), batas waktu, tombol salin, dan tombol "Saya sudah transfer, hubungi CS" yang membuka pilihan cabang, lalu WhatsApp CS cabang itu dengan pesan terisi (nomor pesanan, nominal, nama). Tidak ada unggah bukti transfer dan tidak ada gambar yang disimpan.
 
 **Konfirmasi lunas (manual):**
 - CS atau Admin mencocokkan nominal unik dengan mutasi rekening, lalu menandai pesanan lunas.
+- Wajib mengisi **waktu transfer** sesuai mutasi bank (WIB, tidak boleh sebelum pesanan dibuat atau di masa depan). Waktu ini menjadi waktu penjualan. Bila tanggalnya sudah di-settle, penjualan jatuh ke waktu pelunasan.
 - Wajib mengisi referensi mutasi bank (tanggal, nominal, nama pengirim). Tercatat di audit log: siapa dan kapan.
 - Setelah lunas, sistem dalam satu transaksi database membuat faktur, pembayaran, dan menerbitkan kode voucher.
 - Halaman status pesanan beralamat token acak panjang (40 karakter), berisi kode voucher, QR, masa berlaku, cabang berlaku, syarat, dan faktur.
@@ -125,9 +127,9 @@ CS terkunci ke cabangnya. Pesanan online dimiliki satu cabang outlet (`shop_orde
 - Daftar dengan nama, nomor HP, email, dan sandi. Alternatif: masuk dengan Google, lalu melengkapi data (HP wajib).
 - Masuk dengan email atau HP dan sandi. Sesi member terpisah dari login staf.
 - Data akun masuk ke tabel customer POS. Nomor HP unik dan dinormalisasi.
-- **Gabung dengan customer yang sudah ada:** bila HP sudah ada di customer POS, akun tersambung ke customer itu, bukan membuat duplikat. Syarat verifikasi kepemilikan HP belum diputuskan (lihat bagian 12).
+- **Gabung dengan customer yang sudah ada:** bila HP sudah ada di customer POS, akun tersambung ke customer itu, bukan membuat duplikat. Verifikasinya memakai HP dan tanggal lahir yang cocok, tanpa OTP.
 - Profil: data diri hanya ditampilkan (nama, email, HP, tanggal lahir, member sejak). Perubahan lewat CS karena HP + tanggal lahir menghubungkan akun ke data kasir (sesuai kode sekarang). Ganti sandi mandiri belum ada.
-- Lupa sandi: tautan WhatsApp ke CS, belum ada reset otomatis.
+- Lupa sandi: tautan WhatsApp ke CS (pilih cabang), belum ada reset otomatis.
 - Riwayat pesanan akun juga memuat pesanan yang HP pembelinya sama dengan HP akun, jadi pesanan lama tanpa login ikut tampil (sesuai kode sekarang).
 
 ### A4. Poin
@@ -144,18 +146,19 @@ CS terkunci ke cabangnya. Pesanan online dimiliki satu cabang outlet (`shop_orde
 ### A5. Voucher Saya dan Pesanan
 - **Voucher saya:** daftar kode voucher milik akun, dengan QR, status (aktif, terpakai, kedaluwarsa, dibatalkan), dan masa berlaku.
 - **Pesanan:** riwayat pesanan akun dengan status dan tautan ke halaman pesanan.
-- Pesanan lama yang dibuat tanpa login belum tentu muncul di akun (lihat bagian 12).
+- Pesanan lama tanpa login muncul di akun bila HP pembelinya sama.
+- Voucher yang bisa dipakai beberapa kali menampilkan sisa, misalnya "Sisa 3 dari 5".
 
 ### A6. Booking via WhatsApp (form permintaan jadwal)
 **Alur:** pilih cabang, pilih layanan dan durasi (layanan dimiliki tiap cabang), pilih **tanggal** dan **jam pilihan**, isi nama dan catatan opsional, tekan "Kirim Permintaan via WhatsApp", lalu dialihkan ke `wa.me/<nomor WA cabang>?text=<pesan terisi>`.
 - Ini **permintaan jadwal, bukan booking pasti**. Layar dan pesan menyebut bahwa CS cabang akan mengonfirmasi atau menawarkan jam lain.
-- Layanan tampil per kategori (`service_categories`), durasi dari `service_variants`. Nama layanan boleh sama di beberapa cabang.
-- Tanggal tidak boleh di masa lalu. Batas minimum (hari ini atau mulai besok) diatur Admin (usulan). Jam buka cabang (`branches.opening_hours`) berupa teks bebas sehingga tidak bisa membatasi jam otomatis. Usulan: pilihan jam tiap 30 menit atau input teks.
+- Layanan tampil dengan durasinya dari `service_variants`. Ada pilihan "Belum tahu, minta saran CS". Nama layanan boleh sama di beberapa cabang.
+- Tanggal tidak boleh di masa lalu. Paling cepat hari ini. Jam buka cabang (`branches.opening_hours`) berupa teks bebas, jadi ditampilkan sebagai petunjuk, pelanggan mengisi jam yang diinginkan, dan CS yang memastikan.
 - Isian: layanan, durasi, cabang, tanggal, jam pilihan, nama (terisi otomatis bila login), catatan (alergi, preferensi terapis).
-- Isi pesan dari template yang diatur Admin di Pengaturan WA, memuat semua isian di atas.
+- Isi pesan tetap di kode dan memuat semua isian di atas. Bisa dipindah ke Pengaturan WA bila Admin perlu mengubahnya.
 - Tidak wajib login.
 - Sistem **tidak menyimpan booking dan tidak mengecek slot**. CS cabang membalas dan membuat agenda manual di POS (M4).
-- Nomor WA per cabang belum ada di data cabang (hanya kolom `phone`), perlu diputuskan (lihat bagian 12).
+- Nomor WA cabang = kolom `phone` di data cabang. Cabang tanpa nomor memakai nomor pusat (`wa_cs`).
 
 ### A7. Kimaya Circle
 **Status keanggotaan Circle:** `belum daftar` → `diajukan` → `aktif` (atau `ditolak`, `ditangguhkan`).
@@ -196,6 +199,26 @@ CS terkunci ke cabangnya. Pesanan online dimiliki satu cabang outlet (`shop_orde
 
 **Laporan:** tab Circle di menu Komisi dan Analitik (per anggota Circle, rincian per pesanan, ekspor CSV). CS tidak melihat nilai atau persen komisi. Pajak komisi tidak dihitung di sistem.
 
+### A8. Jenis Voucher
+Semua voucher diatur di satu halaman **Voucher**. Satu voucher hanya punya satu jenis, dan setiap jenis tetap menghasilkan kode.
+
+| Jenis | Cara dapat | Tipe | Kuota |
+|---|---|---|---|
+| Dijual | Dibeli. "Dijual di": Kasir + online, Hanya online, atau Hanya kasir | Semua. Gift hanya di kasir | Opsional, satu kuota gabungan kasir dan online |
+| Promo tautan | Klaim lewat link `/klaim/<slug>`: isi nama dan HP, tanpa login, kode dan QR langsung tampil | Nominal, Persen, Gratis treatment | Wajib, satu nomor HP satu kode |
+| Untuk 1 customer | Admin menerbitkan lewat Terbitkan gratis, maksimal 100 kode | Semua | Tidak ada |
+| E-Gift Compliment | CS atau Admin, alasan wajib | Gratis treatment, Gift | Tidak ada |
+
+- **Salin voucher:** membuat voucher baru dari voucher yang ada, nama baru wajib. Untuk memakai isi yang sama dengan jenis lain.
+- **Masa tawar:** Dijual opsional, Promo tautan wajib punya tanggal akhir klaim.
+- **Masa pakai:** jumlah hari (dengan batas paling lambat opsional) atau sampai tanggal tertentu, tidak lebih awal dari akhir jual atau klaim. Hari terakhir masih berlaku, WIB. Perubahan template hanya untuk kode baru.
+- **Pemakaian:** Admin menentukan berapa kali (bawaan 1, Gift memakai saldo), dengan pilihan maksimal 1x per bulan kalender. Satu transaksi memakai satu jatah per kode. Void mengembalikan jatah.
+- **Kuota:** pesanan online yang belum dibayar menahan kuota, dilepas saat kedaluwarsa atau batal. Penjualan yang dibatalkan mengembalikan kuota. Kode klaim yang dibatalkan tidak mengembalikan kuota, dan nomor HP itu tidak bisa klaim lagi.
+- **Link klaim:** percobaan klaim dibatasi. Menonaktifkan voucher menutup link, kode yang sudah diklaim tetap berlaku.
+- **Harga:** satu harga untuk kasir dan online. Perubahan harga tidak mengubah pesanan yang sudah dibuat.
+- **Data lama:** kode yang sudah terbit tidak berubah. Template dengan varian online menjadi Kasir + online, yang berharga menjadi Hanya kasir, yang tanpa harga menjadi Untuk 1 customer. Perbedaan harga kasir dan online dicek dulu dengan `php artisan voucher:cek-online`.
+- **Notifikasi:** semua pesan berhasil dan gagal muncul dari pojok kanan atas, pesan gagal menyebut sebab dan apa yang harus dilakukan.
+
 ---
 
 ## 5. Aturan Bisnis Utama
@@ -226,7 +249,10 @@ Catatan penamaan: fitur ini bernama **Kimaya Circle** dan penggunanya disebut **
 | `commission_rules` | penerima baru `affiliate`, cakupan voucher |
 | `shop_orders` (kolom baru) | affiliate_id, poin yang dipakai |
 | `point_ledger` | dipakai ulang (mutasi kunci dan kembalikan) |
-| `branches` | nomor WA per cabang, bila diputuskan terpisah dari `phone` |
+| `branches` | tidak berubah, `phone` dipakai sebagai nomor WA cabang |
+| `voucher_templates` (kolom baru, A8) | kind, sell_channel, claim_slug, category, image, max_uses, once_per_month, valid_max |
+| `voucher_codes` (kolom baru, A8) | claim_phone (unik per template) |
+| `shop_order_items` | variant_id boleh kosong; baris voucher memakai voucher_template_id |
 | Pengaturan | masa tahan komisi, minimal pencairan, diskon dan komisi global Circle |
 
 ---
@@ -543,22 +569,24 @@ erDiagram
 - Tidak ada refund setelah lunas, kecuali kesalahan sistem atau transfer ganda.
 - Pajak komisi tidak dibuat di sistem.
 
-**Pertanyaan terbuka:**
-- Q1. **Nominal minimal pencairan** dan nilai komisi serta diskon bawaan (PIC).
-- Q2. **Verifikasi HP saat menggabung akun** ke customer POS yang sudah ada: apakah wajib (mis. kode lewat WhatsApp), atau cukup HP sama? Tanpa verifikasi, orang lain bisa mengklaim data customer.
-- Q3. **Pesanan lama tanpa login:** apakah otomatis muncul di akun baru dengan HP yang sama?
-- Q4. **Booking via WA (terjawab 22 Des):** form permintaan dengan tanggal dan jam pilihan, tidak wajib login. Sisa yang perlu diputuskan: batas minimum tanggal (hari ini atau mulai besok) dan rentang jam pilihan per cabang.
-- Q5. **Nomor WA per cabang:** kolom `phone` yang ada sudah nomor WA aktif, atau perlu kolom terpisah?
-- Q6. **Waktu penjualan faktur online:** waktu staf menandai lunas, atau waktu transfer yang diisi staf dari mutasi bank?
-- Q7. **Masa berlaku pesanan sebelum kedaluwarsa** dan kebijakan transfer yang datang terlambat.
-- Q8. **Rekening penampung** pembayaran online: satu rekening pusat atau per cabang? Pendapatan dicatat ke cabang pemilik pesanan (sesuai kode sekarang).
-- Q12. **WhatsApp CS di halaman bayar:** tombol "Saya sudah transfer, kabari CS" memakai satu nomor pusat (pengaturan `wa_cs`). Tetap satu nomor, atau nomor CS cabang pemilik pesanan?
-- Q13. **Kelipatan penukaran poin di checkout:** A4 sudah menetapkan poin dikunci saat pesanan dibuat dan dikembalikan bila batal atau kedaluwarsa. Yang belum: boleh berapa saja kelipatan 250 poin, atau ada batas maksimal per pesanan?
-- Q14. **Pengajuan Circle yang ditolak:** boleh mengajukan ulang atau tidak? Apakah ada catatan penolakan yang tampil ke anggota (sekarang hanya pencairan yang punya catatan)?
-- Q15. **Anggota yang ditangguhkan:** apakah saldo yang sudah ada boleh tetap dicairkan, atau ikut dibekukan sampai Admin mengaktifkan lagi?
-- Q16. **Lama kode referral diingat browser:** berapa hari link `?ref=` tetap berlaku setelah pembeli membukanya (mis. 7 atau 30 hari)? Bila pembeli memakai kode lain atau menghapusnya, kode yang terakhir menang.
-- Q11. **Kategori dan harga voucher:** visual voucher di halaman detail digambar dari data template (tanpa foto). `voucher_templates` tidak punya kategori, dan harga jual ada di `sell_price` (template) serta `shop_variants.price` (Toko Online). Kategori tetap lewat `shop_products.category` atau dihapus? Harga mana yang dipakai?
-- Q10. **Nomor HP anggota Circle sama dengan pembeli:** ditolak otomatis atau hanya diberi peringatan ke staf?
+**Terjawab (23 Des):**
+| No | Hal | Keputusan |
+|---|---|---|
+| Q1 | Minimal pencairan, komisi, diskon bawaan | Diatur Admin di Pengaturan Circle. Bawaan minimal cair Rp100.000 dan masa tahan 3 hari |
+| Q2 | Verifikasi HP saat gabung akun | Tetap seperti sekarang: HP dan tanggal lahir harus cocok, tanpa OTP |
+| Q3 | Pesanan lama tanpa login | Otomatis muncul di akun dengan HP yang sama |
+| Q4 | Tanggal dan jam booking | Mulai hari ini, jam diisi pelanggan, dipastikan CS |
+| Q5 | Nomor WA cabang | Memakai kolom `phone` cabang |
+| Q6 | Waktu penjualan faktur online | Waktu transfer di mutasi bank, diisi staf |
+| Q7 | Batas bayar dan transfer terlambat | Seperti sekarang: bawaan 2 jam, pesanan terlambat masih bisa dilunasi bila kuota ada |
+| Q8 | Rekening penampung | Satu rekening pusat |
+| Q10 | HP anggota Circle sama dengan pembeli | Hanya peringatan ke staf |
+| Q11 | Kategori dan harga voucher | Keduanya di template voucher |
+| Q12 | WhatsApp CS | Pembeli memilih cabang yang dihubungi |
+| Q13 | Penukaran poin | Bebas kelipatan 250 poin |
+| Q14 | Pengajuan Circle ditolak | Boleh mengajukan lagi |
+| Q15 | Anggota ditangguhkan | Tidak bisa mencairkan saldo sampai aktif lagi |
+| Q16 | Lama kode referral diingat | 40 hari |
 
 ---
 

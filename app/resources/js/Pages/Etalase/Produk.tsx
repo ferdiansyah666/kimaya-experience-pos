@@ -1,10 +1,11 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 import { rp } from '@/lib/format';
+import KartuVoucher from './KartuVoucher';
 import EtalaseLayout, { keranjang, useBase } from './Layout';
 
-type V = { id: number; kind: 'voucher' | 'membership'; duration_min: number | null; price: number; normal_price: number | null; masa: string; habis: boolean; circle_diskon: number };
-type Props = { p: { id: number; name: string; category: string | null; description: string | null; terms: string | null; images: string | null; cabang_code: string; cabang_name: string }; variants: V[] };
+type V = { id: string; kind: 'voucher' | 'membership'; isi: string; price: number; normal_price: number | null; masa: string; habis: boolean; circle_diskon: number };
+type Props = { p: { name: string; category: string | null; description: string | null; terms: string | null; image: string | null; rincian: [string, string][]; cabang_code: string; cabang_name: string }; variants: V[] };
 
 const CENTANG = 'm4.5 10.5 3.5 3.5 7.5-8';
 const Centang = () => <svg aria-hidden viewBox="0 0 20 20" className="mt-0.5 size-4 shrink-0 text-pri"><path d={CENTANG} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
@@ -13,9 +14,8 @@ const Centang = () => <svg aria-hidden viewBox="0 0 20 20" className="mt-0.5 siz
 export default function Produk({ p, variants }: Props) {
     const base = useBase();
     // jumlah awal = isi keranjang untuk produk ini, jadi pembeli melihat yang sudah dipilih sebelumnya
-    const [qty, setQty] = useState<Record<number, number>>(() => { const k = keranjang.baca(); return Object.fromEntries(variants.filter((v) => k[v.id]).map((v) => [v.id, k[v.id]])); });
+    const [qty, setQty] = useState<Record<string, number>>(() => { const k = keranjang.baca(); return Object.fromEntries(variants.filter((v) => k[v.id]).map((v) => [v.id, k[v.id]])); });
     const [masuk, setMasuk] = useState(false);
-    const cover = p.images ? (JSON.parse(p.images) as string[])[0] : null;
     // harga yang dibayar per voucher setelah Diskon Circle (0 bila tidak ada kode atau voucher tidak ikut); harga resmi tetap dihitung ulang server saat checkout
     const bayar = (v: V) => v.price - v.circle_diskon;
     const total = variants.reduce((s, v) => s + (qty[v.id] ?? 0) * bayar(v), 0);
@@ -29,12 +29,12 @@ export default function Produk({ p, variants }: Props) {
     const simpan = () => {
         const k = { ...keranjang.baca() };
         for (const v of variants) delete k[v.id];
-        for (const [id, q] of Object.entries(qty)) if (q > 0) k[Number(id)] = q;
-        keranjang.simpan(k);
+        for (const [id, q] of Object.entries(qty)) if (q > 0) k[id] = q;
+        keranjang.simpan(k, p.cabang_code);
         return k;
     };
     const tambah = () => { simpan(); setMasuk(true); };
-    const beli = () => router.visit(`${base}/checkout?i=${keranjang.query(simpan())}`);
+    const beli = () => router.visit(`${base}/checkout?${keranjang.query(simpan())}`);
 
     return (
         <EtalaseLayout>
@@ -47,7 +47,7 @@ export default function Produk({ p, variants }: Props) {
 
             <div className="mt-6 grid gap-8 pb-24 md:grid-cols-2 md:gap-14 md:pb-0">
                 <div className="aspect-[4/5] overflow-hidden rounded-2xl bg-pri-tint">
-                    {cover ? <img src={cover} alt={p.name} className="size-full object-cover" /> : <div className="grid size-full place-items-center font-display text-[28px] text-pri">Kimaya</div>}
+                    <KartuVoucher name={p.name} isi={variants[0].isi} masa={variants[0].masa} image={p.image} />
                 </div>
 
                 <div className="md:sticky md:top-24 md:self-start">
@@ -67,7 +67,7 @@ export default function Produk({ p, variants }: Props) {
                         {variants.map((v) => (
                             <div key={v.id} className={`flex items-center justify-between gap-3 rounded-2xl p-4 ${v.habis ? 'opacity-50' : ''}`}>
                                 <div className="min-w-0">
-                                    <div className="text-[15px] font-semibold">{v.kind === 'membership' ? 'Magic Card' : v.duration_min ? `${v.duration_min} menit` : 'Voucher'}</div>
+                                    <div className="text-[15px] font-semibold">{v.kind === 'membership' ? 'Magic Card' : 'Jumlah voucher'}</div>
                                     <div className="text-[14px]"><b>{rp(bayar(v))}</b>{v.circle_diskon > 0 ? <span className="ms-2 text-mute line-through">{rp(v.price)}</span> : v.normal_price && v.normal_price > v.price && <span className="ms-2 text-mute line-through">{rp(v.normal_price)}</span>}</div>
                                     <div className="text-[12px] text-mute">{v.masa}</div>
                                 </div>
@@ -85,7 +85,7 @@ export default function Produk({ p, variants }: Props) {
                     {masuk && (
                         <p role="status" className="mt-5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-pri-tint px-4 py-3 text-[14px]">
                             Ditambahkan ke keranjang.
-                            <Link href={`${base}/checkout?i=${keranjang.query(keranjang.baca())}`} className="font-medium underline underline-offset-4">Lihat keranjang</Link>
+                            <Link href={`${base}/checkout?${keranjang.query(keranjang.baca())}`} className="font-medium underline underline-offset-4">Lihat keranjang</Link>
                         </p>
                     )}
 
@@ -99,6 +99,11 @@ export default function Produk({ p, variants }: Props) {
                         <li className="flex gap-2.5"><Centang />Bayar lewat transfer bank, pembayaran dikenali otomatis.</li>
                     </ul>
 
+                    {p.rincian.length > 0 && (
+                        <dl className="mt-8 space-y-3 border-t border-garis pt-6 text-[14px]">
+                            {p.rincian.map(([k, v]) => <div key={k} className="grid grid-cols-[130px_1fr] gap-3"><dt className="text-mute">{k}</dt><dd>{v}</dd></div>)}
+                        </dl>
+                    )}
                     {p.description && (
                         <section className="mt-8 border-t border-garis pt-6">
                             <h2 className="font-semibold">Detail</h2>

@@ -19,8 +19,8 @@ export type Line = {
     tambahan?: number[];   // terapis tambahan (treatment 2+ terapis), 0 = baris yang belum dipilih
 };
 export type Paket = { id: number; name: string; items: { id: number; variant_id: number; product_id: number | null; price: number }[] };
-export type VoucherJual = { id: number; name: string; type: 'nominal' | 'percent' | 'free_treatment' | 'gift'; value: number | null; max_discount: number | null; compliment: boolean; price: number; min: number | null; max: number | null; normal: number | null; sisa: number | null; layanan: string; masa: string };
-export type VoucherInfo = { id: number | null; code: string; name: string | null; type: VoucherJual['type'] | null; value: number | null; expires_on: string | null; amount: number; hangus: number; balance: number | null; uses_left: number | null; error: string | null };
+export type VoucherJual = { id: number; pakai: string; name: string; type: 'nominal' | 'percent' | 'free_treatment' | 'gift'; value: number | null; max_discount: number | null; compliment: boolean; price: number; min: number | null; max: number | null; normal: number | null; sisa: number | null; layanan: string; masa: string };
+export type VoucherInfo = { id: number | null; max_uses: number | null; code: string; name: string | null; type: VoucherJual['type'] | null; value: number | null; expires_on: string | null; amount: number; hangus: number; balance: number | null; uses_left: number | null; error: string | null };
 export type Tip = { key: string; therapist_id: string; amount: string };
 export type Bayar = { key: string; method_id: number; type: Metode['type']; name: string; amount: string; tendered: string };
 

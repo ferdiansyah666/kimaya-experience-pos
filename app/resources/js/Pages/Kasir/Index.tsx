@@ -1,4 +1,5 @@
 import { router } from '@inertiajs/react';
+import { toast } from '@/Components/Toaster';
 import { useEffect, useRef, useState } from 'react';
 import ScanKode from '@/Components/ScanKode';
 import { JamInput, Badge, Btn, Icon, InputRp, inputCls } from '@/Components/ui';
@@ -54,7 +55,6 @@ export default function Kasir(props: Props) {
     const [galat, setGalat] = useState('');
     const [proses, setProses] = useState(false);
     const [pilih, setPilih] = useState<Layanan | null>(null);
-    const [toast, setToast] = useState('');
     const [cari, setCari] = useState('');
     const [custBaru, setCustBaru] = useState(false);
     const [hasilCari, setHasilCari] = useState<{ id: number; name: string; phone: string | null; member_id: string | null }[]>([]);
@@ -80,10 +80,9 @@ export default function Kasir(props: Props) {
     };
     const ambilCust = (id: number) => fetch(`/kasir/customer/${id}`, { headers: { Accept: 'application/json' } }).then((r) => r.json() as Promise<Cust>);
 
-    const info = (t: string) => { setToast(t); setTimeout(() => setToast(''), 2500); };
     const tambahLayanan = (s: Layanan, v: Varian, options: Line['options'], terapisId: number | null = null) => {
         setLines((ls) => [...ls, nilai({ key: key(), type: 'service', service: s, variant_id: v.id, name: s.name, qty: 1, therapist_id: terapisId, options, discount: { kind: 'none' } }, cust)]);
-        info(`${s.name} (${v.durasi} menit) ditambahkan ke keranjang.`);
+        toast(`${s.name} (${v.durasi} menit) ditambahkan ke keranjang.`);
     };
     const cariVarian = (id: number) => { const s = layanan.find((x) => x.variants.some((v) => v.id === id)); return s ? { s, v: s.variants.find((v) => v.id === id)! } : null; };
     const barisPaket = (p: Paket, i: Paket['items'][number], grup: string, therapist: number | null = null, opsi?: { product_id: number }[]): Line[] => {
@@ -96,19 +95,19 @@ export default function Kasir(props: Props) {
     const tambahPaket = (p: Paket) => {
         const grup = key();
         setLines((ls) => [...ls, ...p.items.flatMap((i) => barisPaket(p, i, grup))]);
-        info(`${p.name} ditambahkan ke keranjang.`);
+        toast(`${p.name} ditambahkan ke keranjang.`);
     };
     const klikLayanan = (s: Layanan) => (s.variants.length === 1 ? tambahLayanan(s, s.variants[0], []) : setPilih(s));
     const tambahProduk = (id: number) => {
         const p = produk.find((x) => x.id === id)!;
         setLines((ls) => (ls.some((l) => l.product_id === id) ? ls.map((l) => (l.product_id === id ? { ...l, qty: Math.min(99, l.qty + 1) } : l)) : [...ls, { key: key(), type: 'product', product_id: id, name: p.name, qty: 1, therapist_id: null, options: [], discount: { kind: 'none' } }]));
-        info(`${p.name} ditambahkan ke keranjang.`);
+        toast(`${p.name} ditambahkan ke keranjang.`);
     };
     const tambahVoucher = (id: number) => {
         const v = voucher.find((x) => x.id === id)!;
         // gift: tiap baris punya nominal sendiri, jadi selalu baris baru
         setLines((ls) => ((v.type !== 'gift' || v.min === v.max) && ls.some((l) => l.voucher_id === id) ? ls.map((l) => (l.voucher_id === id ? { ...l, qty: Math.min(99, l.qty + 1) } : l)) : [...ls, { key: key(), type: 'voucher', voucher_id: id, name: v.name, qty: 1, therapist_id: null, options: [], discount: { kind: 'none' }, ...(v.type === 'gift' && v.min !== v.max ? { amount: '' } : {}), ...(v.compliment ? { reason: '' } : {}) }]));
-        info(`${v.name} ditambahkan ke keranjang.`);
+        toast(`${v.name} ditambahkan ke keranjang.`);
     };
     const ubah = (k: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === k ? nilai({ ...l, ...patch }, cust) : l)));
 
@@ -148,6 +147,7 @@ export default function Kasir(props: Props) {
         tips: tips.filter((t) => t.therapist_id || Number(t.amount) > 0).map((t) => ({ therapist_id: Number(t.therapist_id) || null, amount: Number(t.amount) || 0 })),
     });
     const sidik = JSON.stringify(body());
+    const sudahTolak = useRef<string[]>([]);
     useEffect(() => {
         if (!lines.length) { setHasil(null); setGalat(''); return; }
         let batal = false;
@@ -155,7 +155,13 @@ export default function Kasir(props: Props) {
             const r = await postJson('/kasir/hitung', body());
             const j = await r.json();
             if (batal) return;
-            if (r.ok) { setHasil(j); setGalat(''); } else setGalat(pesanPertama(j.errors ?? { x: j.message }));
+            if (r.ok) {
+                setHasil(j); setGalat('');
+                // kode yang ditolak juga muncul di pojok kanan atas, sekali per kode dan alasan
+                const tolak: string[] = (j.vouchers ?? []).filter((v: { error?: string }) => v.error).map((v: { code: string; error: string }) => `${v.code}: ${v.error}`);
+                tolak.filter((x) => !sudahTolak.current.includes(x)).forEach((x) => toast(x, 'gagal'));
+                sudahTolak.current = tolak;
+            } else setGalat(pesanPertama(j.errors ?? { x: j.message }));
         }, 250);
 
         return () => { batal = true; clearTimeout(t); };
@@ -265,7 +271,7 @@ export default function Kasir(props: Props) {
                             <button key={v.id} onClick={() => tambahVoucher(v.id)} className={card}>
                                 <div className="text-[17px] font-semibold">{v.name}</div>
                                 <span className={`mt-1 inline-block rounded-full px-3 py-0.5 text-[12px] font-medium ${v.compliment ? 'bg-[#FFF4D6] text-[#B7791F]' : v.type === 'nominal' ? 'bg-pri-tint text-pri' : v.type === 'percent' ? 'bg-[#FFF4D6] text-[#B7791F]' : v.type === 'gift' ? 'bg-[#EFEAFB] text-[#7C5CDB]' : 'bg-[#E3F6EC] text-[#2EAE74]'}`}>{v.compliment ? 'E-Gift Compliment' : TIPE[v.type][0]}{!v.compliment && v.type !== 'free_treatment' && v.type !== 'gift' && ` ${nilaiTeks(v.type, v.value, v.max_discount)}`}</span>
-                                <div className="mt-3 text-[13px] text-[#5F5F5F]">{v.layanan} &middot; berlaku {v.masa}</div>
+                                <div className="mt-3 text-[13px] text-[#5F5F5F]">{v.layanan}{v.pakai && <> &middot; {v.pakai}</>} &middot; berlaku {v.masa}</div>
                                 <div className="mt-2 flex items-baseline gap-2"><b className="text-[15px]">{v.compliment ? 'Gratis' : v.type === 'gift' ? (v.min === v.max ? rp(v.min ?? 0) : `${rp(v.min ?? 0)} - ${rp(v.max ?? 0)}`) : rp(v.price)}</b>{v.normal && !v.compliment && <s className="text-[13px] text-[#ABABAB]">{rp(v.normal)}</s>}{v.sisa !== null && <span className="ms-auto text-[12px] text-[#8C8C8C]">sisa {num(v.sisa)}</span>}</div>
                             </button>
                         ))}
@@ -276,7 +282,7 @@ export default function Kasir(props: Props) {
                                 <div className="mt-1 text-[13px] text-[#5F5F5F]">Diskon member {member.percent}% untuk layanan pilihan, kumpulkan poin, dan treatment gratis di bulan ulang tahun.</div>
                                 <div className="mt-4 flex items-center justify-between">
                                     <b className="text-[18px]">{rp(member.price)}</b>
-                                    <Btn disabled={!cust || !!cust.memberId || !cust.lengkap || lines.some((l) => l.type === 'membership')} onClick={() => { setLines((ls) => [...ls, { key: key(), type: 'membership', name: 'Magic Card', qty: 1, therapist_id: null, options: [], discount: { kind: 'none' } }]); info('Magic Card ditambahkan ke keranjang.'); }}>Tambah ke keranjang</Btn>
+                                    <Btn disabled={!cust || !!cust.memberId || !cust.lengkap || lines.some((l) => l.type === 'membership')} onClick={() => { setLines((ls) => [...ls, { key: key(), type: 'membership', name: 'Magic Card', qty: 1, therapist_id: null, options: [], discount: { kind: 'none' } }]); toast('Magic Card ditambahkan ke keranjang.'); }}>Tambah ke keranjang</Btn>
                                 </div>
                                 <div className="mt-2 text-[12px] text-[#E5483B]">{!cust ? 'Pilih customer dulu di keranjang.' : cust.memberId ? `${cust.name} sudah menjadi member.` : !cust.lengkap ? 'Lengkapi nomor HP dan tanggal lahir di menu Customer dulu.' : ''}</div>
                             </div>
@@ -448,7 +454,7 @@ export default function Kasir(props: Props) {
                                                         <div><b className="block text-[13px]">{info.name} &middot; {info.type && TIPE[info.type][0]}</b><span className="text-[11px]">Berlaku s/d {info.expires_on && tglLokal(info.expires_on, true)}</span></div>
                                                         <b className="text-[15px]">-{rp(info.amount)}</b>
                                                     </div>
-                                                    {info.uses_left !== null && <div className="mt-2 rounded-xl bg-[#EFEAFB] px-3 py-2 text-[12px] text-[#7C5CDB]">Voucher layanan multi-pakai: sisa <b>{info.uses_left}x</b>, sesudah transaksi ini sisa <b>{Math.max(0, info.uses_left - 1)}x</b>.</div>}
+                                                    {info.uses_left !== null && <div className="mt-2 rounded-xl bg-[#EFEAFB] px-3 py-2 text-[12px] text-[#7C5CDB]">Sisa <b>{info.uses_left}{info.max_uses ? ` dari ${info.max_uses}` : ''}x</b> pakai, sesudah transaksi ini sisa <b>{Math.max(0, info.uses_left - 1)}x</b>.</div>}
                                                     {info.balance !== null && (
                                                         <div className="mt-2 rounded-xl bg-[#EFEAFB] px-3 py-2 text-[12px] text-[#7C5CDB]">
                                                             <div className="flex items-center gap-2"><span className="shrink-0">Pakai</span><div className="flex-1"><InputRp className={sel} value={vch.jumlah ?? ''} onChange={(v) => ubahVch(vch.key, { jumlah: v })} placeholder={num(info.amount)} /></div></div>
@@ -516,7 +522,6 @@ export default function Kasir(props: Props) {
             {!cabang && <PilihCabang branches={branches} />}
             {custBaru && <CustomerForm cust={null} onClose={() => setCustBaru(false)} onSaved={(c) => { setCustBaru(false); ambilCust(c.id).then(pasangCust); }} />}
             {scan && <ScanKode onClose={() => setScan(false)} onKode={(k) => { setScan(false); const kosong = vchs.find((v) => !isiKode(v.code)); if (kosong) ubahVch(kosong.key, { code: k.toUpperCase() }); else tambahVch(k.toUpperCase()); }} />}
-            {toast && <div className="fixed bottom-6 left-1/2 z-40 -translate-x-1/2 rounded-full bg-[#2EAE74] px-6 py-3 text-[14px] text-white shadow-lg">{toast}</div>}
         </AppLayout>
     );
 }

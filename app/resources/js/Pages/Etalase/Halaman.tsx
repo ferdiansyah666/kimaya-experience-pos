@@ -1,4 +1,5 @@
 import { Head } from '@inertiajs/react';
+import HubungiCs from './HubungiCs';
 import EtalaseLayout from './Layout';
 
 type Cabang = { name: string; address: string | null; phone: string | null; opening_hours: string | null };
@@ -96,14 +97,12 @@ const halaman = (jamBayar: number, jumlahCabang: number): Record<string, { judul
 
 const tautan = 'font-medium underline underline-offset-4';
 
-function Kontak({ cabangs, waCs }: { cabangs: Cabang[]; waCs: string | null }) {
-    const wa = waCs ? `https://wa.me/${waCs}?text=${encodeURIComponent('Halo Kimaya, saya mau tanya tentang pesanan voucher')}` : null;
-
+function Kontak({ cabangs }: { cabangs: Cabang[] }) {
     return (
         <>
             <p className="mt-6 leading-relaxed text-ink2">Ada pertanyaan soal pesanan atau voucher? Hubungi kami lewat salah satu kontak di bawah. Sertakan nomor pesanan agar kami bisa membantu lebih cepat.</p>
             <dl className="mt-8 grid gap-6 sm:grid-cols-3">
-                {wa && <div><dt className="text-[14px] text-mute">WhatsApp</dt><dd className="mt-1"><a href={wa} target="_blank" rel="noreferrer" className={tautan}>+{waCs}</a></dd></div>}
+                <div><dt className="text-[14px] text-mute">WhatsApp</dt><dd className="mt-1"><HubungiCs teks="Halo Kimaya, saya mau tanya tentang pesanan voucher" className={tautan}>Hubungi CS cabang</HubungiCs></dd></div>
                 <div><dt className="text-[14px] text-mute">Email</dt><dd className="mt-1"><a href={`mailto:${EMAIL}`} className={tautan}>{EMAIL}</a></dd></div>
                 <div><dt className="text-[14px] text-mute">Instagram</dt><dd className="mt-1"><a href="https://www.instagram.com/kimaya_experience/" target="_blank" rel="noreferrer" className={tautan}>@kimaya_experience</a></dd></div>
             </dl>
@@ -126,7 +125,7 @@ function Kontak({ cabangs, waCs }: { cabangs: Cabang[]; waCs: string | null }) {
     );
 }
 
-export default function Halaman({ halaman: kunci, cabangs, waCs, jamBayar }: { halaman: string; cabangs: Cabang[]; waCs: string | null; jamBayar: number }) {
+export default function Halaman({ halaman: kunci, cabangs, jamBayar }: { halaman: string; cabangs: Cabang[]; jamBayar: number }) {
     const h = halaman(jamBayar, cabangs.length)[kunci];
 
     return (
@@ -134,7 +133,7 @@ export default function Halaman({ halaman: kunci, cabangs, waCs, jamBayar }: { h
             <Head title={h.judul} />
             <article className="mx-auto max-w-3xl px-4 py-14 sm:px-6 md:py-20">
                 <h1 className="font-display text-[36px] font-medium sm:text-[48px]">{h.judul}</h1>
-                {kunci === 'kontak' ? <Kontak cabangs={cabangs} waCs={waCs} /> : (
+                {kunci === 'kontak' ? <Kontak cabangs={cabangs} /> : (
                     <>
                         <p className="mt-3 text-[14px] text-mute">Terakhir diperbarui {DIPERBARUI}</p>
                         {h.bagian.map(([judul, isi], i) => (

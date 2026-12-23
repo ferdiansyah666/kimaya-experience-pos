@@ -51,3 +51,8 @@ select:not([multiple]):not(.appearance-none):not(:disabled) {
 }
 /* Dropdown terkunci (mis. cabang CS yang hanya punya satu): tanpa panah, karena memang tidak bisa dipilih. */
 select:disabled { appearance: none; cursor: default; }
+
+/* Notifikasi (Components/Toaster): masuk bergeser dari kanan */
+@keyframes toast-masuk { from { transform: translateX(110%); opacity: 0; } }
+.toast-masuk { animation: toast-masuk .25s ease-out; }
+@media (prefers-reduced-motion: reduce) { .toast-masuk { animation: none; } }

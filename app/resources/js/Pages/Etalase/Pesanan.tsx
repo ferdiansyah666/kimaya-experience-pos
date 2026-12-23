@@ -2,6 +2,7 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import { ChatCircleText, Clock, Wallet } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 import { num, rp, tgl, tglLokal } from '@/lib/format';
+import HubungiCs from './HubungiCs';
 import EtalaseLayout, { useBase } from './Layout';
 import { IkonTile, Kartu, Salin } from './Member/ui';
 
@@ -10,11 +11,10 @@ type Props = {
     items: { item_name: string; qty: number; price: number; discount: number }[];
     kode: { code: string; name: string; expires_on: string }[];
     memberId: string | null;
-    toko: { bank: string; account_no: string; account_name: string; wa_cs: string };
+    toko: { bank: string; account_no: string; account_name: string; };
     sekarang: string; token: string;
 };
 
-const wa = (hp: string, teks: string) => `https://wa.me/${hp.replace(/\D/g, '').replace(/^0/, '62')}?text=${encodeURIComponent(teks)}`;
 const utc = (s: string) => new Date(s.replace(' ', 'T') + 'Z').getTime();
 const LANGKAH = [['Pembayaran dikenali otomatis', 'Biasanya dalam beberapa menit.'], ['Kode voucher terbit', 'Muncul di halaman ini dan di tab Voucher.'], ['Faktur siap diunduh', 'Ada di Profil, lalu Pesanan.']];
 
@@ -47,7 +47,6 @@ export default function Pesanan({ o, items, kode, memberId, toko, sekarang, toke
     const menit = Math.max(0, Math.floor((sisa % 3600000) / 60000));
     const detik = Math.max(0, Math.floor((sisa % 60000) / 1000));
     const salinTeks = (k: string, v: string) => { navigator.clipboard?.writeText(v); setSalin(k); setTimeout(() => setSalin(''), 1500); };
-    const bantuan = toko.wa_cs ? wa(toko.wa_cs, `Halo Kimaya, saya ${o.buyer_name}. Pesanan ${o.order_no}.`) : null;
     const unpaid = o.status === 'unpaid';
     const kembali = <Link href={memberNama ? `${base}/member` : base || '/'} className="grid h-[52px] place-items-center rounded-full bg-pri-tint text-[15px] font-semibold text-pri">{memberNama ? 'Kembali ke Beranda' : 'Kembali ke Member App'}</Link>;
 
@@ -115,7 +114,7 @@ export default function Pesanan({ o, items, kode, memberId, toko, sekarang, toke
                                 ))}
                             </div>
                             <a href={`${base}/pesanan/${token}/faktur`} className="mt-4 grid h-12 place-items-center rounded-full bg-pri text-[15px] font-semibold text-white">Unduh faktur dan data voucher (PDF)</a>
-                            {bantuan && <a href={bantuan} target="_blank" rel="noreferrer" className="mt-3 block text-center text-[12px] text-mute">Kode hilang atau ada kendala? Hubungi CS lewat WhatsApp</a>}
+                            <HubungiCs teks={`Halo Kimaya, saya ${o.buyer_name}. Pesanan ${o.order_no}.`} className="mt-3 block w-full text-center text-[12px] text-mute">Kode hilang atau ada kendala? Hubungi CS lewat WhatsApp</HubungiCs>
                         </Kartu>
                     )}
                 </div>
@@ -148,7 +147,7 @@ export default function Pesanan({ o, items, kode, memberId, toko, sekarang, toke
 
                     {unpaid && (
                         <>
-                            {bantuan && <a href={wa(toko.wa_cs, `Halo Kimaya, saya ${o.buyer_name}. Saya sudah transfer ${rp(o.payable_total)} untuk pesanan ${o.order_no}.`)} target="_blank" rel="noreferrer" className="flex h-[52px] items-center justify-center gap-2.5 rounded-full bg-white text-[15px] font-semibold ring-1 ring-garis"><ChatCircleText size={22} />Sudah transfer? Hubungi CS</a>}
+                            <HubungiCs teks={`Halo Kimaya, saya ${o.buyer_name}. Saya sudah transfer ${rp(o.payable_total)} untuk pesanan ${o.order_no}.`} className="flex h-[52px] w-full items-center justify-center gap-2.5 rounded-full bg-white text-[15px] font-semibold ring-1 ring-garis"><ChatCircleText size={22} />Sudah transfer? Hubungi CS</HubungiCs>
                             {!tanya
                                 ? <button onClick={() => setTanya(true)} className="w-full text-center text-[15px] font-semibold text-bad">Batalkan pesanan</button>
                                 : (

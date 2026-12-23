@@ -32,7 +32,6 @@ class MemberController extends Controller
             'mode' => $mode,
             'google' => (bool) config('services.google.client_id'),
             'tamu' => session('member_google'),
-            'waCs' => Phone::normalize(Toko::atur()['wa_cs']),
         ]);
     }
 
@@ -140,7 +139,6 @@ class MemberController extends Controller
         return [
             'c' => ['name' => $c->name, 'phone' => $c->phone, 'memberId' => $c->member_id, 'since' => $c->member_since],
             'voucherAktif' => (int) DB::selectOne("SELECT COUNT(*) AS n FROM voucher_codes WHERE (customer_id = ? OR recipient_phone = ?) AND status = 'active' AND expires_on >= ?", [$c->id, $c->phone, Member::hariIni()->toDateString()])->n,
-            'waCs' => Phone::normalize(Toko::atur()['wa_cs']),
         ];
     }
 
@@ -179,7 +177,8 @@ class MemberController extends Controller
                 'jenis' => $t['type'] ?? null, 'nilai' => $t['value'] ?? null, 'compliment' => ! empty($t['compliment']),
                 'durasi' => $v->balance === null && preg_match('/(\d+)\s*menit/i', $v->name, $m) ? (int) $m[1] : null,
                 'saldo' => $v->balance === null ? null : (int) $v->balance,   // Gift Voucher: sisa saldo; nilai = nominal awal
-                'sisa_pakai' => $v->uses_left === null ? null : (int) $v->uses_left,   // voucher layanan multi-pakai (impor Zenwel): sisa kali pakai
+                'sisa_pakai' => $v->uses_left === null ? null : (int) $v->uses_left,   // voucher beberapa kali pakai: sisa kali pakai
+                'total_pakai' => $t['max_uses'] ?? null, 'bulanan' => ! empty($t['once_per_month']),   // total kosong untuk kode impor Zenwel
             ];
         }, $rows, $terms);
     }

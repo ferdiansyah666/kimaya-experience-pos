@@ -318,6 +318,7 @@ class VoucherTest extends TestCase
     {
         $this->actingAs($this->admin);
         $t = $this->tpl();
+        DB::table('voucher_templates')->update(['kind' => 'personal']);   // Terbitkan gratis hanya untuk jenis Untuk 1 customer
         $this->post('/voucher/terbitkan', ['template_id' => $t, 'qty' => 3, 'recipient_name' => 'Rudi', 'recipient_phone' => '0821 4455 6677', 'reason' => 'Kompensasi keterlambatan'])
             ->assertRedirect('/voucher/kode?asal=free')->assertSessionHas('terbit')->assertSessionDoesntHaveErrors();
 
@@ -328,6 +329,7 @@ class VoucherTest extends TestCase
         $this->assertSame(['free', 'active', '2027-02-24', '6282144556677', 'Rudi', 0], [$kode[0]->source, $kode[0]->status, $kode[0]->expires_on, $kode[0]->recipient_phone, $kode[0]->recipient_name, (int) $kode[0]->price]);   // 26 Nov + 90 hari
         $this->assertDatabaseHas('audit_logs', ['action' => 'voucher.terbit_gratis', 'user_id' => $this->admin->id]);
 
+        DB::table('voucher_templates')->update(['kind' => 'personal']);   // Terbitkan gratis hanya untuk jenis Untuk 1 customer
         $this->post('/voucher/terbitkan', ['template_id' => $t, 'qty' => 1, 'reason' => ''])->assertSessionHasErrors('reason');
         $this->post('/voucher/terbitkan', ['template_id' => $t, 'qty' => 1, 'reason' => 'ok promo', 'recipient_phone' => '12'])->assertSessionHasErrors('recipient_phone');
         $this->post('/voucher/terbitkan', ['template_id' => $t, 'qty' => 101, 'reason' => 'ok promo'])->assertSessionHasErrors('qty');
@@ -356,12 +358,14 @@ class VoucherTest extends TestCase
     {
         $this->actingAs($this->admin);
         $t = $this->tpl(['type' => 'gift', 'value' => null, 'sell_price' => null, 'min_amount' => 100000, 'max_amount' => 1000000]);
+        DB::table('voucher_templates')->update(['kind' => 'personal']);   // Terbitkan gratis hanya untuk jenis Untuk 1 customer
         $this->post('/voucher/terbitkan', ['template_id' => $t, 'qty' => 2, 'amount' => 300000])->assertRedirect('/voucher/kode?asal=free')->assertSessionDoesntHaveErrors();
 
         $kode = DB::table('voucher_codes')->get();
         $this->assertCount(2, $kode);
         $this->assertSame([300000, 0, null, 300000], [(int) $kode[0]->balance, (int) $kode[0]->price, $kode[0]->reason, json_decode($kode[0]->terms, true)['value']]);
 
+        DB::table('voucher_templates')->update(['kind' => 'personal']);   // Terbitkan gratis hanya untuk jenis Untuk 1 customer
         $this->post('/voucher/terbitkan', ['template_id' => $t, 'qty' => 1, 'amount' => 50000])->assertSessionHasErrors('amount');
         $this->post('/voucher/terbitkan', ['template_id' => $t, 'qty' => 1, 'amount' => 1000001])->assertSessionHasErrors('amount');
         $this->post('/voucher/terbitkan', ['template_id' => $t, 'qty' => 1])->assertSessionHasErrors('amount');
@@ -430,8 +434,10 @@ class VoucherTest extends TestCase
         $this->assertSame([250000, 250000], [(int) $t->min_amount, (int) $t->max_amount]);   // max kosong = nominal tetap
 
         // terbit gratis: saldo = nominal template, isian amount diabaikan
+        DB::table('voucher_templates')->update(['kind' => 'personal']);   // Terbitkan gratis hanya untuk jenis Untuk 1 customer
         $this->post('/voucher/terbitkan', ['template_id' => $t->id, 'qty' => 1, 'amount' => 999])->assertSessionDoesntHaveErrors();
         $this->assertSame(250000, (int) DB::table('voucher_codes')->value('balance'));
+        DB::table('voucher_templates')->where('id', $t->id)->update(['kind' => 'sold']);
 
         $this->actingAs($this->cs);
         // kasir: harga = nominal walau kasir mengirim angka lain
@@ -552,6 +558,7 @@ class VoucherTest extends TestCase
         $this->actingAs($this->admin);
         $lewat = $this->tpl(['validity_mode' => 'date', 'validity_days' => null, 'valid_until' => '2026-11-01']);
         $mati = $this->tpl(['is_active' => false]);
+        DB::table('voucher_templates')->update(['kind' => 'personal']);   // Terbitkan gratis hanya untuk jenis Untuk 1 customer
         $this->post('/voucher/terbitkan', ['template_id' => $lewat, 'qty' => 1, 'reason' => 'ok promo'])->assertSessionHasErrors('template_id');
         $this->post('/voucher/terbitkan', ['template_id' => $mati, 'qty' => 1, 'reason' => 'ok promo'])->assertSessionHasErrors('template_id');
         $this->assertSame(0, DB::table('voucher_codes')->count());
@@ -725,7 +732,7 @@ class VoucherTest extends TestCase
 
         // kode yang sama dua kali ditolak; voucher Balinese ketiga tidak punya treatment tersisa
         $r = $this->hitung(['customer_id' => $this->cust, 'items' => $items, 'payments' => [$this->vc($b1), $this->vc($b1)]]);
-        $this->assertSame('Kode ini sudah dimasukkan di transaksi ini.', $r['vouchers'][1]['error']);
+        $this->assertSame('Kode ini sudah dimasukkan di transaksi ini. Satu transaksi hanya bisa 1 pemakaian, buat transaksi baru untuk jatah berikutnya.', $r['vouchers'][1]['error']);
         $b3 = $this->kode($bali);
         $r = $this->hitung(['customer_id' => $this->cust, 'items' => $items, 'payments' => [$this->vc($b1), $this->vc($b2), $this->vc($b3)]]);
         $this->assertStringContainsString('berlaku untuk voucher', $r['vouchers'][2]['error']);
@@ -1065,5 +1072,119 @@ class VoucherTest extends TestCase
         $this->bayar(['customer_id' => $this->cust, 'items' => [$lotion], 'payments' => [$this->vc($kode), ['method_id' => $this->metode('cash'), 'amount' => 27750]]]);
         $this->assertSame('used', DB::table('voucher_codes')->where('code', $kode)->value('status'));
     }
-}
 
+    // ---------- jenis voucher (23 Des): Dijual, Promo tautan, Untuk 1 customer
+
+    protected function isian(array $o = []): array
+    {
+        return [...['name' => 'V'.uniqid(), 'type' => 'nominal', 'value' => 50000, 'validity_mode' => 'days', 'validity_days' => 30, 'branch_scope' => 'all', 'service_scope' => 'all', 'is_active' => true], ...$o];
+    }
+
+    public function test_aturan_form_per_jenis(): void
+    {
+        $this->actingAs($this->admin);
+        $simpan = fn (array $o) => $this->post('/voucher/template', $this->isian($o));
+        $simpan(['kind' => 'sold'])->assertSessionHasErrors('sell_price');
+        $simpan(['kind' => 'sold', 'sell_channel' => 'online', 'sell_price' => 0])->assertSessionHasErrors('sell_price');
+        $simpan(['kind' => 'sold', 'sell_channel' => 'pos', 'sell_price' => 0])->assertSessionHasNoErrors();
+        $simpan(['kind' => 'link'])->assertSessionHasErrors(['quota', 'sale_end_date']);
+        $simpan(['kind' => 'link', 'type' => 'gift', 'min_amount' => 100000, 'quota' => 5, 'sale_end_date' => '2026-12-31'])->assertSessionHasErrors('type');
+        // tidak boleh hangus sebelum masa jual atau klaim berakhir
+        $simpan(['kind' => 'link', 'quota' => 5, 'sale_end_date' => '2026-12-31', 'validity_mode' => 'date', 'valid_until' => '2026-12-30'])->assertSessionHasErrors('valid_until');
+        $simpan(['kind' => 'sold', 'sell_price' => 1000, 'sale_end_date' => '2026-12-31', 'valid_max' => '2026-12-30'])->assertSessionHasErrors('valid_max');
+
+        $simpan(['name' => 'Promo Akhir Tahun', 'kind' => 'link', 'quota' => 5, 'sale_end_date' => '2026-12-31', 'sell_price' => 9000])->assertSessionHasNoErrors();
+        $t = DB::table('voucher_templates')->where('name', 'Promo Akhir Tahun')->first();
+        $this->assertSame(['link', 'promo-akhir-tahun', null, 5], [$t->kind, $t->claim_slug, $t->sell_price, (int) $t->quota]);
+        // ganti nama: link yang sudah tersebar tetap
+        $this->put("/voucher/template/{$t->id}", $this->isian(['name' => 'Nama Baru', 'kind' => 'link', 'quota' => 5, 'sale_end_date' => '2026-12-31']))->assertSessionHasNoErrors();
+        $this->assertSame('promo-akhir-tahun', DB::table('voucher_templates')->where('id', $t->id)->value('claim_slug'));
+        // Salin voucher: form baru terisi, tanpa id dan tanpa link asal
+        $this->get("/voucher/template/baru?salin={$t->id}")->assertInertia(fn (Assert $p) => $p->where('template.id', null)->where('template.name', 'Salinan Nama Baru')->where('template.link', null)->where('salinDari', $t->id));
+        // jenis selain Untuk 1 customer tidak bisa diterbitkan gratis
+        $this->post('/voucher/terbitkan', ['template_id' => $t->id, 'qty' => 1, 'reason' => 'coba saja'])->assertSessionHasErrors('template_id');
+    }
+
+    public function test_klaim_lewat_link_satu_nomor_sekali_kuota_dan_masa_dijaga(): void
+    {
+        $t = $this->tpl(['kind' => 'link', 'claim_slug' => 'promo', 'sell_price' => null, 'quota' => 2, 'sale_end_date' => '2026-12-31']);
+        auth()->logout();
+        $klaim = fn (string $hp) => $this->post('/etalase/klaim/promo', ['name' => 'Budi', 'phone' => $hp]);
+        $this->get('/etalase/klaim/promo')->assertOk()->assertInertia(fn (Assert $p) => $p->component('Etalase/Klaim')->where('tutup', null)->where('kode', null));
+        $klaim('123')->assertSessionHasErrors('phone');
+        $klaim('081234500001')->assertRedirect('/etalase/klaim/promo')->assertSessionHasNoErrors();
+        $k = DB::table('voucher_codes')->first();
+        $this->assertSame(['free', 0, '6281234500001', $t], [$k->source, (int) $k->price, $k->claim_phone, (int) $k->template_id]);
+        $this->get('/etalase/klaim/promo')->assertInertia(fn (Assert $p) => $p->where('kode.code', $k->code));
+
+        $klaim('+62 812-3450-0001')->assertSessionHasErrors(['phone' => 'Nomor HP ini sudah pernah mengklaim voucher ini. Hubungi CS bila kodenya hilang.']);
+        // kode dibatalkan: kuota tidak kembali dan nomor itu tetap tidak bisa klaim lagi
+        DB::table('voucher_codes')->update(['status' => 'cancelled']);
+        $klaim('081234500001')->assertSessionHasErrors('phone');
+        $klaim('081234500002')->assertSessionHasNoErrors();
+        $klaim('081234500003')->assertSessionHasErrors(['klaim' => 'Voucher ini sudah habis diklaim.']);
+
+        DB::table('voucher_templates')->where('id', $t)->update(['quota' => 9, 'is_active' => 0]);
+        $klaim('081234500003')->assertSessionHasErrors('klaim');
+        DB::table('voucher_templates')->where('id', $t)->update(['is_active' => 1, 'sale_end_date' => '2026-01-01']);
+        $klaim('081234500003')->assertSessionHasErrors('klaim');
+        $this->assertSame(2, DB::table('voucher_codes')->count());
+        $this->get('/etalase/klaim/tidak-ada')->assertNotFound();
+    }
+
+    public function test_voucher_beberapa_kali_pakai_maksimal_sekali_per_bulan_dan_void_mengembalikan_jatah(): void
+    {
+        $kode = $this->kode($this->tpl(['max_uses' => 2, 'once_per_month' => 1, 'validity_days' => 365]));
+        $isi = fn () => ['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($kode)]];
+        $h = $this->hitung($isi())['vouchers'][0];
+        $this->assertSame([null, 2, 2], [$h['error'], $h['uses_left'], $h['max_uses']]);
+        $this->pakaiVoucher($kode);
+        $sisa = fn () => (array) DB::table('voucher_codes')->where('code', $kode)->first(['uses_left', 'status']);
+        $this->assertSame(['uses_left' => 1, 'status' => 'active'], $sisa());
+
+        $awal = now(\App\Support\Jadwal::TZ)->startOfMonth()->addMonth();
+        $this->assertSame('Voucher ini sudah dipakai bulan ini. Bisa dipakai lagi mulai '.Voucher::tgl($awal->toDateString()).'.', $this->hitung($isi())['vouchers'][0]['error']);
+        // faktur dibatalkan: jatah kembali dan bulan ini boleh dipakai lagi
+        \App\Support\Penjualan::batalkan((int) DB::table('sales')->max('id'), $this->admin->id);
+        $this->assertSame(['uses_left' => 2, 'status' => 'active'], $sisa());
+        $this->pakaiVoucher($kode);
+
+        Carbon::setTestNow($awal->copy()->addHours(12)->utc());
+        $this->pakaiVoucher($kode);
+        $this->assertSame(['uses_left' => 0, 'status' => 'used'], $sisa());
+    }
+
+    private function pakaiVoucher(string $kode): void
+    {
+        $isi = ['customer_id' => $this->cust, 'items' => [$this->layanan()], 'payments' => [$this->vc($kode)]];
+        $h = $this->hitung($isi);
+        $this->assertNull($h['vouchers'][0]['error']);
+        $sisa = $h['grand_total'] - $h['vouchers'][0]['amount'];
+        if ($sisa > 0) {
+            $isi['payments'][] = ['method_id' => $this->metode('cash'), 'amount' => $sisa];
+        }
+        $this->bayar(['jadwal' => now(\App\Support\Jadwal::TZ)->addHour()->format('Y-m-d\TH:i'), ...$isi]);
+    }
+
+    public function test_kuota_kasir_dan_online_jadi_satu_dan_pesanan_belum_bayar_menahan(): void
+    {
+        $t = $this->tpl(['quota' => 3, 'sell_channel' => 'both']);
+        $pesan = fn (int $n) => \App\Support\Toko::pesan(['name' => 'Ani', 'phone' => '081200000009', 'branch_id' => $this->a, 'items' => [['template_id' => $t, 'qty' => $n]]]);
+        $o = $pesan(2);
+        $jual = fn (int $n) => $this->postJson('/kasir/hitung', ['customer_id' => $this->cust, 'items' => [['type' => 'voucher', 'voucher_id' => $t, 'qty' => $n]]]);
+        $jual(1)->assertOk();
+        $jual(2)->assertStatus(422)->assertJsonFragment(["Kuota ".DB::table('voucher_templates')->where('id', $t)->value('name').' tinggal 1, termasuk yang sedang dipesan online.']);
+        \App\Support\Toko::lunas($o->id, ['via' => 'moota']);
+        $this->assertSame(1, $this->sisaTpl($t));   // tidak terhitung dobel sesudah lunas
+        $o2 = $pesan(1);
+        $jual(1)->assertStatus(422);
+        \App\Support\Toko::batal($o2->id);
+        $jual(1)->assertOk();
+    }
+
+    public function test_batas_akhir_untuk_masa_berlaku_jumlah_hari(): void
+    {
+        $t = $this->tpl(['validity_days' => 90, 'valid_max' => now()->addDays(10)->toDateString()]);
+        $this->assertSame(now()->addDays(10)->toDateString(), DB::table('voucher_codes')->where('code', $this->kode($t))->value('expires_on'));
+    }
+}

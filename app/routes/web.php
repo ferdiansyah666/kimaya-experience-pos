@@ -43,7 +43,7 @@ $etalase = function () {
     // Jual-beli (katalog sampai pesanan): mati bila TOKO_AKTIF=false. Area member di bawah tetap jalan.
     Route::middleware(TokoAktif::class)->group(function () {
         Route::get('/', [EtalaseController::class, 'katalog']);
-        Route::get('produk/{id}', [EtalaseController::class, 'produk'])->whereNumber('id');
+        Route::get('produk/{id}', [EtalaseController::class, 'produk'])->where('id', 't?[0-9]+');
         Route::get('checkout', [EtalaseController::class, 'checkout']);
         Route::get('{halaman}', [EtalaseController::class, 'halaman'])->whereIn('halaman', ['tentang-kami', 'syarat-ketentuan', 'kebijakan-privasi', 'kontak']);
         Route::post('keranjang', [EtalaseController::class, 'keranjang'])->middleware('throttle:30,1');
@@ -53,6 +53,11 @@ $etalase = function () {
         Route::post('pesanan/{token}/batal', [EtalaseController::class, 'batal'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:10,1');
         Route::post('circle/lepas', [EtalaseController::class, 'lepasKode'])->middleware('throttle:20,1');
     });
+
+    Route::get('booking', [EtalaseController::class, 'booking']);
+    // Klaim voucher Promo tautan: tanpa login, tidak ikut mati bersama Toko Online
+    Route::get('klaim/{slug}', [EtalaseController::class, 'klaim'])->where('slug', '[a-z0-9-]+');
+    Route::post('klaim/{slug}', [EtalaseController::class, 'klaimSimpan'])->where('slug', '[a-z0-9-]+')->middleware('throttle:20,1');
 
     // Akun member (sesi terpisah dari login staf): masuk email/HP + sandi atau Google, lalu Beranda member
     Route::prefix('member')->group(function () {

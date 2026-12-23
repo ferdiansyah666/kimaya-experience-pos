@@ -16,16 +16,14 @@ const NADA: Record<string, { label: string; tone: 'green' | 'gold' | 'red' | 'gr
 // Alur: diajukan -> disetujui -> (Admin transfer manual) -> selesai. Ditolak mengembalikan saldo anggota.
 export default function Pencairan({ payouts, status, counts }: Props) {
     const [modal, setModal] = useState<{ jenis: 'tolak' | 'selesai'; p: Payout } | null>(null);
-    const [galat, setGalat] = useState<string | null>(null);
     const n = (k: string) => counts[k] ?? 0;
     const setujui = (p: Payout) => {
-        if (confirm(`Setujui pencairan ${rp(p.amount)} untuk ${p.name}? Setelah itu transfer manual ke rekeningnya, lalu tandai selesai.`)) { setGalat(null); router.post(`/toko/pencairan/${p.id}/setujui`, {}, { preserveScroll: true, onError: (e) => setGalat(Object.values(e)[0] as string) }); }
+        if (confirm(`Setujui pencairan ${rp(p.amount)} untuk ${p.name}? Setelah itu transfer manual ke rekeningnya, lalu tandai selesai.`)) { router.post(`/toko/pencairan/${p.id}/setujui`, {}, { preserveScroll: true }); }
     };
 
     return (
         <TokoLayout sub="Pengajuan pencairan komisi anggota Circle. Transfer dilakukan manual, lalu ditandai selesai di sini.">
             <Head title="Pencairan Circle" />
-            {galat && <div className="mb-4 rounded-2xl bg-[#FDE8E6] px-5 py-3 text-[13px] text-[#E5483B]">{galat}</div>}
             <section className="rounded-3xl bg-white p-6">
                 <Tabs param="status" value={status} items={[
                     { key: null, label: 'Semua', n: n('all') }, { key: 'diajukan', label: 'Menunggu keputusan', n: n('diajukan') }, { key: 'disetujui', label: 'Perlu ditransfer', n: n('disetujui') },

@@ -11,6 +11,14 @@ export type State = 'active' | 'used' | 'expired' | 'cancelled';
 export const STATE: Record<State, [string, 'green' | 'blue' | 'grey' | 'red']> = { active: ['Aktif', 'green'], used: ['Terpakai', 'blue'], expired: ['Kedaluwarsa', 'grey'], cancelled: ['Dibatalkan', 'red'] };
 export const TIPE = { nominal: ['Nominal', 'blue'], percent: ['Persen', 'gold'], free_treatment: ['Gratis treatment', 'green'], gift: ['Gift', 'purple'] } as const;
 export type Tipe = keyof typeof TIPE;
+// Cara customer mendapat voucher: [label, warna, penjelasan di form]
+export const JENIS = {
+    sold: ['Dijual', 'blue', 'Customer membeli di kasir, online, atau keduanya. Kode terbit setelah dibayar.'],
+    link: ['Promo tautan', 'purple', 'Dibagikan gratis lewat link. Siapa pun yang punya link bisa klaim, satu nomor HP satu kode.'],
+    personal: ['Untuk 1 customer', 'green', 'Admin menerbitkan kode gratis lewat tombol Terbitkan gratis, misalnya untuk kompensasi atau hadiah.'],
+    compliment: ['E-Gift Compliment', 'gold', 'CS atau Admin memberikannya dari halaman Penerima atau halaman Customer. Alasan wajib diisi.'],
+} as const;
+export type Jenis = keyof typeof JENIS;
 export type Aktif = { id: number; name: string; type: Tipe; min_amount: number | null; max_amount: number | null };
 // E-Gift Compliment: voucher gratis untuk customer, isinya saldo (gift) atau 1x treatment; label menggantikan tipe dasarnya
 export const tipeBadge = (type: Tipe, compliment?: boolean) => <Badge tone={compliment ? 'gold' : TIPE[type][1]}>{compliment ? 'E-Gift Compliment' : TIPE[type][0]}</Badge>;

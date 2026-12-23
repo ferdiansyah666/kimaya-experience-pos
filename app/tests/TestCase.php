@@ -14,6 +14,19 @@ abstract class TestCase extends BaseTestCase
             ?? DB::table('branches')->insertGetId(['code' => $kode, 'name' => "Kimaya $kode", 'created_at' => now(), 'updated_at' => now()]));
     }
 
+    // Template voucher dijual online juga dengan kuota ini (NULL = tanpa batas). Mengembalikan id template untuk items.template_id.
+    protected function jualOnline(int $tpl, ?int $kuota = null): int
+    {
+        DB::table('voucher_templates')->where('id', $tpl)->update(['kind' => 'sold', 'sell_channel' => 'both', 'quota' => $kuota]);
+
+        return $tpl;
+    }
+
+    protected function sisaTpl(int $tpl): ?int
+    {
+        return \App\Support\Voucher::sisaKuota(DB::table('voucher_templates')->find($tpl));
+    }
+
     // Setiap transaksi kasir wajib memilih CS bertugas. Test yang tidak membahas CS (tanpa kunci cs_id) memakai staf CS
     // cabang kasir, dibuat bila belum ada. Test CS mengirim cs_id sendiri (termasuk null) dan tidak disentuh.
     public function post($uri, array $data = [], array $headers = [])

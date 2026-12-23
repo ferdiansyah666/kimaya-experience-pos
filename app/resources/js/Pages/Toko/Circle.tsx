@@ -18,18 +18,16 @@ const nilaiTeks = (t: string, v: number) => (t === 'percent' ? `${v}%` : rp(v));
 
 export default function Circle({ anggota, status, q, counts, atur }: Props) {
     const [modal, setModal] = useState<Modalnya>(null);
-    const [galat, setGalat] = useState<string | null>(null);
     const n = (k: string) => counts[k] ?? 0;
     // Setujui dan pulihkan langsung; alasan yang ditulis Admin hanya untuk tolak dan tangguhkan (modal).
     const langsung = (a: Anggota, aksi: 'setujui' | 'pulihkan') => {
         const tanya = aksi === 'setujui' ? `Setujui ${a.name} sebagai anggota Circle? Kode referral dibuat dan tidak bisa diubah lagi.` : `Pulihkan keanggotaan ${a.name}?`;
-        if (confirm(tanya)) { setGalat(null); router.post(`/toko/circle/${a.id}/${aksi}`, {}, { preserveScroll: true, onError: (e) => setGalat(Object.values(e)[0] as string) }); }
+        if (confirm(tanya)) { router.post(`/toko/circle/${a.id}/${aksi}`, {}, { preserveScroll: true }); }
     };
 
     return (
         <TokoLayout tools={<><Cari initial={q} placeholder="Cari nama, HP, atau kode" className="min-w-0 flex-1 [&>span]:top-3 [&_input]:h-11 [&_input]:border [&_input]:border-[#E4E4E4] [&_input]:bg-white" /><Btn tone="line" onClick={() => setModal('atur')} className="!h-11 shrink-0 !px-6">Pengaturan Circle</Btn></>}>
             <Head title="Circle" />
-            {galat && <div className="mb-4 rounded-2xl bg-[#FDE8E6] px-5 py-3 text-[13px] text-[#E5483B]">{galat}</div>}
             <section className="rounded-3xl bg-white p-6">
                 <p className="text-[13px] text-[#5F5F5F]">
                     Bawaan: diskon pembeli {nilaiTeks(atur.discount_type, atur.discount_value)}, komisi anggota {nilaiTeks(atur.commission_type, atur.commission_value)}, tertahan {atur.hold_days} hari, minimal pencairan {rp(atur.min_payout)}. Voucher yang ikut Circle diatur di Template Voucher.

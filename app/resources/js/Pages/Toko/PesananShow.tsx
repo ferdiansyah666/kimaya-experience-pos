@@ -115,7 +115,7 @@ export default function PesananShow(p: Props) {
 
 // Hanya untuk uang yang sudah terbukti masuk rekening; wajib catatan, tercatat di audit.
 function Lunas({ p, onClose }: { p: Props; onClose: () => void }) {
-    const f = useForm<{ note: string; mutation_id: string }>({ note: '', mutation_id: '' });
+    const f = useForm<{ note: string; mutation_id: string; paid_at: string }>({ note: '', mutation_id: '', paid_at: '' });
     const m = p.mutasiBebas.find((x) => String(x.id) === f.data.mutation_id);
     const selisih = m ? m.amount - p.o.payable_total : 0;
     const minCatatan = selisih ? 10 : 3;
@@ -135,10 +135,13 @@ function Lunas({ p, onClose }: { p: Props; onClose: () => void }) {
                         Nominal mutasi {selisih < 0 ? 'kurang' : 'lebih'} <b>{rp(Math.abs(selisih))}</b> dari total bayar. Pastikan uang ini memang dari pembeli pesanan ini, lalu tulis alasannya (mis. konfirmasi pembeli lewat WA). Selisih tercatat di audit.
                     </div>
                 )}
+                <Field label="Waktu transfer (WIB)" error={f.errors.paid_at} hint={m ? `Kosong = ikut waktu mutasi yang dipilih, ${tgl(m.mutated_at)}.` : 'Sesuai mutasi bank. Menjadi waktu penjualan di laporan dan settlement.'}>
+                    <input type="datetime-local" className={inputCls} value={f.data.paid_at} onChange={(e) => f.setData('paid_at', e.target.value)} />
+                </Field>
                 <Field label="Referensi mutasi bank" error={f.errors.note} hint="Contoh: BCA 27 Nov 10.05, Rp 200.123 dari Budi.">
                     <input className={inputCls} value={f.data.note} onChange={(e) => f.setData('note', e.target.value)} />
                 </Field>
-                <div className="grid grid-cols-2 gap-3 pt-2"><Btn type="button" tone="line" onClick={onClose}>Batal</Btn><Btn disabled={f.processing || f.data.note.trim().length < minCatatan}>Tandai lunas</Btn></div>
+                <div className="grid grid-cols-2 gap-3 pt-2"><Btn type="button" tone="line" onClick={onClose}>Batal</Btn><Btn disabled={f.processing || f.data.note.trim().length < minCatatan || (!m && !f.data.paid_at)}>Tandai lunas</Btn></div>
             </form>
         </Modal>
     );

@@ -5,7 +5,7 @@ import { InputHp } from '@/Components/InputHp';
 import { hpInput, hpTampil, rp } from '@/lib/format';
 import EtalaseLayout, { keranjang, useBase } from './Layout';
 
-type Item = { variant_id: number; name: string; price: number; qty: number; kind: string; circle_diskon: number };
+type Item = { key: string; template_id?: number; variant_id?: number; name: string; price: number; qty: number; kind: string; circle_diskon: number };
 
 // Pembeli tanpa akun: cukup nama dan HP (member yang masuk: terisi otomatis dari datanya). Tanggal lahir hanya diminta bila ada Magic Card.
 export default function Checkout({ items, adaMember, cabang, dibuang, isi }: { items: Item[]; adaMember: boolean; cabang: { id: number; code: string; name: string } | null; dibuang: boolean; isi: { name: string; phone: string | null; birth_date: string | null } | null }) {
@@ -18,17 +18,17 @@ export default function Checkout({ items, adaMember, cabang, dibuang, isi }: { i
     const kunci = !!isi && !lain;
     const ubahLain = (on: boolean) => { setLain(on); f.setData((d) => ({ ...d, name: on ? '' : (isi?.name ?? ''), phone: on ? '' : hpAkun })); };
     // isi pesanan selalu diambil dari daftar terbaru (bukan disimpan di form), karena jumlah bisa diubah di halaman ini
-    f.transform((d) => ({ ...d, items: items.map((i) => ({ variant_id: i.variant_id, qty: i.qty })) }));
+    f.transform((d) => ({ ...d, branch_id: cabang?.id, items: items.map((i) => ({ template_id: i.template_id, variant_id: i.variant_id, qty: i.qty })) }));
     // ubah jumlah atau hapus (q = 0): simpan ke keranjang browser lalu muat ulang rincian dari server; isian pembeli tetap
     const ubahJumlah = (i: Item, q: number) => {
         const k = { ...keranjang.baca() };
-        for (const x of items) k[x.variant_id] = x.qty;
-        if (q > 0) k[i.variant_id] = Math.min(q, i.kind === 'membership' ? 1 : 20); else delete k[i.variant_id];
+        for (const x of items) k[x.key] = x.qty;
+        if (q > 0) k[i.key] = Math.min(q, i.kind === 'membership' ? 1 : 20); else delete k[i.key];
         keranjang.simpan(k);
-        router.get(`${base}/checkout`, { i: keranjang.query(k) }, { preserveState: true, preserveScroll: true, replace: true });
+        router.get(`${base}/checkout?${keranjang.query(k)}`, {}, { preserveState: true, preserveScroll: true, replace: true });
     };
     // pesanan berhasil dibuat: barang yang dipesan keluar dari keranjang
-    const pesan = () => f.post(`${base}/pesan`, { onSuccess: () => { const k = { ...keranjang.baca() }; for (const x of items) delete k[x.variant_id]; keranjang.simpan(k); } });
+    const pesan = () => f.post(`${base}/pesan`, { onSuccess: () => { const k = { ...keranjang.baca() }; for (const x of items) delete k[x.key]; keranjang.simpan(k); } });
     const err = f.errors as Record<string, string>;
     // Diskon Circle hanya bila kodenya sah DAN kolom kupon kosong: mengisi kupon menggantikan kode Circle (satu pesanan satu kode).
     const pakaiCircle = circle?.status === 'aktif' && f.data.coupon.trim() === '';
@@ -72,10 +72,10 @@ export default function Checkout({ items, adaMember, cabang, dibuang, isi }: { i
                 <aside className="h-fit rounded-3xl bg-white p-5">
                     <h2 className="text-[16px] font-semibold">Ringkasan</h2>
                     {cabang && <div className="text-[12px] text-mute">Cabang {cabang.name}</div>}
-                    {dibuang && <div className="mt-2 rounded-xl bg-warn-tint px-3 py-2 text-[12px] text-warn">Produk dari cabang lain tidak ikut. Satu pesanan hanya untuk satu cabang.</div>}
+                    {dibuang && <div className="mt-2 rounded-xl bg-warn-tint px-3 py-2 text-[12px] text-warn">Sebagian isi keranjang tidak dijual di cabang ini atau sudah habis masa jualnya, jadi tidak ikut dihitung.</div>}
                     <div className="mt-3 space-y-2 text-[13px]">
                         {items.map((i) => (
-                            <div key={i.variant_id} className="border-b border-garis pb-2 last:border-0">
+                            <div key={i.key} className="border-b border-garis pb-2 last:border-0">
                                 <div className="flex justify-between gap-3"><span>{i.name}</span><b className="whitespace-nowrap">{rp(i.price * i.qty)}</b></div>
                                 <div className="mt-1.5 flex items-center justify-between">
                                     <div className="flex items-center gap-2">

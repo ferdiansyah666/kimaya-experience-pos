@@ -1,3 +1,4 @@
+import HubungiCs from '../HubungiCs';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { CaretRight, Headset, Receipt, SignOut, Users } from '@phosphor-icons/react';
 import { hpTampil, tglLokal, tglSaja } from '@/lib/format';
@@ -11,7 +12,6 @@ type Props = Dasar & { profil: { email: string | null; phone: string | null; bir
 export default function Profil(props: Props) {
     const { c, profil } = props;
     const base = useBase();
-    const csWa = usePage<{ csWa: string | null }>().props.csWa;
     const baris: [string, string][] = [
         ['Nama', c.name], ['Email', profil.email ?? '-'], ['Nomor HP', hpTampil(profil.phone)],
         ['Tanggal lahir', profil.birthDate ? tglLokal(profil.birthDate, true) : '-'], ['Member sejak', c.since ? tglSaja(c.since) : '-'],
@@ -50,7 +50,7 @@ export default function Profil(props: Props) {
                     <Kartu className="divide-y divide-garis overflow-hidden">
                         <Link href={`${base}/member/pesanan`} className={menu}><IkonTile ukuran={40}><Receipt size={20} /></IkonTile>Pesanan<CaretRight size={18} className="ml-auto text-mute" /></Link>
                         <Link href={`${base}/member/circle`} className={menu}><IkonTile ukuran={40}><Users size={20} /></IkonTile>Kimaya Circle<CaretRight size={18} className="ml-auto text-mute" /></Link>
-                        {csWa && <a href={`https://wa.me/${csWa}?text=${encodeURIComponent(`Halo Kimaya, saya ${c.name}.`)}`} target="_blank" rel="noreferrer" className={menu}><IkonTile ukuran={40}><Headset size={20} /></IkonTile>Bantuan CS<CaretRight size={18} className="ml-auto text-mute" /></a>}
+                        <HubungiCs teks={`Halo Kimaya, saya ${c.name}.`} className={menu}><IkonTile ukuran={40}><Headset size={20} /></IkonTile>Bantuan CS<CaretRight size={18} className="ml-auto text-mute" /></HubungiCs>
                         <button onClick={() => router.post(`${base}/member/keluar`)} className={`${menu} w-full text-bad`}><IkonTile ukuran={40} className="bg-bad-tint text-bad"><SignOut size={20} /></IkonTile>Keluar</button>
                     </Kartu>
                 </div>

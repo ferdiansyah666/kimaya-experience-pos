@@ -14,14 +14,37 @@ class Voucher
     private const HURUF = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
     private const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
-    // Template yang boleh dijual di kasir pada cabang ?: aktif, berharga (gift: harga = nominal yang diketik) atau E-Gift Compliment (Rp0), masa berlaku & periode jual belum lewat, berlaku di cabang itu.
-    // Bind: [hariIni, hariIni, hariIni, cabang]. Kuota dicek terpisah (TERJUAL) karena butuh jumlah yang dibeli.
-    public const SYARAT_JUAL = "is_active = 1 AND (is_compliment = 1 OR sell_price IS NOT NULL OR type = 'gift') AND (validity_mode = 'days' OR valid_until >= ?)
-        AND (sale_start_date IS NULL OR sale_start_date <= ?) AND (sale_end_date IS NULL OR sale_end_date >= ?)
-        AND (all_branches = 1 OR EXISTS (SELECT 1 FROM voucher_template_branches b WHERE b.template_id = voucher_templates.id AND b.branch_id = ?))";
+    // Masa berlaku & periode tawar belum lewat. Bind: [hariIni, hariIni, hariIni].
+    private const MASIH = "COALESCE(IF(validity_mode = 'days', valid_max, valid_until), '9999-12-31') >= ?
+        AND (sale_start_date IS NULL OR sale_start_date <= ?) AND (sale_end_date IS NULL OR sale_end_date >= ?)";
 
-    // Kode yang sudah terjual di kasir untuk template ini (pembatalan mengembalikan kuota; Toko Online punya stok sendiri)
-    public const TERJUAL = "(SELECT COUNT(*) FROM voucher_codes c WHERE c.template_id = voucher_templates.id AND c.source = 'sold' AND c.shop_order_item_id IS NULL AND c.status <> 'cancelled')";
+    private const DI_CABANG = "(all_branches = 1 OR EXISTS (SELECT 1 FROM voucher_template_branches b WHERE b.template_id = voucher_templates.id AND b.branch_id = ?))";
+
+    // Template jenis Dijual yang boleh dijual di kasir pada cabang ?: aktif, berharga (gift: harga = nominal yang diketik) atau E-Gift Compliment (Rp0), masa berlaku & periode jual belum lewat, berlaku di cabang itu.
+    // Bind: [hariIni, hariIni, hariIni, cabang]. Kuota dicek terpisah (TERJUAL) karena butuh jumlah yang dibeli.
+    public const SYARAT_JUAL = "is_active = 1 AND (is_compliment = 1 OR (kind = 'sold' AND sell_channel <> 'online' AND (sell_price IS NOT NULL OR type = 'gift'))) AND ".self::MASIH.' AND '.self::DI_CABANG;
+
+    // Template yang dijual online. Gift Voucher dan yang gratis tidak dijual online. SYARAT_ONLINE = di cabang ?, bind sama dengan SYARAT_JUAL.
+    public const SYARAT_ONLINE = self::ONLINE_SEMUA_CABANG.' AND '.self::DI_CABANG;
+
+    public const ONLINE_SEMUA_CABANG = "is_active = 1 AND is_compliment = 0 AND kind = 'sold' AND sell_channel <> 'pos' AND type <> 'gift' AND sell_price > 0 AND ".self::MASIH;
+
+    // Kuota terpakai template ini, kasir dan online jadi satu: kode terjual (yang dibatalkan mengembalikan kuota) + pesanan online yang masih menunggu bayar.
+    public const TERJUAL = "((SELECT COUNT(*) FROM voucher_codes c WHERE c.template_id = voucher_templates.id AND c.source = 'sold' AND c.status <> 'cancelled')
+        + (SELECT COALESCE(SUM(i.qty), 0) FROM shop_order_items i JOIN shop_orders o ON o.id = i.order_id WHERE i.voucher_template_id = voucher_templates.id AND i.variant_id IS NULL AND o.stock_held = 1 AND o.sale_id IS NULL))";
+
+    // Sisa kuota $t (NULL = tanpa batas). Panggil setelah baris template dikunci FOR UPDATE: FOR SHARE membaca data terbaru, bukan salinan awal transaksi,
+    // jadi kasir dan pembeli online yang berebut voucher terakhir tidak bisa sama-sama lolos.
+    public static function sisaKuota(object $t): ?int
+    {
+        if ($t->quota === null) {
+            return null;
+        }
+        $kode = DB::selectOne("SELECT COUNT(*) AS n FROM voucher_codes WHERE template_id = ? AND source = 'sold' AND status <> 'cancelled' FOR SHARE", [$t->id])->n;
+        $tahan = DB::selectOne('SELECT COALESCE(SUM(i.qty), 0) AS n FROM shop_order_items i JOIN shop_orders o ON o.id = i.order_id WHERE i.voucher_template_id = ? AND i.variant_id IS NULL AND o.stock_held = 1 AND o.sale_id IS NULL FOR SHARE', [$t->id])->n;
+
+        return max(0, (int) $t->quota - (int) $kode - (int) $tahan);
+    }
 
     public static function hariIni(): string
     {
@@ -106,11 +129,24 @@ class Voucher
             'products' => array_map('intval', array_column(DB::select('SELECT product_id FROM voucher_template_products WHERE template_id = ? ORDER BY product_id', [$t->id]), 'product_id')) ?: null,
             'description' => $t->description,
             'compliment' => (bool) ($t->is_compliment ?? false),   // E-Gift Compliment: label saja, aturan pakai = tipe dasarnya
+            // hanya ditulis bila bukan bawaan; kode lama tidak punya kunci ini = sekali pakai, tanpa batas bulanan
+            ...(($t->max_uses ?? 1) > 1 && $t->type !== 'gift' ? ['max_uses' => (int) $t->max_uses, 'once_per_month' => (bool) $t->once_per_month] : []),
         ];
     }
 
+    // Tanggal terakhir kode bisa dipakai bila terbit pada $mulai (tanggal WIB). $t = template atau salinan syarat pesanan online.
+    public static function berlakuSampai(object $t, string $mulai): string
+    {
+        if ($t->validity_mode === 'date') {
+            return $t->valid_until;
+        }
+        $sampai = Carbon::parse($mulai)->addDays((int) $t->validity_days)->toDateString();
+
+        return ($t->valid_max ?? null) ? min($sampai, $t->valid_max) : $sampai;
+    }
+
     // Terbitkan $qty kode dari template. $o: source (sold|free), user_id, sale_id, customer_id, recipient_name, recipient_phone, reason,
-    // amount (wajib untuk gift: nominal per kode, dalam batas min/max template). Dipanggil di dalam transaksi pemanggil. Mengembalikan daftar kode.
+    // claim_phone (klaim lewat link), amount (wajib untuk gift: nominal per kode, dalam batas min/max template). Dipanggil di dalam transaksi pemanggil. Mengembalikan daftar kode.
     public static function terbit(int $templateId, int $qty, array $o): array
     {
         $t = DB::selectOne('SELECT * FROM voucher_templates WHERE id = ? AND is_active = 1', [$templateId]);
@@ -118,7 +154,7 @@ class Voucher
             throw ValidationException::withMessages(['template_id' => 'Template voucher tidak aktif.']);
         }
         $hari = self::hariIni();
-        $berlaku = $t->validity_mode === 'days' ? Carbon::parse($hari)->addDays((int) $t->validity_days)->toDateString() : $t->valid_until;
+        $berlaku = self::berlakuSampai($t, $hari);
         if ($berlaku < $hari) {
             throw ValidationException::withMessages(['template_id' => 'Masa berlaku template ini sudah lewat.']);
         }
@@ -139,10 +175,10 @@ class Voucher
             do {
                 $kode = self::acak(8);
             } while (DB::selectOne('SELECT 1 AS x FROM voucher_codes WHERE code = ?', [$kode]));
-            DB::insert('INSERT INTO voucher_codes (template_id, code, name, terms, price, balance, expires_on, status, source, sale_id, customer_id, recipient_name, recipient_phone, reason, issued_by, issued_at, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, \'active\', ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())', [
-                $t->id, $kode, $t->name, $terms, $harga, $saldo, $berlaku, $o['source'], $o['sale_id'] ?? null, $o['customer_id'] ?? null,
-                $o['recipient_name'] ?? null, $o['recipient_phone'] ?? null, $o['reason'] ?? null, $o['user_id'], now()->toDateTimeString(),
+            DB::insert('INSERT INTO voucher_codes (template_id, code, name, terms, price, balance, uses_left, expires_on, status, source, sale_id, customer_id, recipient_name, recipient_phone, claim_phone, reason, issued_by, issued_at, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, \'active\', ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())', [
+                $t->id, $kode, $t->name, $terms, $harga, $saldo, $syarat['max_uses'] ?? null, $berlaku, $o['source'], $o['sale_id'] ?? null, $o['customer_id'] ?? null,
+                $o['recipient_name'] ?? null, $o['recipient_phone'] ?? null, $o['claim_phone'] ?? null, $o['reason'] ?? null, $o['user_id'], now()->toDateTimeString(),
             ]);
             $out[] = $kode;
         }
@@ -156,19 +192,20 @@ class Voucher
     public static function terbitOnline(object $item, array $terms, string $berlaku, array $o): void
     {
         $nama = $terms['name'];
-        $syarat = array_intersect_key($terms, array_flip(['type', 'value', 'max_discount', 'min_transaction', 'branch_ids', 'services', 'products', 'description']));
+        $syarat = array_intersect_key($terms, array_flip(['type', 'value', 'max_discount', 'min_transaction', 'branch_ids', 'services', 'products', 'description', 'max_uses', 'once_per_month']));
         $gift = $syarat['type'] === 'gift';
         if ($gift) {
             $syarat['value'] = (int) $item->price;   // nominal gift = harga varian toko
         }
+        $kali = $syarat['max_uses'] ?? null;
         $syarat = json_encode($syarat);
         for ($n = 1; $n <= $item->qty; $n++) {
             do {
                 $kode = self::acak(8);
             } while (DB::selectOne('SELECT 1 AS x FROM voucher_codes WHERE code = ?', [$kode]));
-            DB::insert('INSERT INTO voucher_codes (template_id, code, name, terms, price, balance, expires_on, status, source, sale_id, shop_order_item_id, unit_no, recipient_name, recipient_phone, issued_by, issued_at, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, \'active\', \'sold\', ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())', [
-                $item->voucher_template_id, $kode, $nama, $syarat, (int) $item->price, $gift ? (int) $item->price : null, $berlaku, $o['sale_id'], $item->id, $n, $o['name'], $o['phone'], $o['user_id'], now()->toDateTimeString(),
+            DB::insert('INSERT INTO voucher_codes (template_id, code, name, terms, price, balance, uses_left, expires_on, status, source, sale_id, shop_order_item_id, unit_no, recipient_name, recipient_phone, issued_by, issued_at, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, \'active\', \'sold\', ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())', [
+                $item->voucher_template_id, $kode, $nama, $syarat, (int) $item->price, $gift ? (int) $item->price : null, $kali, $berlaku, $o['sale_id'], $item->id, $n, $o['name'], $o['phone'], $o['user_id'], now()->toDateTimeString(),
             ]);
         }
     }
@@ -222,7 +259,96 @@ class Voucher
     // "90 hari" atau "s/d 31 Des 2026"
     public static function masaTeks(object $t): string
     {
-        return $t->validity_mode === 'days' ? "{$t->validity_days} hari" : 's/d '.self::tgl($t->valid_until);
+        return $t->validity_mode === 'days' ? "{$t->validity_days} hari".($t->valid_max ? ', maks '.self::tgl($t->valid_max) : '') : 's/d '.self::tgl($t->valid_until);
+    }
+
+    // Isi voucher untuk kartu etalase: "Rp 200.000", "Diskon 20%", "1x treatment"
+    public static function isiTeks(object $t): string
+    {
+        return match ($t->type) {
+            'nominal' => 'Rp '.number_format((int) $t->value, 0, ',', '.'),
+            'percent' => "Diskon {$t->value}%",
+            'gift' => 'Gift',
+            default => ($t->max_uses ?? 1).'x treatment',
+        };
+    }
+
+    // Rincian voucher untuk halaman publik (etalase dan klaim): [[label, isi], ...]
+    public static function rincian(object $t): array
+    {
+        $s = self::syarat($t);
+
+        return array_values(array_filter([
+            ['Berlaku untuk', self::untukTeks($s)],
+            ['Cabang', ucfirst(self::cabangTeks($s))],
+            $s['max_discount'] ? ['Maksimal potongan', 'Rp '.number_format($s['max_discount'], 0, ',', '.')] : null,
+            $s['min_transaction'] ? ['Minimal transaksi', 'Rp '.number_format($s['min_transaction'], 0, ',', '.')] : null,
+            ['Pemakaian', self::pakaiTeks($s) ?: 'Sekali pakai'],
+        ]));
+    }
+
+    // "12 kali pakai, maks 1x per bulan"; kosong bila sekali pakai. $t = syarat kode (terms) atau hasil syarat().
+    public static function pakaiTeks(array $t): string
+    {
+        return ($t['max_uses'] ?? 1) > 1 ? "{$t['max_uses']} kali pakai".(! empty($t['once_per_month']) ? ', maks 1x per bulan' : '') : '';
+    }
+
+    // Voucher "maks 1x per bulan" yang sudah dipakai bulan kalender ini (WIB): tanggal boleh dipakai lagi. null = boleh sekarang.
+    public static function bolehLagi(int $kodeId): ?string
+    {
+        $awal = now(Jadwal::TZ)->startOfMonth();
+        $sudah = DB::selectOne("SELECT 1 AS x FROM sale_payments p JOIN sales s ON s.id = p.sale_id WHERE p.voucher_code_id = ? AND s.status = 'completed' AND s.sold_at >= ? LIMIT 1 FOR SHARE", [$kodeId, $awal->copy()->utc()->toDateTimeString()]);
+
+        return $sudah ? $awal->addMonth()->toDateString() : null;
+    }
+
+    // ---------------------------------------------------------------- klaim lewat link (jenis Promo tautan)
+
+    public static function linkKlaim(string $slug): string
+    {
+        return Etalase::url("/klaim/$slug");
+    }
+
+    // Alasan link klaim $t belum/tidak bisa dipakai, untuk ditampilkan ke customer; null = bisa diklaim
+    public static function tutupKlaim(object $t): ?string
+    {
+        $hari = self::hariIni();
+
+        return match (true) {
+            ! $t->is_active => 'Promo ini sedang tidak aktif.',
+            $t->sale_start_date && $t->sale_start_date > $hari => 'Promo ini baru bisa diklaim mulai '.self::tgl($t->sale_start_date).'.',
+            $t->sale_end_date < $hari => 'Masa klaim promo ini sudah berakhir pada '.self::tgl($t->sale_end_date).'.',
+            self::berlakuSampai($t, $hari) < $hari => 'Masa berlaku voucher ini sudah lewat.',
+            self::diklaim($t->id) >= $t->quota => 'Voucher ini sudah habis diklaim.',
+            default => null,
+        };
+    }
+
+    // Kode yang dibatalkan tetap dihitung: pembatalan tidak membuka kuota klaim lagi
+    public static function diklaim(int $templateId): int
+    {
+        return (int) DB::selectOne('SELECT COUNT(*) AS n FROM voucher_codes WHERE template_id = ? AND claim_phone IS NOT NULL FOR SHARE', [$templateId])->n;
+    }
+
+    // Customer mengklaim tanpa login. Baris template dikunci, jadi kuota terakhir tidak bisa diambil dua orang; satu nomor HP satu klaim dijaga indeks unik.
+    public static function klaim(string $slug, string $nama, string $hpIsi): string
+    {
+        $hp = Phone::normalize($hpIsi) ?? throw ValidationException::withMessages(['phone' => 'Nomor HP tidak valid. Contoh: 0812 3456 7890.']);
+
+        return DB::transaction(function () use ($slug, $nama, $hp) {
+            $t = DB::selectOne("SELECT * FROM voucher_templates WHERE claim_slug = ? AND kind = 'link' FOR UPDATE", [$slug]);
+            if (! $t) {
+                throw ValidationException::withMessages(['klaim' => 'Link klaim ini tidak ditemukan.']);
+            }
+            if (DB::selectOne('SELECT 1 AS x FROM voucher_codes WHERE template_id = ? AND claim_phone = ? FOR SHARE', [$t->id, $hp])) {
+                throw ValidationException::withMessages(['phone' => 'Nomor HP ini sudah pernah mengklaim voucher ini. Hubungi CS bila kodenya hilang.']);
+            }
+            if ($tutup = self::tutupKlaim($t)) {
+                throw ValidationException::withMessages(['klaim' => $tutup]);
+            }
+
+            return self::terbit((int) $t->id, 1, ['source' => 'free', 'user_id' => Toko::sistem(), 'recipient_name' => $nama, 'recipient_phone' => $hp, 'claim_phone' => $hp, 'reason' => 'Klaim lewat link'])[0];
+        });
     }
 
     // "Semua cabang" atau nama-nama cabang; untuk pesan WA dan tampilan
@@ -246,12 +372,12 @@ class Voucher
     {
         $c = DB::selectOne('SELECT * FROM voucher_codes WHERE code = ?', [$kode]);
         // pakai: [kunci baris => rupiah] bagian layanan yang dibayar voucher ini; unit: baris yang 1 unitnya digratiskan (voucher berikutnya memakai sisanya)
-        $info = ['id' => null, 'code' => $kode, 'name' => null, 'type' => null, 'value' => null, 'expires_on' => null, 'amount' => 0, 'hangus' => 0, 'balance' => null, 'uses_left' => null, 'error' => null, 'pakai' => [], 'unit' => null];
+        $info = ['id' => null, 'code' => $kode, 'name' => null, 'type' => null, 'value' => null, 'expires_on' => null, 'amount' => 0, 'hangus' => 0, 'balance' => null, 'uses_left' => null, 'max_uses' => null, 'error' => null, 'pakai' => [], 'unit' => null];
         if (! $c) {
             return [...$info, 'error' => 'Kode voucher tidak ditemukan.'];
         }
         $t = json_decode($c->terms, true);
-        $info = [...$info, 'id' => (int) $c->id, 'name' => $c->name, 'type' => $t['type'], 'value' => $t['value'], 'expires_on' => $c->expires_on, 'balance' => $c->balance === null ? null : (int) $c->balance, 'uses_left' => $c->uses_left === null ? null : (int) $c->uses_left];
+        $info = [...$info, 'id' => (int) $c->id, 'max_uses' => $t['max_uses'] ?? null, 'name' => $c->name, 'type' => $t['type'], 'value' => $t['value'], 'expires_on' => $c->expires_on, 'balance' => $c->balance === null ? null : (int) $c->balance, 'uses_left' => $c->uses_left === null ? null : (int) $c->uses_left];
         $tolak = fn (string $e) => [...$info, 'error' => $e];
 
         if ($c->status === 'used') {
@@ -264,6 +390,9 @@ class Voucher
         }
         if ($c->expires_on < self::hariIni()) {
             return $tolak('Sudah kedaluwarsa pada '.self::tgl($c->expires_on).'.');
+        }
+        if (! empty($t['once_per_month']) && $lagi = self::bolehLagi((int) $c->id)) {
+            return $tolak('Voucher ini sudah dipakai bulan ini. Bisa dipakai lagi mulai '.self::tgl($lagi).'.');
         }
         if ($t['branch_ids'] !== null && ! in_array($cabang, $t['branch_ids'], true)) {
             return $tolak('Voucher ini tidak berlaku di cabang ini. Berlaku di: '.self::cabangTeks($t).'.');
@@ -351,6 +480,9 @@ class Voucher
 
     // ---------------------------------------------------------------- void
 
+    // Voucher beberapa kali pakai yang jatahnya sudah berkurang: tidak ikut dibatalkan saat faktur penjualannya di-void (sama dengan gift yang saldonya terpakai)
+    private const TERPAKAI_SEBAGIAN = "(uses_left IS NOT NULL AND uses_left < COALESCE(JSON_EXTRACT(terms, '$.max_uses'), 0))";
+
     // Void faktur: kode yang dipakai kembali aktif, kode yang dijual (belum dipakai) dibatalkan.
     public static function balikkan(int $saleId, int $userId, string $invoice): void
     {
@@ -361,7 +493,7 @@ class Voucher
             DB::update("UPDATE voucher_codes SET uses_left = uses_left + 1, status = IF(status = 'cancelled', status, 'active'), used_sale_id = NULL, used_at = NULL, updated_at = NOW() WHERE id = ?", [$p->voucher_code_id]);
         }
         DB::update("UPDATE voucher_codes SET status = 'active', used_sale_id = NULL, used_at = NULL, updated_at = NOW() WHERE used_sale_id = ? AND status = 'used' AND uses_left IS NULL", [$saleId]);
-        DB::update("UPDATE voucher_codes SET status = 'cancelled', cancelled_by = ?, cancelled_at = NOW(), cancel_reason = ?, updated_at = NOW() WHERE sale_id = ? AND status = 'active' AND (balance IS NULL OR balance = price)", [$userId, "Void $invoice", $saleId]);
+        DB::update("UPDATE voucher_codes SET status = 'cancelled', cancelled_by = ?, cancelled_at = NOW(), cancel_reason = ?, updated_at = NOW() WHERE sale_id = ? AND status = 'active' AND (balance IS NULL OR balance = price) AND NOT ".self::TERPAKAI_SEBAGIAN, [$userId, "Void $invoice", $saleId]);
     }
 
     // Kalimat dampak void untuk layar persetujuan
@@ -374,8 +506,8 @@ class Voucher
         foreach (DB::select('SELECT DISTINCT c.code, c.expires_on FROM sale_payments p JOIN voucher_codes c ON c.id = p.voucher_code_id WHERE p.sale_id = ? AND c.balance IS NULL', [$saleId]) as $c) {
             $out[] = $c->expires_on < self::hariIni() ? "Voucher {$c->code} dikembalikan, tapi sudah kedaluwarsa sehingga tidak bisa dipakai lagi" : "Voucher {$c->code} yang dipakai kembali aktif";
         }
-        foreach (DB::select('SELECT code, status, balance, price FROM voucher_codes WHERE sale_id = ? ORDER BY id', [$saleId]) as $c) {
-            $out[] = $c->status === 'active' && $c->balance !== null && (int) $c->balance !== (int) $c->price ? "Voucher {$c->code} yang dijual sudah terpakai sebagian, tidak ikut dibatalkan" : ($c->status === 'active' ? "Voucher {$c->code} yang dijual dibatalkan" : "Voucher {$c->code} yang dijual sudah ".($c->status === 'used' ? 'dipakai' : 'dibatalkan').', tidak ikut berubah');
+        foreach (DB::select('SELECT code, status, balance, price, '.self::TERPAKAI_SEBAGIAN.' AS sebagian FROM voucher_codes WHERE sale_id = ? ORDER BY id', [$saleId]) as $c) {
+            $out[] = $c->status === 'active' && ($c->sebagian || ($c->balance !== null && (int) $c->balance !== (int) $c->price)) ? "Voucher {$c->code} yang dijual sudah terpakai sebagian, tidak ikut dibatalkan" : ($c->status === 'active' ? "Voucher {$c->code} yang dijual dibatalkan" : "Voucher {$c->code} yang dijual sudah ".($c->status === 'used' ? 'dipakai' : 'dibatalkan').', tidak ikut berubah');
         }
 
         return $out;

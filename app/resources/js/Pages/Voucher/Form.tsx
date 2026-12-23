@@ -3,19 +3,23 @@ import { useState, type ReactNode } from 'react';
 import { InputRp, Btn, CariLokal, cocok, Field, inputCls, Toggle } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
 import { num, rp, tglLokal } from '@/lib/format';
-import { nilaiTeks, TIPE, type Tipe } from './shared';
+import { JENIS, nilaiTeks, TIPE, type Jenis, type Tipe } from './shared';
 
 // Susunan ala form voucher Kimaya Reserve: bagian bernomor dari atas ke bawah, ringkasan kalimat biasa di kanan (menempel saat scroll).
+type Kanal = 'both' | 'online' | 'pos';
 type Varian = { id: number; name: string; duration_min: number };
 type Props = {
     template: {
-        id: number; name: string; description: string | null; type: Tipe; value: number | null; max_discount: number | null; min_transaction: number | null;
+        id: number | null; name: string; description: string | null; type: Tipe; kind: Exclude<Jenis, 'compliment'>; sell_channel: Kanal; category: string | null; image: string | null; link: string | null;
+        max_uses: number; once_per_month: boolean; valid_max: string | null; value: number | null; max_discount: number | null; min_transaction: number | null;
         sell_price: number | null; normal_price: number | null; min_amount: number | null; max_amount: number | null; quota: number | null; sale_start_date: string | null; sale_end_date: string | null;
         cs_commission: boolean; compliment: boolean;
         affiliate_enabled: boolean; affiliate_discount_type: 'percent' | 'nominal' | null; affiliate_discount_value: number | null; affiliate_commission_type: 'percent' | 'nominal' | null; affiliate_commission_value: number | null;
         validity_mode: 'days' | 'date'; validity_days: number | null; valid_until: string | null; is_active: boolean;
         branch_ids: number[] | null; services: { service_id: number; variant_ids: number[] | null }[] | null; products: number[];
     } | null;
+    salinDari: number | null;   // form dibuka lewat tombol Salin: id voucher asal
+    kategoris: string[];
     branches: { id: number; name: string }[];
     circleBawaan: { commission_type: 'percent' | 'nominal'; commission_value: number; discount_type: 'percent' | 'nominal'; discount_value: number };
     komisiVoucher: { type: 'percent' | 'fixed'; value: number } | null;   // aturan cakupan Voucher di menu Komisi
@@ -67,7 +71,7 @@ const Judul = ({ label, children, hint }: { label: string; children: ReactNode; 
     <div><div className="text-[13px] font-medium">{label}</div><div className="mt-1">{children}</div>{hint && <p className="mt-1 text-[12px] text-[#8C8C8C]">{hint}</p>}</div>
 );
 
-export default function Form({ template: t, branches, layanan, produk, komisiVoucher: kv, circleBawaan }: Props) {
+export default function Form({ salinDari, kategoris, template: t, branches, layanan, produk, komisiVoucher: kv, circleBawaan }: Props) {
     const [q, setQ] = useState('');
     const [pilihBuka, setPilihBuka] = useState(false);
     const [qp, setQp] = useState('');
@@ -77,7 +81,9 @@ export default function Form({ template: t, branches, layanan, produk, komisiVou
     const awalLayanan: Record<number, number[]> = {};
     for (const s of t?.services ?? []) awalLayanan[s.service_id] = s.variant_ids ?? semuaVarian(s.service_id);
 
-    const { data, setData, post, put, transform, processing, errors } = useForm({
+    const { data, setData, post, transform, processing, errors } = useForm({
+        jenis: (t ? (t.compliment ? 'compliment' : t.kind) : 'sold') as Jenis, sell_channel: (t?.sell_channel ?? 'both') as Kanal, category: t?.category ?? '', image: null as File | null, hapus_foto: false,
+        max_uses: String(t?.max_uses ?? 1), once_per_month: t?.once_per_month ?? false, valid_max: t?.valid_max ?? '',
         name: t?.name ?? '', description: t?.description ?? '', type: (t?.type ?? 'nominal') as Tipe, value: str(t?.value), max_discount: str(t?.max_discount), min_transaction: str(t?.min_transaction),
         sell_price: str(t?.sell_price), normal_price: str(t?.normal_price), min_amount: str(t?.min_amount), max_amount: str(t?.max_amount), quota: str(t?.quota), sale_start_date: t?.sale_start_date ?? '', sale_end_date: t?.sale_end_date ?? '',
         validity_mode: t?.validity_mode ?? 'days', validity_days: String(t?.validity_days ?? 90), valid_until: t?.valid_until ?? '',
@@ -89,13 +95,19 @@ export default function Form({ template: t, branches, layanan, produk, komisiVou
         affiliate_enabled: t?.affiliate_enabled ?? false,
         affiliate_discount_type: (t?.affiliate_discount_type ?? '') as '' | 'percent' | 'nominal', affiliate_discount_value: str(t?.affiliate_discount_value),
         affiliate_commission_type: (t?.affiliate_commission_type ?? '') as '' | 'percent' | 'nominal', affiliate_commission_value: str(t?.affiliate_commission_value),
-        compliment: t?.compliment ?? false,   // E-Gift Compliment: type tetap gift (saldo) / free_treatment (treatment), selalu gratis
     });
     const err = (k: string) => (errors as Record<string, string>)[k];
     const free = data.type === 'free_treatment';
     const gift = data.type === 'gift';   // saldo bertahap: nominal diketik saat jual/terbit, selalu bisa dijual, semua layanan & produk
-    const comp = data.compliment;
-    const dijual = !comp && (gift || data.sell_price !== '');
+    const comp = data.jenis === 'compliment';   // E-Gift Compliment: type tetap gift (saldo) / free_treatment (treatment), selalu gratis
+    const dijual = data.jenis === 'sold';
+    const link = data.jenis === 'link';
+    const online = dijual && !gift && data.sell_channel !== 'pos';   // Gift Voucher hanya dijual di kasir
+    const kali = gift ? 1 : Number(data.max_uses) || 1;
+    const foto = !data.hapus_foto && !data.image ? t?.image : null;
+    // ganti jenis: tipe yang tidak boleh di jenis baru digeser ke Gratis treatment
+    const ubahJenis = (j: Jenis) => setData((d) => ({ ...d, jenis: j, type: (j === 'link' && d.type === 'gift') || (j === 'compliment' && d.type !== 'gift') ? 'free_treatment' : d.type }));
+    const tipeBoleh = (Object.keys(TIPE) as Tipe[]).filter((k) => (comp ? k === 'gift' || k === 'free_treatment' : !(link && k === 'gift')));
     const ke = (v: string) => (v === '' ? null : Number(v));
 
     // hanya cabang tempat voucher berlaku yang daftar layanannya ditampilkan dan dikirim
@@ -104,11 +116,14 @@ export default function Form({ template: t, branches, layanan, produk, komisiVou
     const adaPilihan = (d: typeof data) => Object.values(d.selected).some((v) => v.length);
 
     transform((d) => ({
+        // berkas foto dikirim sebagai POST biasa; edit ditandai _method supaya tetap masuk ke rute PUT
+        ...(t?.id ? { _method: 'put' } : {}), ...(salinDari ? { salin_foto: salinDari } : {}), kind: comp ? 'personal' : d.jenis, sell_channel: online ? d.sell_channel : 'pos', category: d.category, image: d.image, hapus_foto: d.hapus_foto,
+        max_uses: kali, once_per_month: kali > 1 && d.once_per_month, valid_max: d.validity_mode === 'days' ? d.valid_max || null : null,
         name: d.name, description: d.description, type: d.type, value: free || gift ? null : ke(d.value), max_discount: d.type === 'percent' ? ke(d.max_discount) : null, min_transaction: gift ? null : ke(d.min_transaction),
         min_amount: gift ? ke(d.min_amount) : null, max_amount: gift ? ke(d.min_amount) : null,
-        is_compliment: d.compliment,
-        sell_price: gift || d.compliment ? null : ke(d.sell_price), normal_price: dijual && !gift ? ke(d.normal_price) : null, quota: dijual ? ke(d.quota) : null,
-        sale_start_date: dijual ? d.sale_start_date || null : null, sale_end_date: dijual ? d.sale_end_date || null : null,
+        is_compliment: comp,
+        sell_price: gift || !dijual ? null : ke(d.sell_price), normal_price: dijual && !gift ? ke(d.normal_price) : null, quota: dijual || link ? ke(d.quota) : null,
+        sale_start_date: dijual || link ? d.sale_start_date || null : null, sale_end_date: dijual || link ? d.sale_end_date || null : null,
         cs_commission: dijual && d.cs_commission,
         affiliate_enabled: dijual && d.affiliate_enabled,
         affiliate_discount_type: d.affiliate_discount_type || null, affiliate_discount_value: d.affiliate_discount_type ? ke(d.affiliate_discount_value) : null,
@@ -139,7 +154,7 @@ export default function Form({ template: t, branches, layanan, produk, komisiVou
     const hapusChip = (rows: typeof terpilih) => setData('selected', { ...data.selected, ...Object.fromEntries(rows.map((r) => [r.id, []])) });
 
     // ---------- ringkasan
-    const jual = Number(data.sell_price) || 0;
+    const jual = dijual && !gift ? Number(data.sell_price) || 0 : 0;
     const coret = Number(data.normal_price) || 0;
     const hemat = jual && coret > jual ? Math.round((1 - jual / coret) * 100) : 0;
     const potongan = gift ? `Saldo ${rp(Number(data.min_amount) || 0)}, dipakai bertahap` : free ? (terpilih.length || !produkDipilih.length ? 'Gratis 1 treatment' : 'Gratis 1 produk') : `Potongan ${nilaiTeks(data.type, Number(data.value) || 0, Number(data.max_discount) || null)}`;
@@ -147,29 +162,30 @@ export default function Form({ template: t, branches, layanan, produk, komisiVou
     const untuk = gift ? 'Semua layanan & produk'
         : [...(terpilih.length ? chip.map((c) => c.nama) : !free && !produkDipilih.length ? ['Semua layanan'] : []), ...produkDipilih.map((p) => p.name)].join(', ') || 'Pilih treatment atau produk';
     const cabangTeks = data.branch_ids.length ? branches.filter((b) => data.branch_ids.includes(b.id)).map((b) => pendek(b.name)).join(', ') : 'Semua cabang';
-    const berlaku = data.validity_mode === 'days' ? `${data.validity_days || 0} hari sejak terbit` : data.valid_until ? `s/d ${tglLokal(data.valid_until, true)}` : '-';
+    const berlaku = data.validity_mode === 'days' ? `${data.validity_days || 0} hari sejak terbit${data.valid_max ? `, maks ${tglLokal(data.valid_max, true)}` : ''}` : data.valid_until ? `s/d ${tglLokal(data.valid_until, true)}` : '-';
     const periode = data.sale_start_date || data.sale_end_date
-        ? `${data.sale_start_date ? tglLokal(data.sale_start_date, true) : 'Sekarang'} - ${data.sale_end_date ? tglLokal(data.sale_end_date, true) : 'tanpa batas'}` : 'Selama aktif';
+        ? `${data.sale_start_date ? tglLokal(data.sale_start_date, true) : 'Sekarang'} - ${data.sale_end_date ? tglLokal(data.sale_end_date, true) : link ? 'wajib diisi' : 'tanpa batas'}` : link ? 'Wajib diisi' : 'Selama aktif';
     const kvTeks = kv ? (kv.type === 'percent' ? `${kv.value}% dari harga jual` : rp(kv.value)) : '';
     const baris: [string, string][] = [
-        ['Cara dapat', comp ? 'Gratis, diberikan lewat halaman Penerima atau halaman Customer' : gift ? 'Dibeli (harga = nominal) atau gratis dari Admin' : dijual ? 'Dibeli di kasir' : 'Diterbitkan gratis oleh Admin'],
-        ...(dijual ? [['Periode jual', periode] as [string, string]] : []),
+        ['Cara dapat', comp ? 'Gratis, diberikan lewat halaman Penerima atau halaman Customer' : link ? 'Klaim gratis lewat link' : !dijual ? 'Diterbitkan gratis oleh Admin' : gift ? 'Dibeli di kasir, harga = nominal' : { both: 'Dibeli di kasir dan online', online: 'Dibeli online saja', pos: 'Dibeli di kasir saja' }[data.sell_channel]],
+        ...(dijual || link ? [[link ? 'Masa klaim' : 'Periode jual', periode] as [string, string]] : []),
         ['Customer dapat', potongan],
         ...(data.min_transaction && !gift ? [['Min. transaksi', rp(Number(data.min_transaction))] as [string, string]] : []),
         ['Untuk', untuk],
+        ...(kali > 1 ? [['Pemakaian', `${kali} kali${data.once_per_month ? ', maks 1x per bulan' : ''}`] as [string, string]] : []),
         ['Berlaku', berlaku],
         ['Cabang', cabangTeks],
-        ...(dijual ? [['Kuota', data.quota ? `${num(Number(data.quota))} voucher` : 'Tanpa batas'] as [string, string]] : []),
+        ...(dijual || link ? [['Kuota', data.quota ? `${num(Number(data.quota))} ${link ? 'klaim' : 'voucher'}` : link ? 'Wajib diisi' : 'Tanpa batas'] as [string, string]] : []),
         ...(dijual ? [['Komisi CS', data.cs_commission && kv ? kvTeks : 'Tidak ada'] as [string, string]] : []),
         ...(dijual ? [['Kimaya Circle', data.affiliate_enabled ? 'Ikut' : 'Tidak ikut'] as [string, string]] : []),
         ['Status', data.is_active ? 'Aktif' : 'Nonaktif'],
     ];
 
-    const simpan = (e: React.FormEvent) => { e.preventDefault(); t ? put(`/voucher/template/${t.id}`) : post('/voucher/template'); };
+    const simpan = (e: React.FormEvent) => { e.preventDefault(); post(t?.id ? `/voucher/template/${t.id}` : '/voucher/template'); };
     let n = 0;
 
     return (
-        <AppLayout title={t ? 'Edit template voucher' : 'Template voucher baru'} subtitle={t ? 'Perubahan hanya berlaku untuk kode yang diterbitkan setelah disimpan' : 'Isi dari atas ke bawah. Ringkasan di kanan menjelaskan hasilnya.'} back={{ href: '/voucher/template', label: 'Voucher' }}>
+        <AppLayout title={t?.id ? 'Edit template voucher' : salinDari ? 'Salin voucher' : 'Template voucher baru'} subtitle={t?.id ? 'Perubahan hanya berlaku untuk kode yang diterbitkan setelah disimpan' : 'Isi dari atas ke bawah. Ringkasan di kanan menjelaskan hasilnya.'} back={{ href: '/voucher/template', label: 'Voucher' }}>
             <Head title="Template voucher" />
             <form onSubmit={simpan} className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
                 <div className="space-y-5">
@@ -179,20 +195,22 @@ export default function Form({ template: t, branches, layanan, produk, komisiVou
                             <textarea rows={2} maxLength={1000} value={data.description} onChange={(e) => setData('description', e.target.value)} className={`${inputCls} h-auto py-3`} placeholder="Syarat atau keterangan singkat" />
                         </Field>
                         <Judul label="Status">
-                            <div className="flex items-center gap-3 pt-1"><Toggle on={data.is_active} onChange={(v) => setData('is_active', v)} /><span className="text-[14px]">{data.is_active ? 'Aktif, bisa dijual dan diterbitkan' : 'Nonaktif'}</span></div>
+                            <div className="flex items-center gap-3 pt-1"><Toggle on={data.is_active} onChange={(v) => setData('is_active', v)} /><span className="text-[14px]">{data.is_active ? 'Aktif' : 'Nonaktif'}</span></div>
                         </Judul>
+                    </Bagian>
+
+                    <Bagian n={++n} title="Jenis" hint="Bagaimana customer mendapat voucher ini. Satu voucher hanya satu jenis.">
+                        <Seg options={(Object.keys(JENIS) as Jenis[]).map((k) => [k, JENIS[k][0]] as const)} value={data.jenis} onChange={ubahJenis} />
+                        <p className="text-[13px] text-[#5F5F5F]">{JENIS[data.jenis][2]}</p>
+                        {err('kind') && <p className="text-[12px] text-[#E5483B]">{err('kind')}</p>}
+                        {link && t?.link && <Field label="Link klaim" hint="Alamat ini tidak berubah walau nama voucher diganti."><input readOnly className={inputCls} value={t.link} onFocus={(e) => e.target.select()} /></Field>}
                     </Bagian>
 
                     <Bagian n={++n} title="Isi voucher" hint="Apa yang didapat customer saat voucher dipakai.">
                         <Judul label="Tipe">
-                            <Seg options={[...(Object.keys(TIPE) as Tipe[]).map((k) => [k, TIPE[k][0]] as const), ['compliment', 'E-Gift Compliment'] as const]} value={comp ? 'compliment' : data.type}
-                                onChange={(v) => setData((d) => (v === 'compliment' ? { ...d, compliment: true, type: d.type === 'free_treatment' ? 'free_treatment' : 'gift' } : { ...d, compliment: false, type: v }))} />
+                            <Seg options={tipeBoleh.map((k) => [k, comp && k === 'gift' ? 'Saldo' : TIPE[k][0]] as const)} value={data.type} onChange={(v) => setData('type', v)} />
                         </Judul>
-                        {comp && (
-                            <Judul label="Isi compliment" hint="Voucher gratis untuk customer. Diberikan lewat tombol Penerima di daftar template, atau dari halaman Customer, dengan alasan.">
-                                <Seg options={[['gift', 'Saldo'], ['free_treatment', 'Treatment']] as const} value={data.type === 'free_treatment' ? 'free_treatment' : 'gift'} onChange={(v) => setData('type', v)} />
-                            </Judul>
-                        )}
+                        {err('type') && <p className="text-[12px] text-[#E5483B]">{err('type')}</p>}
                         {gift && (
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                 <Field label="Nominal (Rp)" error={err('min_amount')} hint={comp ? undefined : 'Sekaligus harga jual'}><Rupiah value={data.min_amount} onChange={(v) => setData('min_amount', v)} /></Field>
@@ -295,18 +313,46 @@ export default function Form({ template: t, branches, layanan, produk, komisiVou
                             )}
                             <p className="mt-2 text-[12px] text-[#8C8C8C]">Pilih bila voucher berlaku untuk produk tertentu. Hanya produk yang dipilih (tanpa treatment) = voucher khusus produk itu.</p>
                         </div>
+
+                        <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
+                            <Field label="Bisa dipakai berapa kali" error={err('max_uses')} hint="Per kode. Satu transaksi hanya memakai satu jatah."><div className="relative"><input inputMode="numeric" className={`${inputCls} pr-14`} value={data.max_uses} onChange={(e) => setData('max_uses', e.target.value.replace(/\D/g, ''))} /><span className="absolute right-4 top-3 text-[13px] text-[#8C8C8C]">kali</span></div></Field>
+                            {kali > 1 && (
+                                <div className="sm:pt-8">
+                                    <label className="flex items-center gap-3 text-[14px] font-medium"><input type="checkbox" className="size-5 accent-[#2563EB]" checked={data.once_per_month} onChange={(e) => setData('once_per_month', e.target.checked)} />Maksimal 1x per bulan</label>
+                                    <p className="ml-8 mt-1 text-[12px] text-[#8C8C8C]">Jatah berikutnya terbuka tanggal 1 bulan depan. Contoh gratis treatment 1 tahun: 12 kali, berlaku 365 hari.</p>
+                                </div>
+                            )}
+                        </div>
                         </>)}
                     </Bagian>
 
-                    {!comp && <Bagian n={++n} title="Penjualan" hint="Harga, komisi CS, dan periode penjualan di kasir.">
-                        {gift ? <p className="text-[13px] text-[#5F5F5F]">Harga jual sama dengan nominal di atas.</p> : (
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                            <Field label="Harga jual" error={err('sell_price')} hint="Isi 0 untuk dijual gratis. Kosongkan bila hanya diterbitkan gratis oleh Admin"><Rupiah value={data.sell_price} onChange={(v) => setData('sell_price', v)} /></Field>
-                            {dijual && <Field label="Harga coret (normal)" error={err('normal_price')} hint={hemat ? `Tampil dicoret di kasir. Hemat ${hemat}%.` : 'Opsional, tampil dicoret di kasir.'}><Rupiah value={data.normal_price} onChange={(v) => setData('normal_price', v)} /></Field>}
+                    {link && <Bagian n={++n} title="Klaim" hint="Customer membuka link, mengisi nama dan nomor HP, lalu langsung mendapat kode. Tanpa login.">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                            <Field label="Mulai diklaim" error={err('sale_start_date')} hint="Kosong = mulai sekarang"><input type="date" className={inputCls} value={data.sale_start_date} onChange={(e) => setData('sale_start_date', e.target.value)} /></Field>
+                            <Field label="Terakhir diklaim" error={err('sale_end_date')} hint="Wajib. Tanggal ini masih bisa klaim"><input type="date" className={inputCls} value={data.sale_end_date} onChange={(e) => setData('sale_end_date', e.target.value)} /></Field>
+                            <Field label="Jumlah klaim" error={err('quota')} hint="Wajib. Satu nomor HP hanya bisa klaim sekali"><input inputMode="numeric" className={inputCls} value={data.quota} onChange={(e) => setData('quota', e.target.value.replace(/\D/g, ''))} /></Field>
                         </div>
+                        {!t?.link && <p className="text-[12px] text-[#8C8C8C]">Link klaim dibuat otomatis dari nama voucher setelah disimpan. Salin dari daftar voucher.</p>}
+                    </Bagian>}
+
+                    {dijual && <Bagian n={++n} title="Penjualan" hint="Harga, tempat jual, komisi CS, dan periode penjualan.">
+                        {gift ? <p className="text-[13px] text-[#5F5F5F]">Harga jual sama dengan nominal di atas. Gift Voucher hanya dijual di kasir.</p> : (<>
+                        <Judul label="Dijual di"><Seg options={[['both', 'Kasir dan online'], ['online', 'Hanya online'], ['pos', 'Hanya kasir']] as const} value={data.sell_channel} onChange={(v) => setData('sell_channel', v)} /></Judul>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <Field label="Harga jual" error={err('sell_price')} hint={online ? 'Berlaku sama di kasir dan online.' : 'Isi 0 untuk dijual gratis di kasir.'}><Rupiah value={data.sell_price} onChange={(v) => setData('sell_price', v)} /></Field>
+                            <Field label="Harga coret (normal)" error={err('normal_price')} hint={hemat ? `Tampil dicoret. Hemat ${hemat}%.` : 'Opsional, tampil dicoret.'}><Rupiah value={data.normal_price} onChange={(v) => setData('normal_price', v)} /></Field>
+                        </div>
+                        {online && (
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <Field label="Kategori di katalog (opsional)" error={err('category')} hint="Dipakai untuk saringan di katalog online."><input list="kategori-voucher" maxLength={60} className={inputCls} value={data.category} onChange={(e) => setData('category', e.target.value)} /></Field>
+                                <datalist id="kategori-voucher">{kategoris.map((k) => <option key={k} value={k} />)}</datalist>
+                                <div>
+                                    <Field label="Foto (opsional)" error={err('image')} hint="JPG atau PNG, maksimal 3 MB. Tanpa foto, kartu voucher digambar otomatis."><input type="file" accept="image/*" onChange={(e) => setData((d) => ({ ...d, image: e.target.files?.[0] ?? null, hapus_foto: false }))} className="pt-2 text-[12px]" /></Field>
+                                    {foto && <div className="mt-2 flex items-center gap-3"><img src={foto} alt="Foto voucher" className="h-20 rounded-xl object-cover" /><button type="button" onClick={() => setData('hapus_foto', true)} className="text-[12px] font-semibold text-[#E5483B]">Hapus foto</button></div>}
+                                </div>
+                            </div>
                         )}
-                        {dijual && (
-                            <>
+                        </>)}
                                 <div>
                                     <label className="flex items-center gap-3 text-[14px] font-medium"><input type="checkbox" className="size-5 accent-[#2563EB]" checked={data.cs_commission} onChange={(e) => setData('cs_commission', e.target.checked)} />Beri komisi CS untuk voucher ini</label>
                                     {err('cs_commission') && <p className="ml-8 mt-1 text-[12px] text-[#E5483B]">{err('cs_commission')}</p>}
@@ -332,18 +378,17 @@ export default function Form({ template: t, branches, layanan, produk, komisiVou
                                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                                     <Field label="Mulai dijual" error={err('sale_start_date')} hint="Kosong = mulai sekarang"><input type="date" className={inputCls} value={data.sale_start_date} onChange={(e) => setData('sale_start_date', e.target.value)} /></Field>
                                     <Field label="Berhenti dijual" error={err('sale_end_date')} hint="Kosong = selama voucher aktif"><input type="date" className={inputCls} value={data.sale_end_date} onChange={(e) => setData('sale_end_date', e.target.value)} /></Field>
-                                    <Field label="Kuota" error={err('quota')} hint="Jumlah voucher yang bisa terjual di kasir. Kosong = tanpa batas"><input inputMode="numeric" className={inputCls} value={data.quota} onChange={(e) => setData('quota', e.target.value.replace(/\D/g, ''))} /></Field>
+                                    <Field label="Kuota" error={err('quota')} hint="Kasir dan online dihitung jadi satu. Kosong = tanpa batas"><input inputMode="numeric" className={inputCls} value={data.quota} onChange={(e) => setData('quota', e.target.value.replace(/\D/g, ''))} /></Field>
                                 </div>
-                            </>
-                        )}
                     </Bagian>}
 
                     <Bagian n={++n} title="Masa pakai & cabang" hint="Kapan dan di cabang mana kode voucher bisa dipakai.">
                         <Judul label="Masa berlaku"><Seg options={[['days', 'Jumlah hari'], ['date', 'Sampai tanggal']] as const} value={data.validity_mode} onChange={(v) => setData('validity_mode', v)} /></Judul>
-                        <div className="sm:w-1/2">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             {data.validity_mode === 'days'
                                 ? <Field label="Berlaku selama" error={err('validity_days')} hint="Dihitung sejak kode diterbitkan"><div className="relative"><input inputMode="numeric" className={`${inputCls} pr-14`} value={data.validity_days} onChange={(e) => setData('validity_days', e.target.value.replace(/\D/g, ''))} /><span className="absolute right-4 top-3 text-[13px] text-[#8C8C8C]">hari</span></div></Field>
                                 : <Field label="Berlaku sampai" error={err('valid_until')}><input type="date" className={inputCls} value={data.valid_until} onChange={(e) => setData('valid_until', e.target.value)} /></Field>}
+                            {data.validity_mode === 'days' && <Field label="Paling lambat (opsional)" error={err('valid_max')} hint="Batas akhir walau jumlah harinya belum habis"><input type="date" className={inputCls} value={data.valid_max} onChange={(e) => setData('valid_max', e.target.value)} /></Field>}
                         </div>
                         <Judul label="Cabang berlaku" hint="Voucher hanya dijual dan dipakai di cabang tempat voucher berlaku.">
                             <div className="flex flex-wrap gap-2">
@@ -376,7 +421,7 @@ export default function Form({ template: t, branches, layanan, produk, komisiVou
                         <dl className="space-y-2.5 border-y border-[#EEE] py-4">
                             {baris.map(([k, v]) => <div key={k} className="flex justify-between gap-4 text-[13px]"><dt className="shrink-0 text-[#8C8C8C]">{k}</dt><dd className="text-right font-medium">{v}</dd></div>)}
                         </dl>
-                        <Btn disabled={processing} className="!h-12 w-full">{processing ? 'Menyimpan...' : t ? 'Simpan perubahan' : 'Simpan template'}</Btn>
+                        <Btn disabled={processing} className="!h-12 w-full">{processing ? 'Menyimpan...' : t?.id ? 'Simpan perubahan' : 'Simpan template'}</Btn>
                         <Link href="/voucher/template" className="grid h-12 place-items-center rounded-full border border-[#DADADA] bg-white text-[14px] font-semibold">Batal</Link>
                         {Object.keys(errors).length > 0 && <p className="text-[12px] text-[#E5483B]">Ada isian yang belum benar, cek tanda merah di form.</p>}
                     </div>

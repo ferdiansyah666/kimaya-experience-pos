@@ -28,8 +28,7 @@ class SettlementOnlineTest extends TestCase
         Carbon::setTestNow('2026-11-27 03:00:00');   // 10.00 WIB
         $this->admin = User::factory()->create(['role' => 'admin']);
         $tpl = DB::table('voucher_templates')->insertGetId(['name' => 'Free Balinese', 'type' => 'free_treatment', 'sell_price' => 200000, 'validity_mode' => 'days', 'validity_days' => 90, 'all_branches' => 1, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
-        $p = DB::table('shop_products')->insertGetId(['branch_id' => $this->outlet(), 'name' => 'Free Balinese Massage', 'created_at' => now(), 'updated_at' => now()]);
-        $this->v = DB::table('shop_variants')->insertGetId(['product_id' => $p, 'kind' => 'voucher', 'voucher_template_id' => $tpl, 'duration_min' => 60, 'price' => 200000, 'created_at' => now(), 'updated_at' => now()]);
+        $this->v = $this->jualOnline($tpl);
         $this->online = $this->outlet();   // cabang pemilik produk, jadi pemilik pesanan dan fakturnya
         $this->cs = User::factory()->create(['role' => 'cs', 'branch_id' => $this->online]);
     }
@@ -42,7 +41,7 @@ class SettlementOnlineTest extends TestCase
 
     protected function bayar(string $hp, int $qty = 1): int
     {
-        $o = Toko::pesan(['name' => 'Budi', 'phone' => $hp, 'items' => [['variant_id' => $this->v, 'qty' => $qty]]]);
+        $o = Toko::pesan(['name' => 'Budi', 'phone' => $hp, 'branch_id' => $this->outlet(), 'items' => [['template_id' => $this->v, 'qty' => $qty]]]);
         Toko::lunas($o->id, ['via' => 'moota', 'reference' => 'MT-'.$o->id]);
 
         return (int) $o->payable_total;
@@ -76,7 +75,7 @@ class SettlementOnlineTest extends TestCase
         $this->assertSame(0, DB::table('sale_payments')->whereNull('settlement_id')->count());
 
         // pesanan dibuat sebelum settlement (WIB 27 Nov), tapi lunas sesudahnya: faktur dicatat pada waktu pelunasan, bukan tanggal terkunci
-        $o = Toko::pesan(['name' => 'Ani', 'phone' => '081200000009', 'items' => [['variant_id' => $this->v, 'qty' => 1]]]);
+        $o = Toko::pesan(['name' => 'Ani', 'phone' => '081200000009', 'branch_id' => $this->outlet(), 'items' => [['template_id' => $this->v, 'qty' => 1]]]);
         Carbon::setTestNow('2026-11-28 02:00:00');   // 09.00 WIB esok harinya
         Moota::terima(['mutation_id' => 'LATE', 'bank_id' => 'BCA1', 'amount' => $o->payable_total, 'type' => 'CR', 'date' => '2026-11-27 23:30:00']);
         $this->assertSame('2026-11-28', Carbon::parse(DB::table('sales')->orderByDesc('id')->value('sold_at'), 'UTC')->setTimezone('Asia/Jakarta')->toDateString());

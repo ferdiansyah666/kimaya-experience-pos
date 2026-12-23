@@ -65,16 +65,33 @@ class Toko
     // Tanggal expired yang dilihat pembeli untuk satu template: "s/d 31 Des 2026" atau "90 hari sejak dibayar"; null = sudah tidak bisa dijual
     public static function masa(object $t): ?array
     {
-        if ($t->validity_mode === 'date') {
-            return $t->valid_until >= Voucher::hariIni() ? ['label' => 'Berlaku sampai '.Voucher::tgl($t->valid_until), 'date' => $t->valid_until] : null;
+        $sampai = Voucher::berlakuSampai($t, Voucher::hariIni());
+        if ($sampai < Voucher::hariIni()) {
+            return null;
         }
 
-        return ['label' => "Berlaku {$t->validity_days} hari sejak dibayar", 'date' => Carbon::parse(Voucher::hariIni())->addDays((int) $t->validity_days)->toDateString()];
+        return ['label' => $t->validity_mode === 'date' ? 'Berlaku sampai '.Voucher::tgl($t->valid_until)
+            : "Berlaku {$t->validity_days} hari sejak dibayar".(($t->valid_max ?? null) ? ', paling lambat '.Voucher::tgl($t->valid_max) : ''), 'date' => $sampai];
     }
 
     // ---------------------------------------------------------------- pesan (checkout)
 
-    // $in: name, phone, birth_date?, coupon?, items[{variant_id, qty}]. Mengembalikan baris shop_orders.
+    // Nomor WhatsApp CS yang bisa dihubungi pembeli: [{nama, wa}] per cabang (branches.phone). Belum ada satu pun: nomor pusat di Pengaturan Member App.
+    public static function cs(): array
+    {
+        $cs = [];
+        foreach (DB::select("SELECT name, phone FROM branches WHERE kind = 'outlet' AND is_active = 1 ORDER BY name") as $b) {
+            if ($wa = Phone::normalize($b->phone)) {
+                $cs[] = ['nama' => $b->name, 'wa' => $wa];
+            }
+        }
+        $pusat = $cs ? null : Phone::normalize(self::atur()['wa_cs']);
+
+        return $pusat ? [['nama' => 'Kimaya Experience', 'wa' => $pusat]] : $cs;
+    }
+
+    // $in: name, phone, birth_date?, coupon?, branch_id (wajib untuk voucher), items[{template_id, qty} untuk voucher | {variant_id, qty} untuk Magic Card].
+    // Mengembalikan baris shop_orders.
     // Satu transaksi DB: stok, kuota kupon, kode unik, dan pesanan jadi satu kesatuan.
     public static function pesan(array $in): object
     {
@@ -88,7 +105,7 @@ class Toko
         }
         $items = [];
         foreach ($in['items'] ?? [] as $it) {
-            $id = (int) ($it['variant_id'] ?? 0);
+            $id = ! empty($it['template_id']) ? 't'.(int) $it['template_id'] : 'v'.(int) ($it['variant_id'] ?? 0);
             $items[$id] = ($items[$id] ?? 0) + (int) ($it['qty'] ?? 0);   // varian yang sama digabung
         }
         if (! $items || array_filter($items, fn ($q) => $q < 1 || $q > 20)) {
@@ -100,9 +117,16 @@ class Toko
             $baris = [];
             $adaMember = false;
             $cabang = null;
-            foreach ($items as $vid => $qty) {
+            foreach ($items as $kunci => $qty) {
+                $vid = (int) substr($kunci, 1);
+                if ($kunci[0] === 't') {
+                    $cabang ??= (int) ($in['branch_id'] ?? 0);
+                    $baris[] = self::barisVoucher($vid, $qty, $cabang);
+
+                    continue;
+                }
                 $v = DB::selectOne('SELECT v.*, p.name AS pname, p.branch_id AS cab FROM shop_variants v JOIN shop_products p ON p.id = v.product_id
-                    WHERE v.id = ? AND v.is_active = 1 AND p.is_active = 1 FOR UPDATE', [$vid]);
+                    WHERE v.id = ? AND v.kind = \'membership\' AND v.is_active = 1 AND p.is_active = 1 FOR UPDATE', [$vid]);
                 if (! $v) {
                     throw ValidationException::withMessages(['items' => 'Ada produk yang sudah tidak dijual. Muat ulang keranjang.']);
                 }
@@ -111,28 +135,15 @@ class Toko
                 if ((int) $v->cab !== $cabang) {
                     throw ValidationException::withMessages(['items' => 'Satu pesanan hanya untuk satu cabang. Pisahkan pesanan per cabang.']);
                 }
-                $nm = $v->pname.($v->duration_min ? " {$v->duration_min} menit" : '');
-                $terms = null;
-                $tplId = null;
-                if ($v->kind === 'membership') {
-                    if ($adaMember || $qty !== 1) {
-                        throw ValidationException::withMessages(['items' => 'Magic Card hanya boleh satu per pesanan.']);
-                    }
-                    $adaMember = true;
-                } else {
-                    $t = DB::selectOne('SELECT * FROM voucher_templates WHERE id = ? AND is_active = 1', [$v->voucher_template_id]);
-                    $masa = $t ? self::masa($t) : null;
-                    if (! $masa) {
-                        throw ValidationException::withMessages(['items' => "$nm sudah tidak dijual (masa berlaku habis)."]);
-                    }
-                    $tplId = (int) $t->id;
-                    // salinan syarat dan masa berlaku saat dipesan: yang dilihat pembeli = yang diterima (aturan 10)
-                    $terms = [...Voucher::syarat($t), 'validity_mode' => $t->validity_mode, 'validity_days' => $t->validity_days, 'valid_until' => $t->valid_until, 'name' => $t->name];
+                $nm = $v->pname;
+                if ($adaMember || $qty !== 1) {
+                    throw ValidationException::withMessages(['items' => 'Magic Card hanya boleh satu per pesanan.']);
                 }
+                $adaMember = true;
                 if ($v->stock !== null && ! DB::update('UPDATE shop_variants SET stock = stock - ? WHERE id = ? AND stock >= ?', [$qty, $vid, $qty])) {
                     throw ValidationException::withMessages(['items' => "Stok $nm tidak cukup."]);
                 }
-                $baris[] = ['variant_id' => $vid, 'kind' => $v->kind, 'tpl' => $tplId, 'name' => $nm, 'duration' => $v->duration_min, 'price' => (int) $v->price, 'qty' => $qty, 'discount' => 0, 'terms' => $terms];
+                $baris[] = ['variant_id' => $vid, 'kind' => 'membership', 'tpl' => null, 'name' => $nm, 'duration' => null, 'price' => (int) $v->price, 'qty' => $qty, 'discount' => 0, 'terms' => null];
             }
 
             if (! DB::selectOne("SELECT 1 AS x FROM branches WHERE id = ? AND kind = 'outlet' AND is_active = 1", [$cabang])) {
@@ -170,7 +181,26 @@ class Toko
             DB::delete('DELETE FROM shop_carts WHERE phone = ?', [$hp]);   // checkout selesai: keranjang tertinggal hilang
 
             return DB::selectOne('SELECT * FROM shop_orders WHERE id = ?', [$id]);
-        });
+        }, 3);   // 3 kali coba: pesanan dan pembayaran voucher berkuota yang bersamaan bisa saling kunci
+    }
+
+    // Satu baris pesanan voucher langsung dari templatenya: harga, periode jual, dan kuota sama dengan kasir. Template dikunci sampai transaksi selesai.
+    private static function barisVoucher(int $id, int $qty, int $cabang): array
+    {
+        $h = Voucher::hariIni();
+        $t = DB::selectOne('SELECT * FROM voucher_templates WHERE id = ? AND '.Voucher::SYARAT_ONLINE.' FOR UPDATE', [$id, $h, $h, $h, $cabang]);
+        if (! $t) {
+            $nama = DB::table('voucher_templates')->where('id', $id)->value('name');
+            throw ValidationException::withMessages(['items' => $nama ? "$nama sudah tidak dijual di cabang ini. Hapus dari keranjang untuk melanjutkan." : 'Ada voucher yang sudah tidak dijual. Muat ulang keranjang.']);
+        }
+        $sisa = Voucher::sisaKuota($t);
+        if ($sisa !== null && $qty > $sisa) {
+            throw ValidationException::withMessages(['items' => $sisa ? "{$t->name} tinggal $sisa. Kurangi jumlahnya untuk melanjutkan." : "{$t->name} sudah habis."]);
+        }
+
+        // salinan syarat dan masa berlaku saat dipesan: yang dilihat pembeli = yang diterima (aturan 10)
+        return ['variant_id' => null, 'kind' => 'voucher', 'tpl' => (int) $t->id, 'name' => $t->name, 'duration' => null, 'price' => (int) $t->sell_price, 'qty' => $qty, 'discount' => 0,
+            'terms' => [...Voucher::syarat($t), 'validity_mode' => $t->validity_mode, 'validity_days' => $t->validity_days, 'valid_until' => $t->valid_until, 'valid_max' => $t->valid_max, 'name' => $t->name]];
     }
 
     // Satu pesanan satu kode. Kolom coupon yang diketik pembeli bisa berisi kupon ATAU kode Circle (kupon dicek lebih dulu).
@@ -291,6 +321,14 @@ class Toko
             // stok sudah dilepas (pesanan expired/review): ambil lagi; habis = tolak, uang dikembalikan lewat refund
             if (! $p->stock_held) {
                 foreach ($items as $i) {
+                    if (! $i->variant_id) {
+                        $sisa = Voucher::sisaKuota(DB::selectOne('SELECT id, quota FROM voucher_templates WHERE id = ? FOR UPDATE', [$i->voucher_template_id]));
+                        if ($sisa !== null && $i->qty > $sisa) {
+                            throw ValidationException::withMessages(['order' => "Kuota {$i->item_name} sudah habis. Kembalikan uang pembeli (refund)."]);
+                        }
+
+                        continue;
+                    }
                     $s = DB::selectOne('SELECT stock FROM shop_variants WHERE id = ? FOR UPDATE', [$i->variant_id]);
                     if ($s->stock !== null && ! DB::update('UPDATE shop_variants SET stock = stock - ? WHERE id = ? AND stock >= ?', [$i->qty, $i->variant_id, $i->qty])) {
                         throw ValidationException::withMessages(['order' => "Stok {$i->item_name} sudah habis. Kembalikan uang pembeli (refund)."]);
@@ -317,7 +355,7 @@ class Toko
                 [$invoice, $cab->id, $sis, $p->subtotal, $p->discount_total, $p->unique_code, $p->payable_total, "Pesanan online {$p->order_no}", $soldAt]);
             $sale = (int) DB::getPdo()->lastInsertId();
 
-            $masa = Carbon::parse(Jadwal::wib($paidAt)->toDateString());
+            $dibayar = Jadwal::wib($paidAt)->toDateString();
             foreach ($items as $i) {
                 // item_id = template voucher; NULL untuk Magic Card. Komisi 0: pesanan online tidak punya penjual (aturan 17).
                 DB::insert('INSERT INTO sale_items (sale_id, item_type, item_id, item_name, qty, price, discount, discount_kind, net_amount, commission_amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)',
@@ -325,7 +363,7 @@ class Toko
                 $saleItem = (int) DB::getPdo()->lastInsertId();   // dibaca sebelum insert lain; dipakai mencatat komisi Circle
                 if ($i->kind === 'voucher') {
                     $t = json_decode($i->terms, true);
-                    $berlaku = $t['validity_mode'] === 'days' ? $masa->copy()->addDays((int) $t['validity_days'])->toDateString() : $t['valid_until'];
+                    $berlaku = Voucher::berlakuSampai((object) $t, $dibayar);
                     if ($berlaku < Voucher::hariIni()) {
                         throw ValidationException::withMessages(['order' => "Masa berlaku {$i->item_name} sudah lewat. Kembalikan uang pembeli (refund)."]);
                     }
@@ -351,7 +389,7 @@ class Toko
             }
 
             return $sale;
-        });
+        }, 3);   // dicoba ulang bila saling kunci dengan penjualan voucher berkuota yang bersamaan
     }
 
     // ---------------------------------------------------------------- lepas stok / kedaluwarsa / batal

@@ -32,6 +32,7 @@ class CircleTest extends TestCase
         parent::setUp();
         Carbon::setTestNow('2026-12-22 03:00:00');
         $this->admin = User::factory()->create(['role' => 'admin', 'is_active' => 1]);
+        $this->outlet();
         $this->tpl = $this->template(['affiliate_enabled' => 1]);
         $this->v = $this->varian($this->tpl);
         $this->vBiasa = $this->varian($this->template(['name' => 'Voucher Biasa']));
@@ -51,9 +52,7 @@ class CircleTest extends TestCase
 
     private function varian(int $tpl): int
     {
-        $p = DB::table('shop_products')->insertGetId(['branch_id' => $this->outlet(), 'name' => 'Produk '.$tpl, 'created_at' => now(), 'updated_at' => now()]);
-
-        return DB::table('shop_variants')->insertGetId(['product_id' => $p, 'kind' => 'voucher', 'voucher_template_id' => $tpl, 'duration_min' => 60, 'price' => 200000, 'stock' => 50, 'created_at' => now(), 'updated_at' => now()]);
+        return $this->jualOnline($tpl, 50);
     }
 
     private function customer(string $phone = '628111000111'): int
@@ -75,7 +74,7 @@ class CircleTest extends TestCase
     // pesanan lunas lewat kode Circle; diskon (per baris) dipasang lebih dulu bila diminta
     private function lunas(object $a, int $qty = 1, int $diskon = 0, ?int $variant = null, string $phone = '0812-3456-7890'): array
     {
-        $o = Toko::pesan(['name' => 'Budi', 'phone' => $phone, 'items' => [['variant_id' => $variant ?? $this->v, 'qty' => $qty]]]);
+        $o = Toko::pesan(['name' => 'Budi', 'phone' => $phone, 'branch_id' => $this->outlet(), 'items' => [['template_id' => $variant ?? $this->v, 'qty' => $qty]]]);
         DB::table('shop_orders')->where('id', $o->id)->update(['affiliate_id' => $a->id]);
         if ($diskon) {
             DB::table('shop_order_items')->where('order_id', $o->id)->update(['discount' => $diskon]);
@@ -200,7 +199,7 @@ class CircleTest extends TestCase
     {
         $a = $this->anggota();
         // pesanan biasa tanpa kode Circle
-        $o = Toko::pesan(['name' => 'Budi', 'phone' => '0812-3456-7890', 'items' => [['variant_id' => $this->v, 'qty' => 1]]]);
+        $o = Toko::pesan(['name' => 'Budi', 'phone' => '0812-3456-7890', 'branch_id' => $this->outlet(), 'items' => [['template_id' => $this->v, 'qty' => 1]]]);
         Toko::lunas($o->id, ['via' => 'moota', 'reference' => 'MT-A']);
         // voucher yang tidak ikut Circle
         [, $sale] = $this->lunas($a, 1, 0, $this->vBiasa);
@@ -410,7 +409,7 @@ class CircleTest extends TestCase
     {
         $a = $this->anggota();
         $k = DB::table('shop_coupons')->insertGetId(['code' => 'HEMAT', 'type' => 'nominal', 'value' => 1000, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
-        $o = Toko::pesan(['name' => 'Budi', 'phone' => '0812-3456-7890', 'items' => [['variant_id' => $this->v, 'qty' => 1]]]);
+        $o = Toko::pesan(['name' => 'Budi', 'phone' => '0812-3456-7890', 'branch_id' => $this->outlet(), 'items' => [['template_id' => $this->v, 'qty' => 1]]]);
         $this->expectException(QueryException::class);
         DB::table('shop_orders')->where('id', $o->id)->update(['coupon_id' => $k, 'affiliate_id' => $a->id]);
     }
@@ -437,7 +436,7 @@ class CircleTest extends TestCase
 
     private function pesanKode(?string $coupon, array $o = []): object
     {
-        return Toko::pesan(array_merge(['name' => 'Budi', 'phone' => '0812-3456-7890', 'coupon' => $coupon, 'items' => [['variant_id' => $this->v, 'qty' => 2]]], $o));
+        return Toko::pesan(array_merge(['name' => 'Budi', 'phone' => '0812-3456-7890', 'coupon' => $coupon, 'branch_id' => $this->outlet(), 'items' => [['template_id' => $this->v, 'qty' => 2]]], $o));
     }
 
     public function test_kode_circle_di_kolom_kupon_memberi_diskon_menautkan_pesanan_dan_komisi_dari_nilai_setelah_diskon(): void
@@ -472,11 +471,11 @@ class CircleTest extends TestCase
     {
         $this->diskon15();
         $a = $this->anggota();
-        $stok = (int) DB::table('shop_variants')->where('id', $this->v)->value('stock');
+        $stok = $this->sisaTpl($this->v);
         $kasus = [
             'tidak ada' => ['ZZZZZZZ', [], 'tidak berlaku'],
             'milik sendiri' => [$a->code, ['member_customer_id' => $a->customer_id], 'milikmu sendiri'],
-            'voucher tidak ikut Circle' => [$a->code, ['items' => [['variant_id' => $this->vBiasa, 'qty' => 1]]], 'tidak berlaku untuk voucher'],
+            'voucher tidak ikut Circle' => [$a->code, ['branch_id' => $this->outlet(), 'items' => [['template_id' => $this->vBiasa, 'qty' => 1]]], 'tidak berlaku untuk voucher'],
         ];
         foreach ($kasus as $nama => [$kode, $tambah, $isi]) {
             try {
@@ -493,7 +492,7 @@ class CircleTest extends TestCase
         } catch (ValidationException) {
         }
         $this->assertSame(0, DB::table('shop_orders')->count());
-        $this->assertSame($stok, (int) DB::table('shop_variants')->where('id', $this->v)->value('stock'));
+        $this->assertSame($stok, $this->sisaTpl($this->v));
     }
 
     public function test_kode_dari_link_dipakai_diam_diam_dan_bila_tak_bisa_dipakai_harga_normal_tanpa_galat(): void
@@ -506,7 +505,7 @@ class CircleTest extends TestCase
 
         $normal = [
             'milik sendiri' => ['ref' => $a->code, 'member_customer_id' => $a->customer_id],
-            'voucher tidak ikut' => ['ref' => $a->code, 'items' => [['variant_id' => $this->vBiasa, 'qty' => 1]]],
+            'voucher tidak ikut' => ['ref' => $a->code, 'branch_id' => $this->outlet(), 'items' => [['template_id' => $this->vBiasa, 'qty' => 1]]],
             'kode palsu' => ['ref' => 'ZZZZZZZ'],
         ];
         foreach ($normal as $nama => $in) {
@@ -525,18 +524,17 @@ class CircleTest extends TestCase
         $this->get('/etalase?ref='.strtolower($a->code))->assertOk()
             ->assertCookie('circle_ref', $a->code)
             ->assertInertia(fn (Assert $p) => $p->where('circle.status', 'aktif')->where('circle.code', $a->code)
-                ->where('products.1.circle_diskon', 15000)->where('products.1.dari', 200000)->where('products.0.circle_diskon', 0));   // products.0 = voucher biasa (id lebih baru)
+                ->where('products.0.circle_diskon', 15000)->where('products.0.harga', 200000)->where('products.1.circle_diskon', 0));   // urut nama: products.0 = Free Balinese (ikut Circle), products.1 = Voucher Biasa
 
         // kunjungan berikutnya tanpa ?ref=: cookie yang mengingat
         $this->withCookie('circle_ref', $a->code)->get('/etalase')
-            ->assertInertia(fn (Assert $p) => $p->where('circle.status', 'aktif')->where('products.1.circle_diskon', 15000));
-        $id = (int) DB::table('shop_products')->value('id');
-        $this->withCookie('circle_ref', $a->code)->get("/etalase/produk/$id")
+            ->assertInertia(fn (Assert $p) => $p->where('circle.status', 'aktif')->where('products.0.circle_diskon', 15000));
+        $this->withCookie('circle_ref', $a->code)->get("/etalase/produk/t{$this->v}?c=KE1")
             ->assertInertia(fn (Assert $p) => $p->where('variants.0.circle_diskon', 15000)->where('variants.0.price', 200000)->missing('variants.0.affiliate_enabled'));
 
         // tanpa kode: tidak ada banner dan tidak ada potongan (cookie tes bertahan antar-request, jadi dikosongkan)
         $this->defaultCookies = [];
-        $this->get('/etalase')->assertInertia(fn (Assert $p) => $p->where('circle', null)->where('products.1.circle_diskon', 0));
+        $this->get('/etalase')->assertInertia(fn (Assert $p) => $p->where('circle', null)->where('products.0.circle_diskon', 0));
     }
 
     public function test_masa_cookie_mengikuti_pengaturan_ref_days(): void
@@ -554,7 +552,7 @@ class CircleTest extends TestCase
         $this->diskon15();
         $a = $this->anggota();
         $this->get('/etalase?ref=ZZZZZZZ')->assertCookieMissing('circle_ref')
-            ->assertInertia(fn (Assert $p) => $p->where('circle.status', 'nonaktif')->where('circle.code', 'ZZZZZZZ')->where('products.1.circle_diskon', 0));
+            ->assertInertia(fn (Assert $p) => $p->where('circle.status', 'nonaktif')->where('circle.code', 'ZZZZZZZ')->where('products.0.circle_diskon', 0));
 
         // kode lama di browser tetap sah walau link terakhir salah
         $this->withCookie('circle_ref', $a->code)->get('/etalase?ref=ZZZZZZZ')
@@ -583,19 +581,19 @@ class CircleTest extends TestCase
         $a = $this->anggota();
         $this->withSession(['member_customer_id' => $a->customer_id])->get('/etalase?ref='.$a->code)
             ->assertCookieMissing('circle_ref')
-            ->assertInertia(fn (Assert $p) => $p->where('circle.status', 'sendiri')->where('products.1.circle_diskon', 0));
+            ->assertInertia(fn (Assert $p) => $p->where('circle.status', 'sendiri')->where('products.0.circle_diskon', 0));
     }
 
     public function test_checkout_menunjukkan_potongan_per_voucher_dan_pesan_memakai_kode_dari_cookie(): void
     {
         $this->diskon15();
         $a = $this->anggota();
-        $this->withCookie('circle_ref', $a->code)->get("/etalase/checkout?i={$this->v}:2")
+        $this->withCookie('circle_ref', $a->code)->get("/etalase/checkout?c=KE1&i=t{$this->v}:2")
             ->assertInertia(fn (Assert $p) => $p->where('items.0.price', 200000)->where('items.0.circle_diskon', 15000)->where('circle.status', 'aktif'));
-        $this->withCookie('circle_ref', $a->code)->get("/etalase/checkout?i={$this->vBiasa}:1")
+        $this->withCookie('circle_ref', $a->code)->get("/etalase/checkout?c=KE1&i=t{$this->vBiasa}:1")
             ->assertInertia(fn (Assert $p) => $p->where('items.0.circle_diskon', 0));
 
-        $this->withCookie('circle_ref', $a->code)->post('/etalase/pesan', ['name' => 'Budi', 'phone' => '081234567890', 'items' => [['variant_id' => $this->v, 'qty' => 2]]])->assertSessionHasNoErrors();
+        $this->withCookie('circle_ref', $a->code)->post('/etalase/pesan', ['name' => 'Budi', 'phone' => '081234567890', 'branch_id' => $this->outlet(), 'items' => [['template_id' => $this->v, 'qty' => 2]]])->assertSessionHasNoErrors();
         $o = DB::table('shop_orders')->first();
         $this->assertSame($a->id, (int) $o->affiliate_id);
         $this->assertSame(30000, (int) $o->discount_total);
@@ -608,7 +606,7 @@ class CircleTest extends TestCase
         $this->diskon15();
         $a = $this->anggota();
         $sesi = ['member_customer_id' => $a->customer_id];
-        $isi = ['name' => 'Budi', 'phone' => '081234567890', 'items' => [['variant_id' => $this->v, 'qty' => 1]]];
+        $isi = ['name' => 'Budi', 'phone' => '081234567890', 'branch_id' => $this->outlet(), 'items' => [['template_id' => $this->v, 'qty' => 1]]];
         $this->withSession($sesi)->post('/etalase/pesan', $isi + ['coupon' => $a->code])->assertSessionHasErrors('coupon');
         $this->assertSame(0, DB::table('shop_orders')->count());
 

@@ -1,10 +1,11 @@
+import HubungiCs from '../HubungiCs';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { CalendarBlank, Check, Envelope, Eye, EyeSlash, Lock, Phone, User } from '@phosphor-icons/react';
 import { useState, type ReactNode } from 'react';
 import { InputHp } from '@/Components/InputHp';
 import EtalaseLayout, { useBase } from '../Layout';
 
-type Props = { mode: 'masuk' | 'daftar' | 'lengkapi'; google: boolean; tamu: { id: string; email: string; name: string } | null; waCs: string | null };
+type Props = { mode: 'masuk' | 'daftar' | 'lengkapi'; google: boolean; tamu: { id: string; email: string; name: string } | null; };
 
 const JUDUL = { masuk: 'Masuk member', daftar: 'Daftar akun member', lengkapi: 'Hubungkan akun Anda' };
 const MANFAAT = ['Lihat saldo poin dan riwayatnya', 'Semua kode voucher tersimpan rapi', 'Unduh faktur kapan saja'];
@@ -34,7 +35,7 @@ const GoogleG = () => (
 
 // Satu halaman untuk tiga layar: masuk, daftar, dan melengkapi data setelah masuk dengan Google.
 // Nomor HP + tanggal lahir dicocokkan dengan data pelanggan di Kimaya supaya poin dan voucher lama langsung terhubung.
-export default function Akses({ mode, google, tamu, waCs }: Props) {
+export default function Akses({ mode, google, tamu }: Props) {
     const base = useBase();
     const f = useForm({ login: '', password: '', name: '', email: '', phone: '', birth_date: '' });
     const [lihat, setLihat] = useState(false);
@@ -92,7 +93,7 @@ export default function Akses({ mode, google, tamu, waCs }: Props) {
                                 </>
                             )}
                             {mode !== 'lengkapi' && sandi}
-                            {mode === 'masuk' && waCs && <div className="-mt-1 text-right"><a href={`https://wa.me/${waCs}?text=${encodeURIComponent('Halo Kimaya, saya lupa sandi akun member saya.')}`} target="_blank" rel="noreferrer" className="text-[14px] font-semibold text-pri">Lupa sandi? Hubungi CS</a></div>}
+                            {mode === 'masuk' && <div className="-mt-1 text-right"><HubungiCs teks="Halo Kimaya, saya lupa sandi akun member saya." className="text-[14px] font-semibold text-pri">Lupa sandi? Hubungi CS</HubungiCs></div>}
 
                             <button disabled={f.processing} className="h-[56px] w-full rounded-full bg-pri text-[16px] font-semibold text-white disabled:opacity-60">{mode === 'masuk' ? 'Masuk' : mode === 'daftar' ? 'Daftar' : 'Hubungkan'}</button>
 
@@ -109,9 +110,7 @@ export default function Akses({ mode, google, tamu, waCs }: Props) {
                                 {mode === 'masuk' ? <>Belum punya akun? <Link href={`${base}/member/daftar`} className="font-semibold text-pri">Daftar</Link></> : <>Sudah punya akun? <Link href={`${base}/member/masuk`} className="font-semibold text-pri">Masuk</Link></>}
                             </p>
                         )}
-                        {waCs && (err.phone || err.birth_date) && (
-                            <a href={`https://wa.me/${waCs}?text=${encodeURIComponent('Halo Kimaya, saya butuh bantuan untuk menghubungkan akun member saya.')}`} target="_blank" rel="noreferrer" className="mt-3 block text-center text-[13px] text-ink2 underline">Butuh bantuan? Hubungi CS lewat WhatsApp</a>
-                        )}
+                        {(err.phone || err.birth_date) && <HubungiCs teks="Halo Kimaya, saya butuh bantuan untuk menghubungkan akun member saya." className="mt-3 block w-full text-center text-[13px] text-ink2 underline">Butuh bantuan? Hubungi CS lewat WhatsApp</HubungiCs>}
                     </div>
                 </div>
             </div>

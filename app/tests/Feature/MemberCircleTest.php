@@ -43,9 +43,8 @@ class MemberCircleTest extends TestCase
     private function varian(array $tpl, string $nama, int $stok = 50): int
     {
         $t = DB::table('voucher_templates')->insertGetId(array_merge(['name' => $nama, 'type' => 'free_treatment', 'sell_price' => 200000, 'validity_mode' => 'days', 'validity_days' => 90, 'all_branches' => 1, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()], $tpl));
-        $p = DB::table('shop_products')->insertGetId(['branch_id' => $this->outlet(), 'name' => $nama, 'created_at' => now(), 'updated_at' => now()]);
 
-        return DB::table('shop_variants')->insertGetId(['product_id' => $p, 'kind' => 'voucher', 'voucher_template_id' => $t, 'duration_min' => 60, 'price' => 200000, 'stock' => $stok, 'created_at' => now(), 'updated_at' => now()]);
+        return $this->jualOnline($t, $stok);
     }
 
     private function masuk(): void
@@ -59,7 +58,7 @@ class MemberCircleTest extends TestCase
         $a = Circle::tambah($this->cust, $this->admin->id);
         if ($qty) {
             $b = DB::table('customers')->insertGetId(['name' => 'Pembeli', 'phone' => '6281299990000', 'created_at' => now(), 'updated_at' => now()]);   // pembeli bukan anggota
-            $o = Toko::pesan(['name' => 'Budi Pembeli', 'phone' => '081299990000', 'coupon' => $a->code, 'items' => [['variant_id' => $this->v, 'qty' => $qty]]]);
+            $o = Toko::pesan(['name' => 'Budi Pembeli', 'phone' => '081299990000', 'coupon' => $a->code, 'branch_id' => $this->outlet(), 'items' => [['template_id' => $this->v, 'qty' => $qty]]]);
             Toko::lunas($o->id, ['via' => 'moota', 'reference' => 'MT-'.$o->id]);
         }
 
@@ -110,8 +109,8 @@ class MemberCircleTest extends TestCase
             ->where('anggota.status', 'aktif')->where('anggota.code', $a->code)->where('anggota.link', url('/etalase?ref='.$a->code))
             ->where('saldo.total', 37000)->where('saldo.pending', 37000)->where('saldo.tersedia', 0)->where('saldo.komisi', 37000)
             ->where('pesanan', 1)->where('min', 100000)
-            ->has('voucher', 1)->where('voucher.0.name', 'Balinese Massage 60 menit')->where('voucher.0.harga', 200000)->where('voucher.0.diskon', 15000)->where('voucher.0.komisi', 18500)
-            ->has('riwayat', 1)->where('riwayat.0.type', 'komisi')->where('riwayat.0.state', 'pending')->where('riwayat.0.qty', 2)->where('riwayat.0.item_name', 'Balinese Massage 60 menit')
+            ->has('voucher', 1)->where('voucher.0.name', 'Balinese Massage')->where('voucher.0.harga', 200000)->where('voucher.0.diskon', 15000)->where('voucher.0.komisi', 18500)
+            ->has('riwayat', 1)->where('riwayat.0.type', 'komisi')->where('riwayat.0.state', 'pending')->where('riwayat.0.qty', 2)->where('riwayat.0.item_name', 'Balinese Massage')
             ->where('halaman.total', 1)->missing('riwayat.0.buyer_name')->missing('riwayat.0.buyer_phone'));
         $isi = $this->get('/etalase/member/circle')->getContent();
         $this->assertStringNotContainsString('Budi Pembeli', $isi);

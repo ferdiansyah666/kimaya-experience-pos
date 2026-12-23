@@ -1,13 +1,15 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { Handbag, House, Headset, MagnifyingGlass, Receipt, ShoppingCart, SignOut, Star, Ticket, User } from '@phosphor-icons/react';
+import HubungiCs from './HubungiCs';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 
-// Isi keranjang di browser: { [variant_id]: jumlah }
+// Isi keranjang di browser: { t12: jumlah, v5: jumlah }. t = voucher (id template), v atau angka saja = Magic Card (id varian).
+// Cabang terakhir yang dipilih ikut disimpan: satu pesanan satu cabang.
 export const keranjang = {
-    baca: (): Record<number, number> => { try { return JSON.parse(localStorage.getItem('keranjang') ?? '{}'); } catch { return {}; } },
+    baca: (): Record<string, number> => { try { return JSON.parse(localStorage.getItem('keranjang') ?? '{}'); } catch { return {}; } },
     // simpan juga memberi tahu header supaya angka keranjang langsung berubah
-    simpan: (k: Record<number, number>) => { localStorage.setItem('keranjang', JSON.stringify(k)); window.dispatchEvent(new Event('keranjang')); },
-    query: (k: Record<number, number>) => Object.entries(k).filter(([, q]) => q > 0).map(([id, q]) => `${id}:${q}`).join(','),
+    simpan: (k: Record<string, number>, cabang?: string) => { localStorage.setItem('keranjang', JSON.stringify(k)); if (cabang) localStorage.setItem('keranjang_cabang', cabang); window.dispatchEvent(new Event('keranjang')); },
+    query: (k: Record<string, number>) => `c=${localStorage.getItem('keranjang_cabang') ?? ''}&i=${Object.entries(k).filter(([, q]) => q > 0).map(([id, q]) => `${id}:${q}`).join(',')}`,
 };
 
 // Awalan alamat etalase dari server: '' di domain order, '/etalase' di lokal
@@ -90,7 +92,7 @@ function BannerCircle() {
 // penuh = halaman mengatur lebar sendiri (katalog dengan hero); selain itu isi dibungkus wadah standar.
 export default function EtalaseLayout({ children, back, penuh, tab, tanpaFooter }: { children: ReactNode; back?: { href: string; label: string }; penuh?: boolean; tab?: TabKey; tanpaFooter?: boolean }) {
     const base = useBase();
-    const { memberNama, csWa, q: qAwal } = usePage<{ memberNama: string | null; csWa: string | null; q?: string }>().props;
+    const { memberNama, q: qAwal } = usePage<{ memberNama: string | null; q?: string }>().props;
     const [isi, setIsi] = useState(0);
     const [q, setQ] = useState(qAwal ?? '');
     useEffect(() => {
@@ -116,6 +118,7 @@ export default function EtalaseLayout({ children, back, penuh, tab, tanpaFooter 
                     <Link href={base || '/'} className="shrink-0"><img src="/images/kimaya-logo.png" alt="Kimaya Experience" className="h-11 w-auto lg:h-14" /></Link>
                     <nav className="hidden items-center gap-8 text-[15px] font-medium text-ink2 lg:flex">
                         <Link href={base || '/'} className="hover:text-pri">Produk</Link>
+                        <Link href={`${base}/booking`} className="hover:text-pri">Booking</Link>
                         <Link href={`${base}/tentang-kami`} className="hover:text-pri">Tentang Kami</Link>
                         <Link href={`${base}/kontak`} className="hover:text-pri">Kontak</Link>
                     </nav>
@@ -125,8 +128,8 @@ export default function EtalaseLayout({ children, back, penuh, tab, tanpaFooter 
                     </form>
                     <div className="ml-auto flex items-center gap-1 lg:ml-0 lg:gap-2">
                         {back && <Link href={back.href} className="mr-2 hidden text-[14px] text-mute hover:text-pri xl:block">&larr; {back.label}</Link>}
-                        {csWa && <a href={`https://wa.me/${csWa}`} target="_blank" rel="noreferrer" aria-label="Bantuan CS" className={tombol}><Headset size={24} /></a>}
-                        <Link href={`${base}/checkout?i=${keranjang.query(keranjang.baca())}`} aria-label={`Keranjang, ${isi} voucher`} className={tombol}>
+                        <HubungiCs label="Bantuan CS" className={tombol}><Headset size={24} /></HubungiCs>
+                        <Link href={`${base}/checkout?${keranjang.query(keranjang.baca())}`} aria-label={`Keranjang, ${isi} voucher`} className={tombol}>
                             <ShoppingCart size={24} />
                             {isi > 0 && <span className="absolute right-0 top-0 grid h-5 min-w-5 place-items-center rounded-full bg-pri px-1 text-[11px] font-semibold text-white">{isi}</span>}
                         </Link>
@@ -149,7 +152,7 @@ export default function EtalaseLayout({ children, back, penuh, tab, tanpaFooter 
                             <p className="mt-2">Voucher spa dan treatment Kimaya Experience</p>
                         </div>
                         <nav className="flex flex-wrap gap-x-5 gap-y-2">
-                            {[['Produk', base || '/'], ['Tentang Kami', `${base}/tentang-kami`], ['Syarat & Ketentuan', `${base}/syarat-ketentuan`], ['Kebijakan Privasi', `${base}/kebijakan-privasi`], ['Kontak', `${base}/kontak`]].map(([label, href]) => (
+                            {[['Produk', base || '/'], ['Booking', `${base}/booking`], ['Tentang Kami', `${base}/tentang-kami`], ['Syarat & Ketentuan', `${base}/syarat-ketentuan`], ['Kebijakan Privasi', `${base}/kebijakan-privasi`], ['Kontak', `${base}/kontak`]].map(([label, href]) => (
                                 <Link key={href} href={href} className="hover:text-pri">{label}</Link>
                             ))}
                         </nav>

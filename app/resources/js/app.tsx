@@ -1,6 +1,7 @@
 import '../css/app.css';
 import { createInertiaApp, type ResolvedComponent } from '@inertiajs/react';
 import { createRoot } from 'react-dom/client';
+import Toaster from './Components/Toaster';
 
 createInertiaApp({
     title: (title) => (title ? `${title} - Kimaya POS` : 'Kimaya POS'),
@@ -9,6 +10,6 @@ createInertiaApp({
         return pages[`./Pages/${name}.tsx`]().then((m) => m.default);
     },
     setup({ el, App, props }) {
-        createRoot(el).render(<App {...props} />);
+        createRoot(el).render(<><App {...props} /><Toaster /></>);
     },
 });
