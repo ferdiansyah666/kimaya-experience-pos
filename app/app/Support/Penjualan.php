@@ -158,7 +158,8 @@ class Penjualan
                 $jualan = in_array($l['type'], ['voucher', 'membership'], true);
                 // produk dengan aturan penerima CS: komisi ke CS bertugas saja, terapis tidak dapat
                 $produkCs = $l['type'] === 'product' && $cs ? Komisi::produkCs((int) $l['item_id'], $l['qty'], $l['net']) : null;
-                [$komisi, $label] = $jualan || $produkCs ? [0, null] : Komisi::hitung($l['type'], $l['item_id'], $l['therapist_id'], $l['qty'], $l['net']);
+                $bagi = 1 + count($l['tambahan'] ?? []);   // jumlah terapis yang berbagi komisi baris ini
+                [$komisi, $label] = $jualan || $produkCs ? [0, null] : Komisi::hitung($l['type'], $l['item_id'], $l['therapist_id'], $l['qty'], $l['net'], $bagi);
                 [$kCs, $lCs] = $produkCs ?? ($jualan && $cs && empty($l['compliment']) ? Komisi::cs($l['type'], $l['item_id'], $l['qty'], $l['net']) : [0, null]);
                 DB::insert('INSERT INTO sale_items (sale_id, item_type, item_id, package_id, item_name, options, therapist_id, qty, price, discount, discount_kind, discount_type_id, discount_reason, net_amount, commission_amount, commission_label, cs_commission_amount, cs_commission_label) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [
                     $sale, $l['type'], $l['item_id'], $l['package_id'] ?? null, $l['name'], $l['options'] ? json_encode($l['options']) : null, $jualan ? null : $l['therapist_id'], $l['qty'], $l['price'],
@@ -166,7 +167,7 @@ class Penjualan
                 ]);
                 $baris = (int) DB::getPdo()->lastInsertId();
                 foreach ($l['tambahan'] ?? [] as $t) {
-                    [$k, $lb] = Komisi::hitung('service', $l['item_id'], $t, $l['qty'], $l['net']);
+                    [$k, $lb] = Komisi::hitung('service', $l['item_id'], $t, $l['qty'], $l['net'], $bagi);
                     DB::insert('INSERT INTO sale_item_therapists (sale_item_id, therapist_id, commission_amount, commission_label) VALUES (?, ?, ?, ?)', [$baris, $t, $k, $lb]);
                 }
                 self::potongStok($l, $cabang, $user->id, $sale, $invoice);
@@ -419,7 +420,7 @@ class Penjualan
             } else {
                 $masalah[] = "Pilih terapis untuk {$l['name']}.";
             }
-            // terapis tambahan (treatment 2+ terapis): masing-masing dapat komisi penuh dari aturannya sendiri
+            // terapis tambahan (treatment 2+ terapis): komisinya dibagi rata jumlah terapis
             $l['tambahan'] = array_values(array_diff(array_unique(array_map('intval', $it['tambahan'] ?? [])), [(int) $l['therapist_id']]));
             foreach ($l['tambahan'] as $t) {
                 if (! DB::selectOne('SELECT id FROM therapists WHERE id = ? AND branch_id = ? AND is_active = 1 AND category = \'terapis\'', [$t, $cabang])) {

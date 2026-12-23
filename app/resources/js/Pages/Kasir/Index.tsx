@@ -343,7 +343,7 @@ export default function Kasir(props: Props) {
                                     {l.paket && row('Durasi', <span className="font-semibold">{l.service!.variants.find((v) => v.id === l.variant_id)?.durasi} menit</span>)}
                                     {l.type === 'service' && !l.paket && row('Durasi', <select value={l.variant_id} onChange={(e) => ubah(l.key, { variant_id: Number(e.target.value) })} className={sel}>{l.service!.variants.map((v) => <option key={v.id} value={v.id}>{v.durasi} menit - {rp(v.price)}</option>)}</select>)}
                                     {l.type === 'service' && row('Terapis', <select value={l.therapist_id ?? ''} onChange={(e) => { const id = e.target.value ? Number(e.target.value) : null; ubah(l.key, { therapist_id: id, tambahan: l.tambahan?.filter((x) => x !== id) }); }} className={sel}><option value="">Pilih terapis</option>{terapis.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>)}
-                                    {/* terapis tambahan: treatment yang dikerjakan 2+ terapis, masing-masing dapat komisi penuh */}
+                                    {/* terapis tambahan: treatment yang dikerjakan 2+ terapis, komisinya dibagi rata */}
                                     {l.type === 'service' && (l.tambahan ?? []).map((t, k) => row('', (
                                         <div className="flex items-center gap-2">
                                             <select value={t || ''} aria-label={`Terapis tambahan ${k + 1}`} onChange={(e) => ubah(l.key, { tambahan: l.tambahan!.map((x, n) => (n === k ? Number(e.target.value) : x)) })} className={`${sel} min-w-0 flex-1`}>

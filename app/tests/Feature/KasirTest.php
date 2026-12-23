@@ -321,7 +321,7 @@ class KasirTest extends TestCase
         $this->assertSame(0, Poin::saldo($this->cust));              // non-member tidak dapat poin
     }
 
-    public function test_terapis_tambahan_komisi_penuh_dari_aturannya_sendiri_dan_ikut_agenda_laporan_faktur(): void
+    public function test_terapis_tambahan_komisi_dibagi_rata_dan_ikut_agenda_laporan_faktur(): void
     {
         $bela = DB::table('therapists')->insertGetId(['branch_id' => $this->a, 'name' => 'Bela', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
         DB::table('commission_rules')->insert(['scope' => 'service', 'recipient' => 'terapis', 'therapist_id' => $bela, 'type' => 'percent', 'value' => 10, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
@@ -333,8 +333,8 @@ class KasirTest extends TestCase
         $s = DB::table('sales')->first();
         $this->assertSame(231000, (int) $s->grand_total);                                    // harga treatment tetap sekali
         $i = DB::table('sale_items')->first();
-        $this->assertSame(10000, (int) $i->commission_amount);                               // Aya 5%
-        $this->assertSame([[$bela, 20000]], DB::table('sale_item_therapists')->where('sale_item_id', $i->id)->get()->map(fn ($x) => [(int) $x->therapist_id, (int) $x->commission_amount])->all());   // Bela 10% penuh
+        $this->assertSame(5000, (int) $i->commission_amount);                                // Aya 5% dibagi 2
+        $this->assertSame([[$bela, 10000]], DB::table('sale_item_therapists')->where('sale_item_id', $i->id)->get()->map(fn ($x) => [(int) $x->therapist_id, (int) $x->commission_amount])->all());   // Bela 10% dibagi 2
         $item = DB::table('appointment_items')->where('appointment_id', $s->appointment_id)->value('id');
         $this->assertSame([$bela], DB::table('appointment_item_therapists')->where('item_id', $item)->pluck('therapist_id')->map(fn ($x) => (int) $x)->all());
 
@@ -345,14 +345,23 @@ class KasirTest extends TestCase
 
         $this->actingAs(User::factory()->create(['role' => 'admin']));
         $this->get("/komisi?cabang={$this->a}&dari=2026-11-26&sampai=2026-11-26")->assertInertia(fn (Assert $p) => $p
-            ->where('kpi.komisi', 30000)->where('staf.rows.0.name', 'Bela')->where('staf.rows.0.komisi', 20000)->where('staf.rows.0.treatment', 1));
-        $this->get("/komisi?cabang={$this->a}&dari=2026-11-26&sampai=2026-11-26&staf=$bela")->assertInertia(fn (Assert $p) => $p->where('rincian.total', 1)->where('rincian.rows.0.commission_amount', 20000));
+            ->where('kpi.komisi', 15000)->where('staf.rows.0.name', 'Bela')->where('staf.rows.0.komisi', 10000)->where('staf.rows.0.treatment', 1));
+        $this->get("/komisi?cabang={$this->a}&dari=2026-11-26&sampai=2026-11-26&staf=$bela")->assertInertia(fn (Assert $p) => $p->where('rincian.total', 1)->where('rincian.rows.0.commission_amount', 10000));
         $rentang = "cabang={$this->a}&dari=2026-11-26&sampai=2026-11-26";
-        $this->get("/analitik/komisiringkas?$rentang")->assertInertia(fn (Assert $p) => $p->where('kpi.1.1', 30000));   // Analitik = menu Komisi
+        $this->get("/analitik/komisiringkas?$rentang")->assertInertia(fn (Assert $p) => $p->where('kpi.1.1', 15000));   // Analitik = menu Komisi
         $this->get("/analitik/agenda?$rentang")->assertInertia(fn (Assert $p) => $p->where('bagian.0.data.rows.0.terapis', 'Aya, Bela'));
         $this->get("/?cabang={$this->a}")->assertInertia(fn (Assert $p) => $p->where('aktivitas.0.terapis', 'Aya, Bela'));
-        $this->get("/customer/faktur/{$s->id}")->assertInertia(fn (Assert $p) => $p->where('items.0.tambahan', ['Bela'])->where('komisiTambahan.0.commission_amount', 20000));
-        $this->assertContains('Komisi Bela Rp 20.000 dibatalkan', Penjualan::dampakVoid($s->id));
+        $this->get("/customer/faktur/{$s->id}")->assertInertia(fn (Assert $p) => $p->where('items.0.tambahan', ['Bela'])->where('komisiTambahan.0.commission_amount', 10000));
+        $this->assertContains('Komisi Bela Rp 10.000 dibatalkan', Penjualan::dampakVoid($s->id));
+
+        // ganti tim setelah bayar: komisi dibagi ulang (sendirian = 5% penuh lagi, berdua = dibagi 2)
+        $this->actingAs($this->cs);
+        DB::table('appointments')->where('id', $s->appointment_id)->update(['status' => 'in_progress']);
+        $komisi = fn () => [(int) DB::table('sale_items')->value('commission_amount'), (int) DB::table('sale_item_therapists')->sum('commission_amount')];
+        $this->post("/agenda/{$s->appointment_id}/terapis/$item", ['therapist_id' => $this->aya, 'tambahan' => []])->assertRedirect()->assertSessionDoesntHaveErrors();
+        $this->assertSame([10000, 0], $komisi());
+        $this->post("/agenda/{$s->appointment_id}/terapis/$item", ['therapist_id' => $this->aya, 'tambahan' => [$bela]])->assertRedirect()->assertSessionDoesntHaveErrors();
+        $this->assertSame([5000, 10000], $komisi());
     }
 
     public function test_nomor_faktur_berurutan(): void
