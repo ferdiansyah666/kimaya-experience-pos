@@ -107,27 +107,75 @@ function Koreksi({ a, onClose }: { a: Anggota; onClose: () => void }) {
 }
 
 // Nilai bawaan dipakai voucher yang ikut Circle tapi tidak punya nilai sendiri. Perubahan tidak mengubah komisi yang sudah tercatat.
+// harga contoh untuk pratinjau; rumusnya sama dengan Support\Circle (komisi persen dihitung setelah diskon, tidak melebihi nilai)
+const CONTOH = 300000;
+const potong = (tipe: Atur['discount_type'], nilai: number, dari: number) => Math.min(tipe === 'percent' ? Math.round((dari * nilai) / 100) : nilai, dari);
+
+function Bagian({ judul, ket, children }: { judul: string; ket: string; children: React.ReactNode }) {
+    return (
+        <section className="border-t border-[#EDEDED] pt-4">
+            <h3 className="text-[15px] font-semibold">{judul}</h3>
+            <p className="text-[13px] text-[#5F5F5F]">{ket}</p>
+            <div className="mt-3">{children}</div>
+        </section>
+    );
+}
+
 function Pengaturan({ atur, onClose }: { atur: Atur; onClose: () => void }) {
     const f = useForm({ ...atur });
-    const angka = (k: 'commission_value' | 'discount_value' | 'hold_days' | 'min_payout' | 'ref_days') => (e: React.ChangeEvent<HTMLInputElement>) => f.setData(k, Number(e.target.value.replace(/\D/g, '')));
-    const jenis = (k: 'commission' | 'discount', label: string) => (
-        <div className="grid grid-cols-2 gap-3">
-            <Field label={`${label} (jenis)`}><select className={inputCls} value={f.data[`${k}_type`]} onChange={(e) => f.setData(`${k}_type`, e.target.value as 'percent' | 'nominal')}><option value="percent">Persen</option><option value="nominal">Rupiah per voucher</option></select></Field>
-            <Field label={`${label} (nilai)`} error={f.errors[`${k}_value`]}>{f.data[`${k}_type`] === 'percent' ? <input className={inputCls} inputMode="numeric" value={f.data[`${k}_value`]} onChange={angka(`${k}_value`)} /> : <InputRp prefix={false} value={String(f.data[`${k}_value`])} onChange={(d) => f.setData(`${k}_value`, Number(d))} />}</Field>
+    const angka = (k: 'commission_value' | 'discount_value' | 'hold_days' | 'ref_days', maks = 1e9) => (e: React.ChangeEvent<HTMLInputElement>) => f.setData(k, Math.min(Number(e.target.value.replace(/\D/g, '')), maks));
+    const nilai = (k: 'commission' | 'discount') => {
+        const persen = f.data[`${k}_type`] === 'percent';
+        return (
+            <div className="flex flex-col gap-2 sm:flex-row">
+                <div role="group" aria-label="Satuan" className="flex shrink-0 rounded-full bg-[#F4F4F4] p-1">
+                    {([['nominal', 'Rupiah'], ['percent', 'Persen']] as const).map(([v, label]) => (
+                        // ganti satuan mengosongkan angka, supaya 10.000 rupiah tidak terbaca 10.000 persen
+                        <button key={v} type="button" aria-pressed={f.data[`${k}_type`] === v} onClick={() => f.data[`${k}_type`] !== v && f.setData((d) => ({ ...d, [`${k}_type`]: v, [`${k}_value`]: 0 }))} className={`h-9 flex-1 rounded-full px-4 text-[13px] font-semibold ${f.data[`${k}_type`] === v ? 'bg-white text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{label}</button>
+                    ))}
+                </div>
+                <div className="relative flex-1">
+                    {persen
+                        ? <><input aria-label="Nilai dalam persen" className={`${inputCls} pr-10`} inputMode="numeric" value={f.data[`${k}_value`]} onChange={angka(`${k}_value`, 100)} /><span className="absolute right-4 top-3 text-[14px] text-[#5F5F5F]">%</span></>
+                        : <InputRp value={String(f.data[`${k}_value`])} onChange={(d) => f.setData(`${k}_value`, Number(d))} />}
+                </div>
+                {f.errors[`${k}_value`] && <p className="text-[12px] text-[#E5483B]">{f.errors[`${k}_value`]}</p>}
+            </div>
+        );
+    };
+    const hari = (k: 'hold_days' | 'ref_days', label: string, maks: number) => (
+        <div className="relative">
+            <input aria-label={label} className={`${inputCls} pr-14`} inputMode="numeric" value={f.data[k]} onChange={angka(k, maks)} />
+            <span className="absolute right-4 top-3 text-[14px] text-[#5F5F5F]">hari</span>
         </div>
     );
+    const diskon = potong(f.data.discount_type, f.data.discount_value, CONTOH);
+    const komisi = potong(f.data.commission_type, f.data.commission_value, CONTOH - diskon);
 
     return (
-        <Modal title="Pengaturan KOL" sub="Nilai bawaan. Voucher bisa punya nilai sendiri di Template Voucher. Komisi yang sudah tercatat tidak berubah." onClose={onClose}>
-            <form onSubmit={(e) => { e.preventDefault(); f.post('/toko/circle/pengaturan', { preserveScroll: true, onSuccess: onClose }); }} className="space-y-3">
-                {jenis('discount', 'Diskon pembeli')}
-                {jenis('commission', 'Komisi anggota')}
-                <div className="grid grid-cols-2 gap-3">
-                    <Field label="Komisi tertahan (hari)" error={f.errors.hold_days} hint="Sejak pesanan lunas, sebelum bisa dicairkan."><input className={inputCls} inputMode="numeric" value={f.data.hold_days} onChange={angka('hold_days')} /></Field>
-                    <Field label="Minimal pencairan (Rp)" error={f.errors.min_payout}><InputRp prefix={false} value={String(f.data.min_payout)} onChange={(d) => f.setData('min_payout', Number(d))} /></Field>
-                    <Field label="Link diingat (hari)" error={f.errors.ref_days} hint="Berapa lama kode dari link tersimpan di HP pembeli."><input className={inputCls} inputMode="numeric" value={f.data.ref_days} onChange={angka('ref_days')} /></Field>
+        <Modal title="Pengaturan KOL" sub="Berlaku untuk voucher yang diaktifkan untuk KOL dan dibeli online dengan kode KOL." onClose={onClose}>
+            <form onSubmit={(e) => { e.preventDefault(); f.post('/toko/circle/pengaturan', { preserveScroll: true, onSuccess: onClose }); }} className="space-y-4">
+                <Bagian judul="Diskon untuk pembeli" ket="Potongan harga per voucher saat pembeli memakai kode atau link KOL.">{nilai('discount')}</Bagian>
+                <Bagian judul="Komisi untuk KOL" ket={f.data.commission_type === 'percent' ? 'Persen dari harga setelah diskon, dicatat saat pesanan lunas.' : 'Rupiah tetap per voucher, dicatat saat pesanan lunas.'}>{nilai('commission')}</Bagian>
+
+                <div className="rounded-2xl bg-[#F4F4F4] p-4">
+                    <p className="text-[13px] font-semibold">Contoh voucher {rp(CONTOH)}</p>
+                    <dl className="mt-2 grid grid-cols-3 gap-3 text-[12px] text-[#5F5F5F]">
+                        {([['Pembeli bayar', CONTOH - diskon], ['Komisi KOL', komisi], ['Sisa untuk Kimaya', CONTOH - diskon - komisi]] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="mt-0.5 text-[16px] font-semibold text-[#1F1A16]">{rp(v)}</dd></div>)}
+                    </dl>
+                    {!diskon && !komisi && <p role="status" className="mt-3 text-[13px] font-medium text-[#E5483B]">Dengan nilai 0, kode KOL tidak memberi diskon dan tidak menghasilkan komisi.</p>}
                 </div>
-                <div className="grid grid-cols-2 gap-3 pt-2"><Btn type="button" tone="line" onClick={onClose}>Batal</Btn><Btn disabled={f.processing}>Simpan</Btn></div>
+                <p className="text-[12px] text-[#8C8C8C]">Voucher bisa punya angka sendiri di Template Voucher, dan angka itu yang dipakai. Perubahan di sini tidak mengubah komisi yang sudah tercatat.</p>
+
+                <Bagian judul="Komisi ditahan" ket="Jeda setelah pesanan lunas sebelum komisi bisa dicairkan, untuk berjaga kalau pesanan dibatalkan.">{hari('hold_days', 'Komisi ditahan', 60)}</Bagian>
+                <Bagian judul="Minimal pencairan" ket="KOL baru bisa mengajukan pencairan kalau saldonya mencapai angka ini.">
+                    <InputRp value={String(f.data.min_payout)} onChange={(d) => f.setData('min_payout', Number(d))} />
+                    {f.errors.min_payout && <p className="mt-1 text-[12px] text-[#E5483B]">{f.errors.min_payout}</p>}
+                </Bagian>
+                <Bagian judul="Masa ingat link" ket="Pembeli yang membuka link KOL tetap terhitung lewat KOL itu selama masa ini.">{hari('ref_days', 'Masa ingat link', 365)}</Bagian>
+                {(f.errors.hold_days || f.errors.ref_days) && <p className="text-[12px] text-[#E5483B]">{f.errors.hold_days || f.errors.ref_days}</p>}
+
+                <div className="grid grid-cols-2 gap-3 pt-1"><Btn type="button" tone="line" onClick={onClose}>Batal</Btn><Btn disabled={f.processing}>Simpan</Btn></div>
             </form>
         </Modal>
     );
