@@ -158,9 +158,11 @@ export default function Form({ salinDari, kategoris, template: t, branches, laya
     const coret = Number(data.normal_price) || 0;
     const hemat = jual && coret > jual ? Math.round((1 - jual / coret) * 100) : 0;
     const potongan = gift ? `Saldo ${rp(Number(data.min_amount) || 0)}, dipakai bertahap` : free ? (terpilih.length || !produkDipilih.length ? 'Gratis 1 treatment' : 'Gratis 1 produk') : `Potongan ${nilaiTeks(data.type, Number(data.value) || 0, Number(data.max_discount) || null)}`;
+    // ringkasan cukup 3 nama; daftar lengkapnya sudah terlihat sebagai chip di form
+    const ringkas = (n: string[]) => (n.length > 3 ? `${n.slice(0, 3).join(', ')}, dan ${n.length - 3} lainnya` : n.join(', '));
     // tanpa treatment terpilih: semua layanan, kecuali bila ada produk terpilih (voucher khusus produk)
     const untuk = gift ? 'Semua layanan & produk'
-        : [...(terpilih.length ? chip.map((c) => c.nama) : !free && !produkDipilih.length ? ['Semua layanan'] : []), ...produkDipilih.map((p) => p.name)].join(', ') || 'Pilih treatment atau produk';
+        : ringkas([...(terpilih.length ? chip.map((c) => c.nama) : !free && !produkDipilih.length ? ['Semua layanan'] : []), ...produkDipilih.map((p) => p.name)]) || 'Pilih treatment atau produk';
     const cabangTeks = data.branch_ids.length ? branches.filter((b) => data.branch_ids.includes(b.id)).map((b) => pendek(b.name)).join(', ') : 'Semua cabang';
     const berlaku = data.validity_mode === 'days' ? `${data.validity_days || 0} hari sejak terbit${data.valid_max ? `, maks ${tglLokal(data.valid_max, true)}` : ''}` : data.valid_until ? `s/d ${tglLokal(data.valid_until, true)}` : '-';
     const periode = data.sale_start_date || data.sale_end_date
@@ -230,88 +232,90 @@ export default function Form({ salinDari, kategoris, template: t, branches, laya
                             <Field label="Minimal transaksi" error={err('min_transaction')} hint="Kosong = tanpa minimal"><Rupiah value={data.min_transaction} onChange={(v) => setData('min_transaction', v)} /></Field>
                         </div>
 
-                        <div>
-                            <div className="text-[13px] font-medium">Treatment</div>
-                            <div className="mt-1 flex flex-wrap gap-2">
-                                {chip.map((c) => (
-                                    <span key={c.nama} className="inline-flex items-center gap-2 rounded-xl bg-[#F4F4F4] px-3 py-2 text-[13px]">
-                                        <b className="font-semibold">{c.nama}</b><span className="text-[#8C8C8C]">{c.ket}</span>
-                                        <button type="button" onClick={() => hapusChip(c.rows)} className="text-[#8C8C8C] hover:text-[#E5483B]" aria-label={`Hapus ${c.nama}`}>x</button>
-                                    </span>
-                                ))}
-                                <button type="button" onClick={() => setPilihBuka(!pilihBuka)} className="h-9 rounded-xl border border-[#DADADA] px-3 text-[13px] font-medium hover:border-pri hover:text-pri">{pilihBuka ? 'Tutup daftar' : '+ Pilih treatment'}</button>
-                            </div>
-                            {err('services') && <p className="mt-2 text-[12px] text-[#E5483B]">{err('services')}</p>}
-                            {pilihBuka && (
-                                <div className="mt-3 rounded-2xl border border-[#EEE] p-4">
-                                    <CariLokal value={q} onChange={setQ} />
-                                    <div className="mt-3 max-h-[480px] space-y-3 overflow-y-auto">
-                                        {cabangBerlaku.map((b) => {
-                                            const kategori = (layanan.find((x) => x.id === b.id)?.kategori ?? []).map((k) => ({ ...k, services: k.services.filter((s) => cocok(s.name, q)) })).filter((k) => k.services.length);
-                                            const jml = semua.filter((sv) => sv.branch_id === b.id && ids(sv.id).length).length;
-                                            if (q.trim() && !kategori.length) return null;   // saat mencari, cabang tanpa hasil disembunyikan
-                                            return (
-                                                <details key={b.id} open={cabangBerlaku.length === 1 || jml > 0 || q.trim() !== ''} className="rounded-2xl bg-[#F8F8F8] p-4">
-                                                    <summary className="cursor-pointer text-[15px] font-semibold">{pendek(b.name)} <span className="ml-1 text-[13px] font-normal text-[#8C8C8C]">{jml} layanan dipilih</span></summary>
-                                                    {kategori.length === 0 && <p className="mt-2 text-[13px] text-[#8C8C8C]">Cabang ini belum punya layanan.</p>}
-                                                    {kategori.map((k) => (
-                                                        <div key={k.name} className="mt-3">
-                                                            <div className="text-[12px] font-semibold uppercase tracking-wide text-[#8C8C8C]">{k.name}</div>
-                                                            {k.services.map((s) => {
-                                                                const on = ids(s.id).length > 0;
-                                                                return (
-                                                                    <div key={s.id} className="mt-2">
-                                                                        <label className="flex items-center gap-3 text-[14px] font-medium"><input type="checkbox" className="size-5 accent-[#2563EB]" checked={on} onChange={() => setLayanan(s.id, on ? [] : s.variants.map((v) => v.id))} />{s.name}</label>
-                                                                        {on && s.variants.length > 1 && (
-                                                                            <div className="ml-8 mt-1 flex flex-wrap gap-x-5 gap-y-1">
-                                                                                {s.variants.map((v) => (
-                                                                                    <label key={v.id} className="flex items-center gap-2 text-[13px] text-[#5F5F5F]"><input type="checkbox" className="size-4 accent-[#2563EB]" checked={ids(s.id).includes(v.id)} onChange={() => setLayanan(s.id, ids(s.id).includes(v.id) ? ids(s.id).filter((x) => x !== v.id) : [...ids(s.id), v.id])} />{v.duration_min} menit</label>
-                                                                                ))}
-                                                                            </div>
-                                                                        )}
-                                                                    </div>
-                                                                );
-                                                            })}
-                                                        </div>
-                                                    ))}
-                                                </details>
-                                            );
-                                        })}
-                                    </div>
+                        <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
+                            <div className={pilihBuka ? 'md:col-span-2' : ''}>
+                                <div className="text-[13px] font-medium">Treatment</div>
+                                <div className="mt-1 flex max-h-40 flex-wrap gap-2 overflow-y-auto">
+                                    <button type="button" onClick={() => setPilihBuka(!pilihBuka)} className="h-9 rounded-xl border border-[#DADADA] px-3 text-[13px] font-medium hover:border-pri hover:text-pri">{pilihBuka ? 'Tutup daftar' : '+ Pilih treatment'}</button>
+                                    {chip.map((c) => (
+                                        <span key={c.nama} className="inline-flex items-center gap-2 rounded-xl bg-[#F4F4F4] px-3 py-2 text-[13px]">
+                                            <b className="font-semibold">{c.nama}</b><span className="text-[#8C8C8C]">{c.ket}</span>
+                                            <button type="button" onClick={() => hapusChip(c.rows)} className="text-[#8C8C8C] hover:text-[#E5483B]" aria-label={`Hapus ${c.nama}`}>x</button>
+                                        </span>
+                                    ))}
                                 </div>
-                            )}
-                            <p className="mt-2 text-[12px] text-[#8C8C8C]">
-                                {free ? 'Voucher gratis wajib memilih treatment atau produk yang berlaku.' : 'Treatment dan produk kosong = berlaku untuk semua layanan.'} Varian yang tidak dicentang tidak bisa dipakai (tidak ada upgrade durasi).
-                            </p>
-                        </div>
+                                {err('services') && <p className="mt-2 text-[12px] text-[#E5483B]">{err('services')}</p>}
+                                {pilihBuka && (
+                                    <div className="mt-3 rounded-2xl border border-[#EEE] p-4">
+                                        <CariLokal value={q} onChange={setQ} />
+                                        <div className="mt-3 max-h-[480px] space-y-3 overflow-y-auto">
+                                            {cabangBerlaku.map((b) => {
+                                                const kategori = (layanan.find((x) => x.id === b.id)?.kategori ?? []).map((k) => ({ ...k, services: k.services.filter((s) => cocok(s.name, q)) })).filter((k) => k.services.length);
+                                                const jml = semua.filter((sv) => sv.branch_id === b.id && ids(sv.id).length).length;
+                                                if (q.trim() && !kategori.length) return null;   // saat mencari, cabang tanpa hasil disembunyikan
+                                                return (
+                                                    <details key={b.id} open={cabangBerlaku.length === 1 || jml > 0 || q.trim() !== ''} className="rounded-2xl bg-[#F8F8F8] p-4">
+                                                        <summary className="cursor-pointer text-[15px] font-semibold">{pendek(b.name)} <span className="ml-1 text-[13px] font-normal text-[#8C8C8C]">{jml} layanan dipilih</span></summary>
+                                                        {kategori.length === 0 && <p className="mt-2 text-[13px] text-[#8C8C8C]">Cabang ini belum punya layanan aktif.</p>}
+                                                        {kategori.map((k) => (
+                                                            <div key={k.name} className="mt-3">
+                                                                <div className="text-[12px] font-semibold uppercase tracking-wide text-[#8C8C8C]">{k.name}</div>
+                                                                {k.services.map((s) => {
+                                                                    const on = ids(s.id).length > 0;
+                                                                    return (
+                                                                        <div key={s.id} className="mt-2">
+                                                                            <label className="flex items-center gap-3 text-[14px] font-medium"><input type="checkbox" className="size-5 accent-[#2563EB]" checked={on} onChange={() => setLayanan(s.id, on ? [] : s.variants.map((v) => v.id))} />{s.name}</label>
+                                                                            {on && s.variants.length > 1 && (
+                                                                                <div className="ml-8 mt-1 flex flex-wrap gap-x-5 gap-y-1">
+                                                                                    {s.variants.map((v) => (
+                                                                                        <label key={v.id} className="flex items-center gap-2 text-[13px] text-[#5F5F5F]"><input type="checkbox" className="size-4 accent-[#2563EB]" checked={ids(s.id).includes(v.id)} onChange={() => setLayanan(s.id, ids(s.id).includes(v.id) ? ids(s.id).filter((x) => x !== v.id) : [...ids(s.id), v.id])} />{v.duration_min} menit</label>
+                                                                                    ))}
+                                                                                </div>
+                                                                            )}
+                                                                        </div>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        ))}
+                                                    </details>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                )}
+                                <p className="mt-2 text-[12px] text-[#8C8C8C]">
+                                    {free ? 'Voucher gratis wajib memilih treatment atau produk yang berlaku.' : 'Treatment dan produk kosong = berlaku untuk semua layanan.'} Varian yang tidak dicentang tidak bisa dipakai (tidak ada upgrade durasi).
+                                </p>
+                            </div>
 
-                        <div>
-                            <div className="text-[13px] font-medium">Produk</div>
-                            <div className="mt-1 flex flex-wrap gap-2">
-                                {produkDipilih.map((p) => (
-                                    <span key={p.id} className="inline-flex items-center gap-2 rounded-xl bg-[#F4F4F4] px-3 py-2 text-[13px]">
-                                        <b className="font-semibold">{p.name}</b><span className="text-[#8C8C8C]">{rp(p.price)}</span>
-                                        <button type="button" onClick={() => toggleProduk(p.id)} className="text-[#8C8C8C] hover:text-[#E5483B]" aria-label={`Hapus ${p.name}`}>x</button>
-                                    </span>
-                                ))}
-                                <button type="button" onClick={() => setProdukBuka(!produkBuka)} className="h-9 rounded-xl border border-[#DADADA] px-3 text-[13px] font-medium hover:border-pri hover:text-pri">{produkBuka ? 'Tutup daftar' : '+ Pilih produk'}</button>
-                            </div>
-                            {err('products') && <p className="mt-2 text-[12px] text-[#E5483B]">{err('products')}</p>}
-                            {produkBuka && (
-                                <div className="mt-3 rounded-2xl border border-[#EEE] p-4">
-                                    <CariLokal value={qp} onChange={setQp} placeholder="Cari produk" />
-                                    <div className="mt-3 max-h-[360px] space-y-2 overflow-y-auto rounded-2xl bg-[#F8F8F8] p-4">
-                                        {produk.length === 0 && <p className="text-[13px] text-[#8C8C8C]">Belum ada produk yang dijual.</p>}
-                                        {produk.filter((p) => cocok(p.name, qp)).map((p) => (
-                                            <label key={p.id} className="flex items-center gap-3 text-[14px] font-medium">
-                                                <input type="checkbox" className="size-5 accent-[#2563EB]" checked={data.products.includes(p.id)} onChange={() => toggleProduk(p.id)} />
-                                                <span className="flex-1">{p.name}</span><span className="text-[13px] font-normal text-[#8C8C8C]">{rp(p.price)}</span>
-                                            </label>
-                                        ))}
-                                    </div>
+                            <div className={produkBuka ? 'md:col-span-2' : ''}>
+                                <div className="text-[13px] font-medium">Produk</div>
+                                <div className="mt-1 flex flex-wrap gap-2">
+                                    {produkDipilih.map((p) => (
+                                        <span key={p.id} className="inline-flex items-center gap-2 rounded-xl bg-[#F4F4F4] px-3 py-2 text-[13px]">
+                                            <b className="font-semibold">{p.name}</b><span className="text-[#8C8C8C]">{rp(p.price)}</span>
+                                            <button type="button" onClick={() => toggleProduk(p.id)} className="text-[#8C8C8C] hover:text-[#E5483B]" aria-label={`Hapus ${p.name}`}>x</button>
+                                        </span>
+                                    ))}
+                                    <button type="button" onClick={() => setProdukBuka(!produkBuka)} className="h-9 rounded-xl border border-[#DADADA] px-3 text-[13px] font-medium hover:border-pri hover:text-pri">{produkBuka ? 'Tutup daftar' : '+ Pilih produk'}</button>
                                 </div>
-                            )}
-                            <p className="mt-2 text-[12px] text-[#8C8C8C]">Pilih bila voucher berlaku untuk produk tertentu. Hanya produk yang dipilih (tanpa treatment) = voucher khusus produk itu.</p>
+                                {err('products') && <p className="mt-2 text-[12px] text-[#E5483B]">{err('products')}</p>}
+                                {produkBuka && (
+                                    <div className="mt-3 rounded-2xl border border-[#EEE] p-4">
+                                        <CariLokal value={qp} onChange={setQp} placeholder="Cari produk" />
+                                        <div className="mt-3 max-h-[360px] space-y-2 overflow-y-auto rounded-2xl bg-[#F8F8F8] p-4">
+                                            {produk.length === 0 && <p className="text-[13px] text-[#8C8C8C]">Belum ada produk yang dijual.</p>}
+                                            {produk.filter((p) => cocok(p.name, qp)).map((p) => (
+                                                <label key={p.id} className="flex items-center gap-3 text-[14px] font-medium">
+                                                    <input type="checkbox" className="size-5 accent-[#2563EB]" checked={data.products.includes(p.id)} onChange={() => toggleProduk(p.id)} />
+                                                    <span className="flex-1">{p.name}</span><span className="text-[13px] font-normal text-[#8C8C8C]">{rp(p.price)}</span>
+                                                </label>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                                <p className="mt-2 text-[12px] text-[#8C8C8C]">Pilih bila voucher berlaku untuk produk tertentu. Hanya produk yang dipilih (tanpa treatment) = voucher khusus produk itu.</p>
+                            </div>
                         </div>
 
                         <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">

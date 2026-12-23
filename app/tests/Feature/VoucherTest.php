@@ -75,6 +75,16 @@ class VoucherTest extends TestCase
         $this->get("/voucher/template/$tpl/detail?q=tidak-ada")->assertInertia(fn (Assert $p) => $p->where('codes.total', 0));
     }
 
+    public function test_form_voucher_hanya_menawarkan_layanan_yang_punya_varian_aktif(): void
+    {
+        $jumlah = fn () => $this->actingAs($this->admin)->get('/voucher/template/baru')->viewData('page')['props']['layanan'];
+        $id = fn () => collect($jumlah())->flatMap(fn ($c) => collect($c['kategori'])->flatMap(fn ($k) => collect($k['services'])->pluck('id')))->all();
+        $sid = $this->balinese;   // id layanan
+        $this->assertContains($sid, $id());
+        DB::table('service_variants')->where('service_id', $sid)->update(['is_active' => 0]);
+        $this->assertNotContains($sid, $id());
+    }
+
     protected function tpl(array $o = [], array $layanan = [], array $cabang = []): int
     {
         $id = DB::table('voucher_templates')->insertGetId(array_merge(['name' => 'T'.uniqid(), 'type' => 'nominal', 'value' => 200000, 'sell_price' => 200000, 'validity_mode' => 'days', 'validity_days' => 90,

@@ -150,7 +150,10 @@ class VoucherController extends Controller
 
         $branches = DB::select('SELECT id, name FROM branches WHERE kind = \'outlet\' ORDER BY name');
         // layanan milik cabang: cabang -> kategori -> layanan + varian aktif
-        $svc = collect(DB::select('SELECT s.id, s.branch_id, s.name, k.name AS kategori FROM services s JOIN service_categories k ON k.id = s.category_id ORDER BY k.sort_order, s.name'))->groupBy('branch_id');
+        $svc = collect(DB::select('SELECT s.id, s.branch_id, s.name, k.name AS kategori FROM services s JOIN service_categories k ON k.id = s.category_id ORDER BY k.sort_order, s.name'))
+            // layanan tanpa varian aktif tidak dijual di cabang itu dan tidak bisa dicentang; yang sudah tersimpan di voucher ini tetap tampil
+            ->filter(fn ($s) => isset($varian[$s->id]) || in_array((int) $s->id, array_column($t['services'] ?? [], 'service_id'), true))
+            ->groupBy('branch_id');
 
         return Inertia::render('Voucher/Form', [
             'template' => $t, 'salinDari' => $salin ?: null,
