@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Circle;
 use App\Support\Audit;
 use App\Support\Member;
 use App\Support\Page;
@@ -29,10 +30,19 @@ class CustomerController extends Controller
 
     private const SALDO = '(SELECT CAST(COALESCE(SUM(l.points), 0) AS SIGNED) FROM point_ledger l WHERE l.customer_id = c.id)';
 
+    // Admin menjadikan customer anggota Kimaya KOL tanpa menunggu pengajuan dari Member App
+    public function jadikanKol(Request $request, int $id)
+    {
+        abort_unless(DB::table('customers')->where('id', $id)->exists(), 404);
+        Circle::tambah($id, $request->user()->id);
+
+        return back();
+    }
+
     public function index(Request $request)
     {
         $q = trim((string) $request->query('q', ''));
-        $tab = in_array($request->query('tab'), ['member', 'ulangtahun'], true) ? $request->query('tab') : null;
+        $tab = in_array($request->query('tab'), ['member', 'kol', 'ulangtahun'], true) ? $request->query('tab') : null;
 
         $where = ['1=1'];
         $bind = [];
@@ -46,11 +56,13 @@ class CustomerController extends Controller
             }
         }
         $u = $request->user();
-        $select = 'c.id, c.name, c.phone, c.gender, c.birth_date, c.email, c.address, c.notes, c.member_id, b.name AS branch, '.self::SALDO.' AS points, '.self::KUNJUNGAN_AKHIR.' AS last_visit, '.self::TOTAL.' AS total_sales';
+        $select = 'c.id, c.name, c.phone, c.gender, c.birth_date, c.email, c.address, c.notes, c.member_id, (SELECT 1 FROM affiliates a WHERE a.customer_id = c.id AND a.status = \'aktif\') AS kol, b.name AS branch, '.self::SALDO.' AS points, '.self::KUNJUNGAN_AKHIR.' AS last_visit, '.self::TOTAL.' AS total_sales';
         $from = 'FROM customers c LEFT JOIN branches b ON b.id = c.branch_id';
         $order = 'last_visit DESC, c.id DESC';
         if ($tab === 'member') {
             $where[] = 'c.member_id IS NOT NULL';
+        } elseif ($tab === 'kol') {
+            $where[] = "EXISTS (SELECT 1 FROM affiliates a WHERE a.customer_id = c.id AND a.status = 'aktif')";
         } elseif ($tab === 'ulangtahun') {
             // member yang masa benefit ulang tahunnya masih berlaku; CS hanya member cabangnya (cabang cadangan: lihat Member::SQL_CABANG).
             // Yang belum di-follow WA dan belum klaim di atas, lalu ulang tahun terbaru.
@@ -133,7 +145,7 @@ class CustomerController extends Controller
         abort_unless(DB::table('customers')->where('id', $id)->exists(), 404);
         $boleh = in_array($request->user()->role, config('permissions.abilities.voucher_compliment'), true);
 
-        return Inertia::render('Customer/Show', ['c' => $this->profil($id), 'compliment' => $boleh ? $this->templateCompliment($request) : [], 'complimentBaru' => session('compliment')]);
+        return Inertia::render('Customer/Show', ['c' => $this->profil($id), 'kol' => DB::table('affiliates')->where('customer_id', $id)->value('status'), 'compliment' => $boleh ? $this->templateCompliment($request) : [], 'complimentBaru' => session('compliment')]);
     }
 
     // E-Gift Compliment yang boleh diberikan: aktif, masa berlaku belum lewat; CS hanya yang berlaku di cabangnya

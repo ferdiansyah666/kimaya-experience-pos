@@ -5,8 +5,9 @@ import AppLayout from '@/Layouts/AppLayout';
 import type { SharedProps } from '@/types';
 import { CabangPill } from '@/Pages/Analitik/shared';
 
-// Judul Member App + tab: Pesanan, Produk, Kupon, Belum selesai, Circle, Pencairan, Pengaturan Member App. Laporan dan settlement ada di Analitik.
-const TABS = [['/toko/pesanan', 'Pesanan'], ['/toko/produk', 'Produk'], ['/toko/kupon', 'Kupon'], ['/toko/belum-selesai', 'Belum selesai'], ['/toko/circle', 'KOL'], ['/toko/pencairan', 'Pencairan'], ['/toko/pengaturan', 'Pengaturan Member App']];
+// Tab Produk (Magic Card online) disembunyikan atas permintaan; halamannya masih ada di /toko/produk.
+// Judul Member App + tab: Pesanan, Kupon, Belum selesai, Circle, Pencairan, Pengaturan Member App. Laporan dan settlement ada di Analitik.
+const TABS = [['/toko/pesanan', 'Pesanan'], ['/toko/kupon', 'Kupon'], ['/toko/belum-selesai', 'Belum selesai'], ['/toko/circle', 'KOL'], ['/toko/pencairan', 'Pencairan'], ['/toko/pengaturan', 'Pengaturan Member App']];
 const TABS_ADMIN = ['/toko/kupon', '/toko/circle', '/toko/pencairan', '/toko/pengaturan'];   // CS tidak punya Kupon, Circle, Pencairan, dan Pengaturan Member App
 
 // Filter cabang untuk Admin (CS hanya punya satu cabang, jadi pilihannya tidak ditampilkan).

@@ -136,6 +136,33 @@ class CircleTest extends TestCase
         $this->assertNull(Circle::cari(''));
     }
 
+    public function test_daftar_customer_menandai_anggota_kol_yang_aktif(): void
+    {
+        $this->anggota();
+        $this->actingAs($this->admin)->get('/customer')->assertInertia(fn ($p) => $p->where('customers.rows.0.kol', 1));
+        $this->customer('628111000888');   // bukan KOL, tidak ikut di saringan
+        $this->get('/customer?tab=kol')->assertInertia(fn ($p) => $p->where('customers.total', 1)->where('customers.rows.0.kol', 1));
+        DB::table('affiliates')->update(['status' => 'ditangguhkan']);
+        $this->get('/customer')->assertInertia(fn ($p) => $p->where('customers.rows.0.kol', null));
+    }
+
+    public function test_admin_menjadikan_kol_dari_daftar_customer_dan_lewat_nama(): void
+    {
+        $id = $this->customer('628111000999');
+        $this->actingAs($this->admin)->post("/customer/$id/kol")->assertSessionHasNoErrors();
+        $this->assertSame('aktif', DB::table('affiliates')->where('customer_id', $id)->value('status'));
+        $this->post("/customer/$id/kol")->assertSessionHasErrors('customer');   // sudah KOL
+
+        $santi = $this->customer('628111000998');
+        $bukan = $this->customer('628111000997');
+        DB::table('customers')->where('id', $santi)->update(['name' => 'Santi (KOL)']);
+        DB::table('customers')->where('id', $bukan)->update(['name' => 'Kolifah']);
+        $this->artisan('kol:tandai-nama')->assertSuccessful();
+        $this->assertSame(1, DB::table('affiliates')->count());   // tanpa --jalankan tidak mengubah apa pun
+        $this->artisan('kol:tandai-nama', ['--jalankan' => true])->assertSuccessful();
+        $this->assertSame([$id, $santi], DB::table('affiliates')->orderBy('customer_id')->pluck('customer_id')->map(fn ($x) => (int) $x)->all());
+    }
+
     public function test_aktif_tanpa_kode_ditolak_database(): void
     {
         $c = $this->customer();

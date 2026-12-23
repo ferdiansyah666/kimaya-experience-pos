@@ -177,6 +177,7 @@ Route::middleware('auth')->group(function () {
         Route::get('cari', [CustomerController::class, 'cari']);
         Route::get('ulang-tahun-hari-ini', [CustomerController::class, 'ulangTahunHariIni']);
         Route::get('{id}', [CustomerController::class, 'show'])->whereNumber('id');
+        Route::post('{id}/kol', [CustomerController::class, 'jadikanKol'])->whereNumber('id')->middleware('akses:toko_admin');
         Route::post('{id}/compliment', [CustomerController::class, 'compliment'])->whereNumber('id')->middleware('akses:voucher_compliment');
         Route::post('faktur/{id}/ajukan', [FakturController::class, 'ajukan'])->whereNumber('id')->middleware('akses:sale_ajukan');
         Route::put('faktur/{id}/komisi/{item}', [FakturController::class, 'koreksiKomisi'])->whereNumber(['id', 'item'])->middleware('akses:komisi_koreksi');

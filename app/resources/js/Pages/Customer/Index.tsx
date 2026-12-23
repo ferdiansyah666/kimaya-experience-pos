@@ -8,10 +8,10 @@ import type { Paged, SharedProps } from '@/types';
 import { CustomerForm, type Cust } from './Modals';
 
 // Tab Ulang tahun menambah: wa_at (jam Follow WA, UTC), klaim (benefit tahun ini sudah dipakai), lahir_mulai (tanggal ulang tahun tahun ini), cabang_nama (cabang member), wa (tautan wa.me)
-type Row = Cust & { id: number; branch: string | null; points: number; last_visit: string | null; total_sales: number; wa_at?: string | null; klaim?: boolean; lahir_mulai?: string; cabang_nama?: string | null; wa?: string | null };
+type Row = Cust & { id: number; kol?: number | null; branch: string | null; points: number; last_visit: string | null; total_sales: number; wa_at?: string | null; klaim?: boolean; lahir_mulai?: string; cabang_nama?: string | null; wa?: string | null };
 type Props = { customers: Paged<Row>; total: number; filter: { q: string; tab: string | null } };
 
-const TABS = [[null, 'Semua'], ['member', 'Member'], ['ulangtahun', 'Ulang tahun']] as const;
+const TABS = [[null, 'Semua'], ['member', 'Member'], ['kol', 'KOL'], ['ulangtahun', 'Ulang tahun']] as const;
 
 const tab = (key: string | null) => {
     const q = Object.fromEntries(new URLSearchParams(window.location.search)) as Record<string, string>;
@@ -38,7 +38,7 @@ export default function CustomerIndex({ customers, total, filter }: Props) {
                     </div>
                 </div>
                 <div className="overflow-x-auto"><table className="w-full border-separate border-spacing-0 text-[13px]">
-                    <thead><tr><Th className="!px-3">No</Th><Th className="!px-3">Customer</Th><Th className="!px-3">{ut ? 'Cabang' : 'Cabang daftar'}</Th>{ut ? <><Th className="!px-3">Ulang tahun</Th><Th className="!px-3">Status WA</Th></> : <><Th className="!px-3">Member</Th><Th className="!px-3">Poin</Th><Th className="!px-3">Kunjungan terakhir</Th><Th className="!px-3">Total belanja</Th></>}<Th className="!px-3">Aksi</Th></tr></thead>
+                    <thead><tr><Th className="!px-3">No</Th><Th className="!px-3">Customer</Th><Th className="!px-3">{ut ? 'Cabang' : 'Cabang daftar'}</Th>{ut ? <><Th className="!px-3">Ulang tahun</Th><Th className="!px-3">Status WA</Th></> : <><Th className="!px-3">Role</Th><Th className="!px-3">Poin</Th><Th className="!px-3">Kunjungan terakhir</Th><Th className="!px-3">Total belanja</Th></>}<Th className="!px-3">Aksi</Th></tr></thead>
                     <tbody>
                         {customers.rows.length === 0 && <tr><td colSpan={ut ? 6 : 8} className="px-4 py-10 text-center text-[#8C8C8C]">{ut ? 'Tidak ada member yang sedang dalam masa benefit ulang tahun.' : 'Tidak ada customer yang cocok.'}</td></tr>}
                         {customers.rows.map((c, i) => {
@@ -54,7 +54,7 @@ export default function CustomerIndex({ customers, total, filter }: Props) {
                                         </>
                                     ) : (
                                         <>
-                                            <td className="px-3 py-3">{c.member_id ? <Badge tone="gold">Member</Badge> : <span className="text-[#8C8C8C]">-</span>}</td>
+                                            <td className="px-3 py-3">{c.kol ? <Badge tone="purple">KOL</Badge> : c.member_id ? <Badge tone="gold">Member</Badge> : <span className="text-[#8C8C8C]">-</span>}</td>
                                             <td className="px-3 py-3">{c.member_id ? num(c.points) : <span className="text-[#8C8C8C]">-</span>}</td>
                                             <td className="whitespace-nowrap px-3 py-3 text-[#5F5F5F]">{c.last_visit ? tglSaja(c.last_visit) : '-'}</td>
                                             <td className="whitespace-nowrap px-3 py-3 text-right text-[14px] font-semibold">{rp(Number(c.total_sales))}</td>

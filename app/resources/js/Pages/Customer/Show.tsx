@@ -1,5 +1,6 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
+import { toast } from '@/Components/Toaster';
 import DaftarVoucher, { type VoucherMilik } from '@/Components/VoucherMilik';
 import { Btn, Field, Icon, InputRp, inputCls, Modal } from '@/Components/ui';
 import AppLayout from '@/Layouts/AppLayout';
@@ -22,7 +23,8 @@ const kartu = 'rounded-3xl bg-white p-6';
 const judul = 'text-[13px] font-semibold text-[#5F5F5F]';
 
 // Rincian satu customer: halaman sendiri supaya tabel daftar customer bisa selebar halaman.
-export default function CustomerShow({ c, compliment, complimentBaru }: { c: Profil; compliment: Compliment[]; complimentBaru: HasilBaru | null }) {
+export default function CustomerShow({ c, compliment, complimentBaru, kol }: { c: Profil; compliment: Compliment[]; complimentBaru: HasilBaru | null; kol: string | null }) {
+    const [jadiKol, setJadiKol] = useState(false);
     const { can } = usePage<SharedProps>().props;
     const [modal, setModal] = useState<'edit' | 'poin' | 'gabung' | 'compliment' | null>(null);
     const [perpanjang, setPerpanjang] = useState<VoucherMilik | null>(null);
@@ -38,6 +40,7 @@ export default function CustomerShow({ c, compliment, complimentBaru }: { c: Pro
             back={{ href: '/customer', label: 'Customer' }}
             action={(can.customerUbah || can.agendaUbah) && (
                 <div className="flex gap-3">
+                    {can.tokoAdmin && (!kol || kol === 'ditolak') && <Btn tone="line" onClick={() => setJadiKol(true)}>Jadikan KOL</Btn>}
                     {can.customerUbah && <Btn tone="line" onClick={() => setModal('edit')}>Edit</Btn>}
                     {can.agendaUbah && <a href={`/agenda?customer=${c.id}`} className="grid h-11 place-items-center rounded-full bg-pri px-6 text-[14px] font-semibold text-white">Buat agenda</a>}
                 </div>
@@ -51,6 +54,7 @@ export default function CustomerShow({ c, compliment, complimentBaru }: { c: Pro
                         <div>
                             <div className="text-[20px] font-semibold">{c.name}</div>
                             {c.member_id && <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF4D6] px-3 py-1 text-[12px] font-semibold text-[#B7791F]"><Icon name="star" className="size-3.5" /> Magic Card Member</span>}
+                            {kol && <span className="inline-flex items-center rounded-full bg-[#F1EBFF] px-3 py-1 text-[12px] font-semibold text-[#8B5CF6]">{kol === 'aktif' ? 'Kimaya KOL' : `KOL ${kol}`}</span>}
                         </div>
                     </div>
                     <div className="mt-3 text-[13px] text-[#5F5F5F]">{info}</div>
@@ -105,6 +109,12 @@ export default function CustomerShow({ c, compliment, complimentBaru }: { c: Pro
             {modal === 'gabung' && <Gabung id={c.id} name={c.name} onClose={() => setModal(null)} />}
             {modal === 'compliment' && <BeriCompliment id={c.id} name={c.name} pilihan={compliment} onClose={() => setModal(null)} />}
             <HasilCompliment hasil={complimentBaru} untuk={c.name} />
+            {jadiKol && (
+                <Modal title="Jadikan KOL?" sub={c.name} onClose={() => setJadiKol(false)}>
+                    <p className="mb-4 text-[14px] text-[#5F5F5F]">Customer ini langsung menjadi anggota Kimaya KOL yang aktif dan mendapat kode referral.</p>
+                    <div className="grid grid-cols-2 gap-3"><Btn tone="line" onClick={() => setJadiKol(false)}>Batal</Btn><Btn onClick={() => router.post(`/customer/${c.id}/kol`, {}, { preserveScroll: true, onSuccess: () => toast(`${c.name} sekarang KOL.`), onFinish: () => setJadiKol(false) })}>Jadikan KOL</Btn></div>
+                </Modal>
+            )}
         </AppLayout>
     );
 }
