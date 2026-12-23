@@ -3,7 +3,7 @@ import { CaretLeft, CaretRight, Check, Copy, X } from '@phosphor-icons/react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Qr from '@/Components/Qr';
 import { Kupon, KuponKecil } from '../KartuVoucher';
-import { inisial } from '../Layout';
+import { FotoMember } from '../Layout';
 import { rp, tglLokal } from '@/lib/format';
 
 export type Voucher = {
@@ -16,9 +16,7 @@ export type Voucher = {
 };
 export type Halaman = { page: number; perPage: number; total: number; lastPage: number };
 
-export const Avatar = ({ nama, ukuran = 48 }: { nama: string; ukuran?: number }) => (
-    <span style={{ width: ukuran, height: ukuran, fontSize: ukuran * 0.34 }} className="grid shrink-0 place-items-center rounded-full border-2 border-white bg-pri-tint font-bold text-pri">{inisial(nama)}</span>
-);
+export const Avatar = ({ ukuran = 48 }: { nama?: string; ukuran?: number }) => <FotoMember ukuran={ukuran} />;
 
 const NADA = { pri: 'bg-pri-tint text-pri', krem: 'bg-krem text-pri-dk', ok: 'bg-ok-tint text-ok', bad: 'bg-bad-tint text-bad', warn: 'bg-warn-tint text-warn', abu: 'bg-lembut text-mute ring-1 ring-inset ring-garis' };
 export const Chip = ({ nada = 'pri', children, className = '' }: { nada?: keyof typeof NADA; children: ReactNode; className?: string }) => (

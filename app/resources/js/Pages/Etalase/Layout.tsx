@@ -48,7 +48,8 @@ function TautanAkun({ path, className, children }: { path: string; className: st
     return <a href={useBase() + path} target="_blank" rel="noopener" onClick={() => window.addEventListener('focus', () => router.reload(), { once: true })} className={className}>{children}</a>;
 }
 
-export const inisial = (nama: string) => nama.trim().split(/\s+/).slice(0, 2).map((k) => k[0]?.toUpperCase() ?? '').join('');
+// ilustrasi buatan sendiri di public/; dipakai semua akun member
+export const FotoMember = ({ ukuran }: { ukuran: number }) => <img src="/avatar-member.svg" alt="" width={ukuran} height={ukuran} className="shrink-0 rounded-full border-2 border-white" />;
 
 function MenuAkun({ nama }: { nama: string }) {
     const base = useBase();
@@ -63,7 +64,7 @@ function MenuAkun({ nama }: { nama: string }) {
     return (
         <div ref={ref} className="relative">
             <button onClick={() => setBuka(!buka)} aria-expanded={buka} className="flex h-12 items-center gap-2 rounded-full bg-pri-tint py-1 pl-1 pr-4 text-[15px] font-semibold text-pri">
-                <span className="grid size-10 place-items-center rounded-full border-2 border-white bg-pri-tint text-[13px] font-bold">{inisial(nama)}</span>
+                <FotoMember ukuran={40} />
                 {nama.split(' ')[0]}
             </button>
             {buka && (
@@ -134,7 +135,7 @@ export default function EtalaseLayout({ children, back, penuh, tab, tanpaBanner,
                         {memberNama
                             ? <>
                                 <div className="hidden lg:block"><MenuAkun nama={memberNama} /></div>
-                                {!tabBawah && <Link href={`${base}/member`} aria-label="Buka area member" className="grid size-10 place-items-center rounded-full bg-pri-tint text-[13px] font-bold text-pri lg:hidden">{inisial(memberNama)}</Link>}
+                                {!tabBawah && <Link href={`${base}/member`} aria-label="Buka area member" className="lg:hidden"><FotoMember ukuran={40} /></Link>}
                             </>
                             : <>
                                 <TautanAkun path="/member/masuk" className="ml-1 grid h-10 place-items-center rounded-full px-3 text-[14px] font-semibold text-ink lg:h-12 lg:border-[1.5px] lg:border-garis lg:px-6 lg:text-[15px]">Masuk</TautanAkun>
