@@ -357,7 +357,7 @@ export default function FakturShow({ sale, items, customer, payments, poin, komi
                                         </div>
                                     </div>
                                 ))}
-                                {/* terapis tambahan (treatment 2+ terapis): komisi penuh dari aturannya sendiri, tanpa tombol koreksi */}
+                                {/* terapis tambahan (treatment 2+ terapis): komisi dibagi rata jumlah terapis, tanpa tombol koreksi */}
                                 {komisiTambahan.map((k, n) => (
                                     <div key={`t${n}`} className="flex items-center justify-between gap-3 rounded-2xl bg-[#F7F7F7] px-4 py-3">
                                         <div className="min-w-0">

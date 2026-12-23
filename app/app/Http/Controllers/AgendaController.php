@@ -358,8 +358,8 @@ class AgendaController extends Controller
 
     // Ganti terapis satu layanan selama agenda belum ditutup (termasuk yang sedang dikerjakan atau sudah dibayar).
     // Bentrok jam terapis baru memblokir; libur / luar jam hanya peringatan, sama seperti agenda baru.
-    // Sudah dibayar: terapis di baris faktur ikut berganti, nilai komisi terapis utama tetap (aturan komisi mengikuti layanan, penerimanya terapis di baris itu);
-    // terapis tambahan yang baru masuk dihitung komisinya dari aturannya sendiri, yang dilepas komisinya hilang.
+    // Sudah dibayar: terapis di baris faktur ikut berganti. Tukar orang dengan jumlah sama: nilai komisi terapis utama tetap.
+    // Jumlah terapis berubah: komisi semua dibagi ulang, kecuali komisi utama yang sudah dikoreksi Admin.
     public function gantiTerapis(Request $request, int $id, int $item)
     {
         $a = $this->milik($request, $id);
@@ -394,11 +394,18 @@ class AgendaController extends Controller
             }
             $si = DB::selectOne("SELECT i.id, i.qty, i.net_amount FROM sale_items i JOIN sales s ON s.id = i.sale_id WHERE s.appointment_id = ? AND s.status = 'completed' AND i.item_type = 'service' AND i.item_id = ? AND i.therapist_id <=> ? ORDER BY i.id LIMIT 1", [$id, $i->variant_id, $i->therapist_id]);
             if ($si) {
+                $hitung = fn (int $tid) => Komisi::hitung('service', (int) $i->variant_id, $tid, (int) $si->qty, (int) $si->net_amount, 1 + count($tambah));
                 DB::update('UPDATE sale_items SET therapist_id = ? WHERE id = ?', [$baru, $si->id]);
-                DB::table('sale_item_therapists')->where('sale_item_id', $si->id)->whereNotIn('therapist_id', $tambah)->delete();
+                $bagiBerubah = count($tambah) !== count($lamaTb);
+                if ($bagiBerubah) {
+                    [$k, $l] = $hitung($baru);
+                    DB::update('UPDATE sale_items SET commission_amount = ?, commission_label = ? WHERE id = ? AND commission_corrected = 0', [$k, $l, $si->id]);
+                }
+                // jumlah berubah: semua terapis tambahan dihitung ulang; jumlah sama: hanya yang dilepas dibuang, yang baru dihitung
+                DB::table('sale_item_therapists')->where('sale_item_id', $si->id)->when(! $bagiBerubah, fn ($q) => $q->whereNotIn('therapist_id', $tambah))->delete();
                 $ada = DB::table('sale_item_therapists')->where('sale_item_id', $si->id)->pluck('therapist_id')->map(fn ($x) => (int) $x)->all();
                 foreach (array_diff($tambah, $ada) as $tid) {
-                    [$k, $l] = Komisi::hitung('service', (int) $i->variant_id, $tid, (int) $si->qty, (int) $si->net_amount);
+                    [$k, $l] = $hitung($tid);
                     DB::insert('INSERT INTO sale_item_therapists (sale_item_id, therapist_id, commission_amount, commission_label) VALUES (?, ?, ?, ?)', [$si->id, $tid, $k, $l]);
                 }
             }
