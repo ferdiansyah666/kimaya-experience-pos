@@ -6,7 +6,8 @@ import { hpTampil, num, rp, tglSaja } from '@/lib/format';
 import type { Paged } from '@/types';
 import { TokoLayout } from './shared';
 
-type Anggota = { id: number; code: string | null; status: string; applied_at: string; decided_at: string | null; decision_note: string | null; bank_name: string | null; name: string; phone: string; saldo: number; komisi: number; pesanan: number };
+type Anggota = { id: number; code: string | null; status: string; applied_at: string; decided_at: string | null; decision_note: string | null; bank_name: string | null; instagram: string | null; tiktok: string | null; threads: string | null; name: string; phone: string; saldo: number; komisi: number; pesanan: number };
+const SOSMED = [['instagram', 'IG', 'https://www.instagram.com/'], ['tiktok', 'TikTok', 'https://www.tiktok.com/@'], ['threads', 'Threads', 'https://www.threads.com/@']] as const;
 type Atur = { commission_type: 'percent' | 'nominal'; commission_value: number; discount_type: 'percent' | 'nominal'; discount_value: number; hold_days: number; min_payout: number; ref_days: number };
 type Props = { anggota: Paged<Anggota>; status: string | null; q: string; counts: Record<string, number>; atur: Atur };
 type Modalnya = { jenis: 'tolak' | 'tangguhkan' | 'koreksi'; a: Anggota } | 'atur' | null;
@@ -39,13 +40,14 @@ export default function Circle({ anggota, status, q, counts, atur }: Props) {
                     ]} />
                 </div>
                 <div className="mt-4 overflow-x-auto"><table className="w-full border-separate border-spacing-0 text-[13px]">
-                    <thead><tr><Th className="w-12">No</Th><Th>Anggota</Th><Th>Kode</Th><Th>Status</Th><Th>Pesanan</Th><Th>Komisi</Th><Th>Saldo</Th><Th>Diajukan</Th><Th>Aksi</Th></tr></thead>
+                    <thead><tr><Th className="w-12">No</Th><Th>Anggota</Th><Th>Sosmed</Th><Th>Kode</Th><Th>Status</Th><Th>Pesanan</Th><Th>Komisi</Th><Th>Saldo</Th><Th>Diajukan</Th><Th>Aksi</Th></tr></thead>
                     <tbody>
-                        {anggota.rows.length === 0 && <tr><td colSpan={9} className="px-4 py-10 text-center text-[#8C8C8C]">{status || q ? 'Tidak ada anggota yang cocok dengan filter.' : 'Belum ada yang mengajukan. Pengajuan masuk dari halaman Kimaya KOL di aplikasi member.'}</td></tr>}
+                        {anggota.rows.length === 0 && <tr><td colSpan={10} className="px-4 py-10 text-center text-[#8C8C8C]">{status || q ? 'Tidak ada anggota yang cocok dengan filter.' : 'Belum ada yang mengajukan. Pengajuan masuk dari halaman Kimaya KOL di aplikasi member.'}</td></tr>}
                         {anggota.rows.map((a, i) => (
                             <tr key={a.id} className={zebra(i)}>
                                 <td className="px-4 py-3 text-[#8C8C8C]">{(anggota.page - 1) * anggota.per + i + 1}</td>
                                 <td className="px-4 py-3"><div className="font-semibold">{a.name}</div><div className="whitespace-nowrap text-[12px] text-[#8C8C8C]">{hpTampil(a.phone)}</div></td>
+                                <td className="whitespace-nowrap px-4 py-3">{SOSMED.some(([k]) => a[k]) ? SOSMED.map(([k, label, url]) => a[k] && <a key={k} href={url + a[k]} target="_blank" rel="noreferrer" className="block text-pri hover:underline">{label}: @{a[k]}</a>) : '-'}</td>
                                 <td className="px-4 py-3 font-mono font-semibold">{a.code ?? '-'}</td>
                                 <td className="px-4 py-3"><Badge tone={NADA[a.status].tone}>{NADA[a.status].label}</Badge>{a.decision_note && <div className="mt-1 max-w-[220px] text-[12px] text-[#8C8C8C]">{a.decision_note}</div>}</td>
                                 <td className="px-4 py-3">{num(a.pesanan)}</td>

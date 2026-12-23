@@ -57,9 +57,11 @@ class Circle
 
     // Member mengajukan diri. Customer dikunci dulu supaya dua klik bersamaan tidak membuat dua baris.
     // Yang pernah ditolak boleh mengajukan ulang (catatan penolakan dihapus, tanggal ajukan diperbarui).
-    public static function ajukan(int $customerId): object
+    // $sosmed = username instagram, tiktok, threads dari form pengajuan (kosong bila Admin yang menambahkan)
+    public static function ajukan(int $customerId, array $sosmed = []): object
     {
-        return DB::transaction(function () use ($customerId) {
+        return DB::transaction(function () use ($customerId, $sosmed) {
+            $isi = fn (int $id) => $sosmed ? DB::update('UPDATE affiliates SET instagram = ?, tiktok = ?, threads = ? WHERE id = ?', [$sosmed['instagram'], $sosmed['tiktok'], $sosmed['threads'], $id]) : null;
             $c = DB::selectOne('SELECT id, phone FROM customers WHERE id = ? FOR UPDATE', [$customerId]);
             if (! $c) {
                 throw self::gagal('customer', 'Customer tidak ditemukan.');
@@ -72,7 +74,10 @@ class Circle
             if (! $a) {
                 DB::insert("INSERT INTO affiliates (customer_id, status, applied_at, created_at, updated_at) VALUES (?, 'diajukan', ?, ?, ?)", [$customerId, $now, $now, $now]);
 
-                return self::baca((int) DB::getPdo()->lastInsertId());
+                $id = (int) DB::getPdo()->lastInsertId();
+                $isi($id);
+
+                return self::baca($id);
             }
             if ($a->status !== 'ditolak') {
                 throw self::gagal('customer', match ($a->status) {
@@ -82,6 +87,7 @@ class Circle
                 });
             }
             DB::update("UPDATE affiliates SET status = 'diajukan', applied_at = ?, decided_by = NULL, decided_at = NULL, decision_note = NULL, updated_at = ? WHERE id = ?", [$now, $now, $a->id]);
+            $isi((int) $a->id);
 
             return self::baca((int) $a->id);
         });

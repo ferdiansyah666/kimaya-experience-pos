@@ -86,7 +86,16 @@ class MemberCircleController extends Controller
 
     public function ajukan(Request $request)
     {
-        Circle::ajukan((int) $request->attributes->get('customer')->id);
+        // yang ditempel sering berupa @nama atau alamat profil lengkap: ambil username-nya saja
+        foreach (['instagram', 'tiktok', 'threads'] as $k) {
+            $v = preg_replace('~^(?:https?://)?(?:www\.|m\.)?(?:instagram\.com|tiktok\.com|threads\.(?:net|com))/~i', '', trim((string) $request->input($k)));
+            $request->merge([$k => ltrim(preg_split('~[/?]~', $v)[0], '@')]);
+        }
+        $aturan = ['required', 'string', 'max:30', 'regex:/^[A-Za-z0-9._]+$/', 'not_regex:/\.com$|^(p|reel)$/i'];   // tautan pendek atau tautan postingan bukan username
+        $sosmed = $request->validate(['instagram' => $aturan, 'tiktok' => $aturan, 'threads' => $aturan],
+            ['regex' => 'Isi username saja, contoh sari.kimaya. Hanya huruf, angka, titik, dan garis bawah.', 'not_regex' => 'Ini tautan, bukan username. Salin username dari halaman profilmu.'],
+            ['instagram' => 'Username Instagram', 'tiktok' => 'Username TikTok', 'threads' => 'Username Threads']);
+        Circle::ajukan((int) $request->attributes->get('customer')->id, $sosmed);
 
         return redirect(Etalase::base().'/member/circle');
     }

@@ -65,6 +65,19 @@ class MemberCircleTest extends TestCase
         return $a;
     }
 
+    private const SOSMED = ['instagram' => '@sari.kol', 'tiktok' => 'https://www.tiktok.com/@sari_tt?lang=id', 'threads' => 'sari'];
+
+    public function test_pengajuan_tanpa_username_sosmed_ditolak(): void
+    {
+        $this->masuk();
+        $this->post('/home/member/circle/ajukan', ['instagram' => 'ada spasi'])->assertSessionHasErrors(['instagram', 'tiktok', 'threads']);
+        $this->assertSame(0, DB::table('affiliates')->count());
+
+        foreach (['https://vt.tiktok.com/ZS8abc/', 'vt.tiktok.com/ZS8abc', 'https://www.instagram.com/p/Cxyz/'] as $tautan) {
+            $this->post('/home/member/circle/ajukan', [...self::SOSMED, 'tiktok' => $tautan])->assertSessionHasErrors('tiktok');
+        }
+    }
+
     public function test_semua_halaman_circle_wajib_masuk(): void
     {
         foreach (['circle', 'circle/pencairan'] as $h) {
@@ -79,11 +92,11 @@ class MemberCircleTest extends TestCase
         $this->masuk();
         $this->get('/home/member/circle')->assertInertia(fn (Assert $p) => $p->where('anggota', null)->where('min', 100000)->where('tahan', 3)->missing('saldo'));
 
-        $this->post('/home/member/circle/ajukan')->assertRedirect('/home/member/circle');
+        $this->post('/home/member/circle/ajukan', self::SOSMED)->assertRedirect('/home/member/circle');
         $this->assertSame('diajukan', DB::table('affiliates')->where('customer_id', $this->cust)->value('status'));
         $this->get('/home/member/circle')->assertInertia(fn (Assert $p) => $p->where('anggota.status', 'diajukan')->where('anggota.code', null)->missing('saldo'));
 
-        $this->post('/home/member/circle/ajukan')->assertSessionHasErrors('customer');
+        $this->post('/home/member/circle/ajukan', self::SOSMED)->assertSessionHasErrors('customer');
         $this->assertSame(1, DB::table('affiliates')->count());
     }
 
@@ -94,8 +107,10 @@ class MemberCircleTest extends TestCase
         $this->masuk();
         $this->get('/home/member/circle')->assertInertia(fn (Assert $p) => $p->where('anggota.status', 'ditolak')->where('anggota.decision_note', 'Data belum lengkap'));
 
-        $this->post('/home/member/circle/ajukan')->assertRedirect('/home/member/circle');
+        $this->post('/home/member/circle/ajukan', self::SOSMED)->assertRedirect('/home/member/circle');
         $this->assertSame('diajukan', DB::table('affiliates')->value('status'));
+        // @ dan alamat profil dibuang, yang tersimpan username saja
+        $this->assertSame(['sari.kol', 'sari_tt', 'sari'], array_values((array) DB::table('affiliates')->select('instagram', 'tiktok', 'threads')->first()));
     }
 
     public function test_dashboard_aktif_membawa_kode_link_saldo_voucher_dan_riwayat_tanpa_data_pembeli(): void

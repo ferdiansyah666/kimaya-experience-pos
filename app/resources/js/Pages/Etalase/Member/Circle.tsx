@@ -1,5 +1,6 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { ArrowDown, ArrowUp, Check, Clock, WhatsappLogo, Wallet } from '@phosphor-icons/react';
+import { Field, inputCls } from '@/Components/ui';
 import { rp, tglSaja } from '@/lib/format';
 import { useBase } from '../Layout';
 import Rangka, { type Dasar } from './Rangka';
@@ -16,7 +17,7 @@ type Props = Dasar & {
 };
 
 const LANGKAH = [
-    ['Ajukan', 'Tekan tombol Ajukan. Admin memeriksa pengajuanmu.'],
+    ['Ajukan', 'Isi akun sosial media, lalu tekan Ajukan. Admin memeriksa pengajuanmu.'],
     ['Dapat kode dan link', 'Setelah disetujui, kamu mendapat satu kode referral dan satu link.'],
     ['Bagikan', 'Tiap pesanan lunas lewat kodemu menghasilkan komisi, dan pembelinya dapat diskon.'],
 ];
@@ -27,7 +28,8 @@ export default function Circle(props: Props) {
     const { anggota, min, tahan } = props;
     const base = useBase();
     const galat = usePage<{ errors: Record<string, string> }>().props.errors;
-    const ajukan = () => router.post(`${base}/member/circle/ajukan`);
+    const f = useForm({ instagram: '', tiktok: '', threads: '' });
+    const ajukan = (e: React.FormEvent) => { e.preventDefault(); f.post(`${base}/member/circle/ajukan`, { preserveScroll: true }); };
     const tombol = 'inline-flex h-12 items-center justify-center gap-2 rounded-full bg-pri px-7 text-[15px] font-semibold text-white';
 
     // ---- belum mengajukan, atau pengajuan ditolak
@@ -51,7 +53,14 @@ export default function Circle(props: Props) {
                                 <li key={a} className="flex gap-4"><span className="grid size-9 shrink-0 place-items-center rounded-full bg-pri-tint text-[15px] font-semibold text-pri">{i + 1}</span><div><h3 className="text-[15px] font-semibold">{a}</h3><p className="mt-0.5 text-[13px] text-mute">{b}</p></div></li>
                             ))}
                         </ol>
-                        <button onClick={ajukan} className={`${tombol} mt-7`}>{anggota ? 'Ajukan lagi' : 'Ajukan jadi anggota KOL'}</button>
+                        <form onSubmit={ajukan} className="mt-7 space-y-3 border-t border-garis pt-6">
+                            <p className="text-[14px] font-semibold">Akun sosial media kamu</p>
+                            <p className="text-[13px] text-mute">Isi username seperti di halaman profil, contoh: sari.kimaya (bukan nama tampilan, tanpa spasi).</p>
+                            {([['instagram', 'Username Instagram'], ['tiktok', 'Username TikTok'], ['threads', 'Username Threads']] as const).map(([k, label]) => (
+                                <Field key={k} label={label} error={f.errors[k]}><input className={inputCls} required autoCapitalize="none" autoComplete="off" placeholder="username" value={f.data[k]} onChange={(e) => f.setData(k, e.target.value)} /></Field>
+                            ))}
+                            <button disabled={f.processing} className={`${tombol} mt-2 disabled:opacity-60`}>{anggota ? 'Ajukan lagi' : 'Ajukan jadi anggota KOL'}</button>
+                        </form>
                         {galat.customer && <p role="alert" className="mt-3 text-[13px] text-bad">{galat.customer}</p>}
                     </Kartu>
                     <Kartu className="p-6">

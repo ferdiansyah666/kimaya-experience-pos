@@ -38,7 +38,7 @@ class CircleAdminController extends Controller
 
         return Inertia::render('Toko/Circle', [
             'anggota' => Page::of(
-                "a.id, a.code, a.status, a.applied_at, a.decided_at, a.decision_note, a.bank_name, c.name, c.phone,
+                "a.id, a.code, a.status, a.applied_at, a.decided_at, a.decision_note, a.bank_name, a.instagram, a.tiktok, a.threads, c.name, c.phone,
                  CAST((SELECT COALESCE(SUM(l.amount), 0) FROM affiliate_ledger l WHERE l.affiliate_id = a.id) AS SIGNED) AS saldo,
                  CAST((SELECT COALESCE(SUM(l.amount), 0) FROM affiliate_ledger l WHERE l.affiliate_id = a.id AND l.type IN ('komisi', 'batal')) AS SIGNED) AS komisi,
                  (SELECT COUNT(*) FROM shop_orders o WHERE o.affiliate_id = a.id AND o.status IN ('paid', 'completed')) AS pesanan",
