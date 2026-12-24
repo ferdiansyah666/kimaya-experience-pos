@@ -74,6 +74,17 @@ class CustomerTest extends TestCase
         $this->get('/customer/ekspor-member')->assertForbidden();
     }
 
+    // "Terakhir Datang" tidak boleh di masa depan: tanggal Zenwel dari janji temu ke depan (atau salah tahun) diabaikan, yang sudah lewat dipakai
+    public function test_terakhir_datang_mengabaikan_tanggal_zenwel_masa_depan(): void
+    {
+        $this->as('admin');
+        $depan = $this->cust(['zenwel_last_visit_at' => now()->addYear()]);
+        $lalu = $this->cust(['zenwel_last_visit_at' => now()->subDays(3)]);
+        $rows = collect($this->get('/customer')->viewData('page')['props']['customers']['rows'])->keyBy('id');
+        $this->assertNull(data_get($rows[$depan], 'last_visit'));
+        $this->assertNotNull(data_get($rows[$lalu], 'last_visit'));
+    }
+
     // Tambah dari Kasir: JSON, tidak pindah halaman, mengembalikan id customer baru
     public function test_tambah_customer_cepat_dari_kasir(): void
     {

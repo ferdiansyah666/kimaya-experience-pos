@@ -497,6 +497,8 @@ trait LaporanZenwel
             LEFT JOIN (SELECT customer_id, COUNT(*) AS n, SUM(grand_total) AS total, MAX(sold_at) AS terakhir FROM sales WHERE status = 'completed' AND origin = 'pos' GROUP BY customer_id) sl ON sl.customer_id = cu.id
             LEFT JOIN (SELECT customer_id, COUNT(*) AS n FROM appointments WHERE status = 'done' AND origin = 'pos' GROUP BY customer_id) ag ON ag.customer_id = cu.id
             LEFT JOIN (SELECT customer_id, SUM(points) AS poin FROM point_ledger GROUP BY customer_id) pt ON pt.customer_id = cu.id";
+        // Tanggal Zenwel dari janji temu terakhir (bisa jadwal ke depan atau salah ketik tahun): yang melewati sekarang diabaikan, bukan kunjungan.
+        $zl = 'IF(cu.zenwel_last_visit_at > NOW(), NULL, cu.zenwel_last_visit_at)';
         $k = self::satu("SELECT COUNT(*) AS n, SUM(cu.member_id IS NOT NULL) AS member FROM customers cu $w", $cb);
 
         return [
@@ -505,7 +507,7 @@ trait LaporanZenwel
                 'kolom' => [['nama', 'Nama', 'b', 'member_id'], ['phone', 'No HP', 'hp'], ['email', 'Email'], ['gender', 'Gender'], ['birth_date', 'Tanggal lahir', 'tgld'], ['kunjungan', 'Kunjungan', 'num'], ['noshow', 'Tidak datang', 'num'], ['belanja', 'Total belanja', 'rp'], ['poin', 'Poin', 'num'], ['terakhir', 'Terakhir belanja', 'tgl']],
                 'select' => "cu.name AS nama, cu.member_id, cu.phone, cu.email, CASE cu.gender WHEN 'F' THEN 'Perempuan' WHEN 'M' THEN 'Laki-laki' END AS gender, cu.birth_date, (cu.zenwel_visits + COALESCE(ag.n, 0)) AS kunjungan, cu.zenwel_no_shows AS noshow, "
                     .'CAST(cu.zenwel_total_sales + COALESCE(sl.total, 0) AS SIGNED) AS belanja, CAST(COALESCE(pt.poin, 0) AS SIGNED) AS poin, '
-                    .'(CASE WHEN sl.terakhir IS NULL THEN cu.zenwel_last_visit_at WHEN cu.zenwel_last_visit_at IS NULL THEN sl.terakhir ELSE GREATEST(sl.terakhir, cu.zenwel_last_visit_at) END) AS terakhir',
+                    ."(CASE WHEN sl.terakhir IS NULL THEN $zl WHEN $zl IS NULL THEN sl.terakhir ELSE GREATEST(sl.terakhir, $zl) END) AS terakhir",
                 'from' => $from, 'where' => $w, 'bind' => $cb, 'order' => 'cu.name, cu.id']],
         ];
     }
