@@ -526,7 +526,7 @@ class VoucherController extends Controller
             'min' => $t['min_transaction'] ? (int) $t['min_transaction'] : null, 'syarat' => $t['description'] ?? null,
             'asal' => $c->source === 'sold' ? ['jenis' => 'Dijual', 'invoice' => $c->sale_invoice, 'sale_id' => $c->sale_id] : ['jenis' => ! empty($t['compliment']) ? 'E-Gift Compliment' : 'Gratis', 'oleh' => $c->issuer, 'alasan' => $c->reason],
             'terbit' => Voucher::tgl($c->issued_at, true), 'issuer' => $c->issuer, 'berlaku' => Voucher::tgl($c->expires_on),
-            'pembeli' => $c->source === 'sold' || ! $c->recipient_name ? ['name' => $c->cust_name, 'phone' => $c->cust_phone] : ['name' => $c->recipient_name, 'phone' => $c->recipient_phone],
+            'pembeli' => ($c->source === 'sold' && $c->cust_name) || ! $c->recipient_name ? ['name' => $c->cust_name, 'phone' => $c->cust_phone] : ['name' => $c->recipient_name, 'phone' => $c->recipient_phone],
             'dibatalkan' => $c->status === 'cancelled' ? ['at' => Voucher::tgl($c->cancelled_at, true), 'alasan' => $c->cancel_reason] : null,
             'pakai' => array_map(fn ($p) => ['id' => $p->id, 'tanggal' => Voucher::tgl($p->sold_at, true), 'jam' => Carbon::parse($p->sold_at, 'UTC')->setTimezone(Jadwal::TZ)->format('H.i'), 'branch' => $p->branch, 'invoice' => $p->invoice_no, 'customer' => $p->customer, 'phone' => $p->phone, 'amount' => (int) $p->amount, 'void' => $p->status === 'void'], $pakai),
             'bisaBatal' => $bisaBatal && $c->status === 'active',
