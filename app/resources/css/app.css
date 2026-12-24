@@ -75,3 +75,16 @@ select:disabled { appearance: none; cursor: default; }
 @keyframes muat-tampil { from { opacity: 0; } }
 @keyframes muat-putar { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .muat::after { animation-duration: 3s; } }
+
+/* Safari iPhone memberi isian tanggal/jam lebar minimal sendiri (keluar dari kotaknya) dan menengahkan isinya */
+@layer base {
+    input:is([type='date'], [type='time'], [type='month'], [type='datetime-local']) {
+        -webkit-appearance: none;
+        appearance: none;
+        min-width: 0;
+        max-width: 100%;
+    }
+    input::-webkit-date-and-time-value {
+        text-align: left;
+    }
+}
