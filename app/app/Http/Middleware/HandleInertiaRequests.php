@@ -2,7 +2,9 @@
 
 namespace App\Http\Middleware;
 
+use App\Http\Controllers\EtalaseController;
 use App\Support\Etalase;
+use App\Support\Phone;
 use App\Support\Toko;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -38,6 +40,8 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        $etalase = $request->is('home', 'home/*') || Etalase::host() === $request->getHost();
+
         return [
             ...parent::share($request),
             // awalan alamat etalase: '' di domain order, '/home' selain itu (lihat Support\Etalase)
@@ -47,7 +51,12 @@ class HandleInertiaRequests extends Middleware
             // nama member yang sedang masuk di etalase (untuk header); null = belum masuk
             'memberNama' => $request->session()->get('member_nama'),
             // nomor WA CS per cabang untuk tombol Hubungi CS di etalase; hanya dihitung untuk request etalase
-            'cs' => fn () => $request->is('home', 'home/*') || Etalase::host() === $request->getHost() ? Toko::cs() : null,
+            'cs' => fn () => $etalase ? Toko::cs() : null,
+            // nomor WA admin: urusan akun dan login tidak lewat CS cabang
+            'waAdmin' => fn () => $etalase ? Phone::normalize(Toko::atur()['wa_admin']) : null,
+            // token pesanan browser ini yang masih menunggu dibayar, untuk tombol "Lanjutkan pembayaran"; null bila sudah dibayar, batal, atau lewat batas
+            'belumBayar' => fn () => $etalase && ($t = $request->cookie(EtalaseController::BELUM_BAYAR))
+                ? DB::table('shop_orders')->where('token', $t)->where('status', 'unpaid')->where('expires_at', '>', now())->value('token') : null,
             // teks notifikasi berhasil dari ->with('pesan', ...); null = teks bawaan (lihat Components/Toaster)
             'pesan' => fn () => $request->session()->get('pesan'),
             'auth' => ['user' => $request->user() ? [

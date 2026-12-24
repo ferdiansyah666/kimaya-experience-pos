@@ -10,8 +10,14 @@ abstract class TestCase extends BaseTestCase
     // Cabang outlet untuk data Toko Online (produk dan pesanan wajib punya cabang). Aman dipanggil berulang.
     protected function outlet(string $kode = 'KE1'): int
     {
-        return (int) (DB::table('branches')->where('code', $kode)->value('id')
-            ?? DB::table('branches')->insertGetId(['code' => $kode, 'name' => "Kimaya $kode", 'created_at' => now(), 'updated_at' => now()]));
+        if ($id = DB::table('branches')->where('code', $kode)->value('id')) {
+            return (int) $id;
+        }
+        $id = (int) DB::table('branches')->insertGetId(['code' => $kode, 'name' => "Kimaya $kode", 'created_at' => now(), 'updated_at' => now()]);
+        $t = \App\Support\Toko::atur();
+        \App\Support\Setting::put('toko', [...$t, 'rekening' => $t['rekening'] + [$id => ['bank' => 'BCA', 'account_no' => "100$id", 'account_name' => "PT $kode"]]]);
+
+        return $id;
     }
 
     // Template voucher dijual online juga dengan kuota ini (NULL = tanpa batas). Mengembalikan id template untuk items.template_id.

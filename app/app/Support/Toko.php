@@ -56,10 +56,18 @@ class Toko
         return (int) DB::table('payment_methods')->where('name', 'Transfer (Moota)')->value('id');
     }
 
-    // Batas bayar (jam) dan info rekening untuk halaman pembayaran; bisa diubah di Pengaturan toko
+    // Batas bayar (jam), rekening per cabang, dan nomor WA; bisa diubah di Pengaturan Member App
     public static function atur(): array
     {
         return Setting::get('toko');
+    }
+
+    public const REKENING = ['bank' => '', 'account_no' => '', 'account_name' => ''];
+
+    // Rekening tujuan transfer cabang ini; null = belum diisi Admin, jadi cabangnya belum bisa menerima pesanan online
+    public static function rekening(int $cabang): ?array
+    {
+        return self::atur()['rekening'][$cabang] ?? null;
     }
 
     // Tanggal expired yang dilihat pembeli untuk satu template: "s/d 31 Des 2026" atau "90 hari sejak dibayar"; null = sudah tidak bisa dijual
@@ -90,7 +98,7 @@ class Toko
         return $pusat ? [['nama' => 'Kimaya Experience', 'wa' => $pusat]] : $cs;
     }
 
-    // $in: name, phone, birth_date?, coupon?, branch_id (wajib untuk voucher), items[{template_id, qty} untuk voucher | {variant_id, qty} untuk Magic Card].
+    // $in: name, phone, birth_date?, coupon?, branch_id (cabang pilihan pembeli; wajib untuk voucher), items[{template_id, qty} untuk voucher | {variant_id, qty} untuk Magic Card].
     // Mengembalikan baris shop_orders.
     // Satu transaksi DB: stok, kuota kupon, kode unik, dan pesanan jadi satu kesatuan.
     public static function pesan(array $in): object
@@ -116,12 +124,11 @@ class Toko
         return DB::transaction(function () use ($in, $nama, $hp, $items) {   // $cabang diisi di dalam transaksi dari produk yang dipesan
             $baris = [];
             $adaMember = false;
-            $cabang = null;
+            $cabang = (int) ($in['branch_id'] ?? 0) ?: null;
             foreach ($items as $kunci => $qty) {
                 $vid = (int) substr($kunci, 1);
                 if ($kunci[0] === 't') {
-                    $cabang ??= (int) ($in['branch_id'] ?? 0);
-                    $baris[] = self::barisVoucher($vid, $qty, $cabang);
+                    $baris[] = self::barisVoucher($vid, $qty, (int) $cabang);
 
                     continue;
                 }
@@ -148,6 +155,9 @@ class Toko
 
             if (! DB::selectOne("SELECT 1 AS x FROM branches WHERE id = ? AND kind = 'outlet' AND is_active = 1", [$cabang])) {
                 throw ValidationException::withMessages(['items' => 'Cabang produk ini sedang tidak melayani pesanan online.']);
+            }
+            if (! self::rekening($cabang)) {
+                throw ValidationException::withMessages(['branch_id' => 'Cabang ini belum bisa menerima pesanan online. Pilih cabang lain.']);
             }
 
             $birth = null;

@@ -9,11 +9,11 @@ import { IsiKode } from './Member/ui';
 type Props = {
     t: { slug: string; name: string; image: string | null; description: string | null; isi: string; masa: string; sampai: string | null; harga: number | null; normal_price: number | null; rincian: [string, string][] };
     tutup: string | null;   // alasan tidak bisa diklaim atau dibeli; null = terbuka
-    beli: { nama: string; url: string }[];   // voucher yang dijual online: cabang tempat membelinya
+    beli: string | null;   // voucher yang dijual online: alamat halaman belinya
     kode: { code: string; berlaku: string; nama: string } | null;   // sudah diklaim di browser ini
 };
 
-// Halaman link voucher. Promo tautan: isi nama dan HP, kode dan QR langsung tampil, tanpa login. Dijual: pilih cabang lalu beli. Lainnya: penjelasan cara mendapatkannya.
+// Halaman link voucher. Promo tautan: isi nama dan HP, kode dan QR langsung tampil, tanpa login. Dijual: tombol beli. Lainnya: penjelasan cara mendapatkannya.
 export default function Klaim({ t, tutup, beli, kode }: Props) {
     const base = useBase();
     const f = useForm({ name: '', phone: '' });
@@ -28,7 +28,7 @@ export default function Klaim({ t, tutup, beli, kode }: Props) {
                     <section className="mt-4 rounded-3xl bg-white p-6">
                         {kode && <div className="mb-4"><IsiKode kode={kode.code} berlaku={kode.berlaku} /></div>}
                         <Rincian isi={t.rincian} />
-                        {!kode && !tutup && <p className="border-t border-garis pt-4 text-[13px] text-ink2">Kode dan QR tampil setelah {beli.length ? 'dibayar' : 'diklaim'}.</p>}
+                        {!kode && !tutup && <p className="border-t border-garis pt-4 text-[13px] text-ink2">Kode dan QR tampil setelah {beli ? 'dibayar' : 'diklaim'}.</p>}
                     </section>
                 </div>
                 {/* di HP formulir didahulukan; setelah diklaim, QR yang di atas */}
@@ -43,13 +43,8 @@ export default function Klaim({ t, tutup, beli, kode }: Props) {
                         </section>
                     ) : tutup ? (
                         <p role="status" className="mt-5 rounded-2xl bg-warn-tint px-5 py-4 text-[15px]">{tutup}</p>
-                    ) : beli.length ? (
-                        <section className="mt-5 rounded-3xl bg-white p-6">
-                            <h2 className="text-[15px] font-semibold">Beli di cabang mana?</h2>
-                            <ul className="mt-2 divide-y divide-garis">
-                                {beli.map((b) => <li key={b.url}><Link href={b.url} className="flex min-h-[52px] items-center justify-between gap-4 text-[15px] hover:text-pri">{b.nama}<span className="text-[14px] font-semibold text-pri">Beli</span></Link></li>)}
-                            </ul>
-                        </section>
+                    ) : beli ? (
+                        <Link href={beli} className="mt-5 grid h-12 place-items-center rounded-full bg-pri text-[15px] font-semibold text-white">Beli sekarang</Link>
                     ) : (
                         <form onSubmit={(e) => { e.preventDefault(); f.post(`${base}/klaim/${t.slug}`, { preserveScroll: true }); }} className="mt-5 space-y-4 rounded-3xl bg-white p-6">
                             <p className="text-[14px] text-mute">Gratis, bisa diklaim sampai {t.sampai}. Satu nomor HP satu voucher.</p>

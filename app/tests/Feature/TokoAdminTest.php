@@ -163,8 +163,13 @@ class TokoAdminTest extends TestCase
 
     public function test_pengaturan_tersimpan_dan_dipakai_batas_bayar(): void
     {
-        $this->actingAs($this->admin)->post('/toko/pengaturan', ['expire_hours' => 5, 'bank' => 'BCA', 'account_no' => '123', 'account_name' => 'PT Kimaya'])->assertSessionHasNoErrors();
+        $this->actingAs($this->admin)->post('/toko/pengaturan', ['expire_hours' => 5, 'wa_admin' => '0812 1111 2222', 'rekening' => [
+            ['id' => $a = $this->outlet(), 'bank' => 'BCA', 'account_no' => '123', 'account_name' => 'PT Kimaya'], ['id' => $b = $this->outlet('KB'), 'bank' => '', 'account_no' => '', 'account_name' => '']]])->assertSessionHasNoErrors();
         $this->assertSame(5, Toko::atur()['expire_hours']);
+        $this->assertSame(['bank' => 'BCA', 'account_no' => '123', 'account_name' => 'PT Kimaya'], Toko::rekening($a));
+        $this->assertNull(Toko::rekening($b));   // kosong = belum menerima pesanan online
+        $this->post('/toko/pengaturan', ['expire_hours' => 5, 'wa_admin' => 'x', 'rekening' => [['id' => $a, 'bank' => 'BCA', 'account_no' => '', 'account_name' => '']]])->assertSessionHasErrors(['wa_admin', 'rekening.0.account_no', 'rekening.0.account_name']);
+        $this->get('/home/member/masuk')->assertInertia(fn (Assert $p) => $p->where('waAdmin', '6281211112222'));
     }
 
     // Penjaga: tiap menu utama di sidebar Admin harus membuka halaman sungguhan, bukan placeholder 'Segera'

@@ -6,7 +6,7 @@ import { fotoVoucher, GRID_VOUCHER, hemat, KartuKode, KartuProduk, Rincian, type
 import EtalaseLayout, { keranjang, useBase, useKatalog } from './Layout';
 
 type V = { id: string; kind: 'voucher' | 'membership'; isi: string; price: number; normal_price: number | null; masa: string; habis: boolean; circle_diskon: number };
-type Props = { p: { name: string; category: string | null; description: string | null; terms: string | null; image: string | null; rincian: [string, string][]; cabang_code: string; cabang_name: string }; variants: V[]; lain: P[] };
+type Props = { p: { name: string; category: string | null; description: string | null; terms: string | null; image: string | null; rincian: [string, string][]; cabang: string }; variants: V[]; lain: P[] };
 
 const SYARAT = [
     'Tunjukkan kode atau QR ke kasir sebelum treatment dimulai.',
@@ -37,24 +37,24 @@ export default function Produk({ p, variants, lain }: Props) {
         const k = { ...keranjang.baca() };
         for (const v of variants) delete k[v.id];
         for (const [id, q] of Object.entries(qty)) if (q > 0) k[id] = q;
-        keranjang.simpan(k, p.cabang_code);
+        keranjang.simpan(k);
         setMasuk(true);
     };
-    const beli = () => router.visit(`${base}/checkout?${keranjang.langsung(qty, p.cabang_code)}`);
+    const beli = () => router.visit(`${base}/checkout?${keranjang.langsung(qty)}`);
 
     return (
         <EtalaseLayout>
             <Head title={p.name} />
             {hp && <img src={fotoVoucher(p)} alt="" className="-mx-5 -mt-8 mb-6 aspect-[4/3] w-[calc(100%+40px)] max-w-none object-cover lg:hidden" />}
             <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[14px] text-mute">
-                <Link href={katalog(p.cabang_code)} className="hover:text-pri hover:underline">Voucher</Link>
+                <Link href={katalog} className="hover:text-pri hover:underline">Voucher</Link>
                 <span>/</span>
                 <span className="truncate text-ink">{p.name}</span>
             </nav>
 
             <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-14">
                 <div className={hp ? 'hidden lg:block' : ''}>
-                    <div className="h-[200px]"><KartuKode nama={p.name} image={p.image} cabang={p.cabang_name} isi={variants[0].isi} info={variants[0].masa} /></div>
+                    <div className="h-[200px]"><KartuKode nama={p.name} image={p.image} cabang={p.cabang} isi={variants[0].isi} info={variants[0].masa} /></div>
                     <section className="mt-4 rounded-3xl bg-white p-6">
                         <Rincian isi={rincian} />
                         <p className="border-t border-garis pt-4 text-[13px] text-ink2">{variants[0].kind === 'membership' ? 'Member ID terbit setelah dibayar dan diaktifkan staf kami.' : 'Kode dan QR terbit setelah dibayar, tampil di halaman pesanan.'}</p>
@@ -66,7 +66,7 @@ export default function Produk({ p, variants, lain }: Props) {
                     <div>
                         <span className="inline-flex h-6 items-center rounded-full bg-pri-tint px-2.5 text-[12px] font-semibold text-pri">{variants[0].isi}</span>
                         <h1 className="mt-3 text-[30px] font-semibold leading-tight text-balance lg:text-[40px]">{p.name}</h1>
-                        <p className="mt-2 text-mute">Dijual di {p.cabang_name}</p>
+                        <p className="mt-2 text-mute">Dijual di {p.cabang === 'Semua cabang' ? 'semua cabang Kimaya' : p.cabang}, dipilih saat checkout</p>
                         {termurah && (
                             <div className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
                                 {variants.length > 1 && <span className="text-mute">Mulai</span>}
@@ -129,8 +129,8 @@ export default function Produk({ p, variants, lain }: Props) {
 
             {lain.length > 0 && (
                 <section className="mt-14 lg:mt-20">
-                    <div className="mb-6 flex items-end justify-between gap-4"><h2 className="text-[24px] font-semibold lg:text-[32px]">Voucher lainnya</h2><Link href={katalog(p.cabang_code)} className="text-[15px] font-semibold text-pri hover:underline">Lihat semua</Link></div>
-                    <div className={GRID_VOUCHER}>{lain.map((x) => <KartuProduk key={x.id} p={x} cabang={{ code: p.cabang_code, name: p.cabang_name }} />)}</div>
+                    <div className="mb-6 flex items-end justify-between gap-4"><h2 className="text-[24px] font-semibold lg:text-[32px]">Voucher lainnya</h2><Link href={katalog} className="text-[15px] font-semibold text-pri hover:underline">Lihat semua</Link></div>
+                    <div className={GRID_VOUCHER}>{lain.map((x) => <KartuProduk key={x.id} p={x} />)}</div>
                 </section>
             )}
             <div className="h-20 lg:hidden" />

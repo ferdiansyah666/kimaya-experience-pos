@@ -5,7 +5,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import { CaretRight, Receipt } from '@phosphor-icons/react';
 import Qr from '@/Components/Qr';
 import { num, rp, tglLokal, tglSaja } from '@/lib/format';
-import HubungiCs from '../HubungiCs';
+import HubungiCs, { HubungiAdmin } from '../HubungiCs';
 import { GRID_VOUCHER } from '../KartuVoucher';
 import { useBase } from '../Layout';
 import type { DataKatalog } from '../DaftarVoucher';
@@ -88,7 +88,7 @@ export default function Beranda(props: Props) {
                 <Modal title="Benefit ulang tahun" onClose={() => setKado(false)}>
                     <p className="text-[15px] leading-relaxed text-ink2">
                         {ajakan ? <><b className="text-ink">Berlaku untuk member Kimaya Experience.</b> Jadi member dan dapatkan treatment gratis di ulang tahunmu.</>
-                            : !ultah.adaTanggalLahir ? 'Tanggal lahirmu belum tercatat. Hubungi CS untuk melengkapinya.'
+                            : !ultah.adaTanggalLahir ? <>Tanggal lahirmu belum tercatat. <HubungiAdmin teks={`Halo Kimaya, saya ${c.name}, mau melengkapi tanggal lahir di akun member saya.`} className="font-semibold text-pri underline underline-offset-2">Hubungi admin</HubungiAdmin> untuk melengkapinya.</>
                             : ultah.diklaim ? 'Benefit ulang tahun tahun ini sudah kamu pakai. Sampai jumpa di ulang tahun berikutnya.'
                                 : ultah.berlaku && ultah.sampai ? <>Treatment gratis ulang tahun bisa kamu pakai sampai <b className="text-ink">{tglLokal(ultah.sampai, true)}</b>. Sebutkan ke kasir saat datang.</>
                                     : 'Benefit aktif di bulan ulang tahunmu.'}

@@ -37,8 +37,8 @@ class EtalaseTest extends TestCase
     public function test_katalog_produk_dan_checkout_memakai_harga_server(): void
     {
         $this->get('/home')->assertOk()->assertInertia(fn (Assert $p) => $p->has('products', 1)->where('products.0.harga', 200000));
-        $this->get("/home/produk/t{$this->v}?c=KE1")->assertInertia(fn (Assert $p) => $p->where('variants.0.masa', 'Berlaku 90 hari sejak dibayar'));
-        $this->get("/home/checkout?c=KE1&i=t{$this->v}:2,9999:1")->assertInertia(fn (Assert $p) => $p->has('items', 1)->where('items.0.price', 200000)->where('items.0.qty', 2));
+        $this->get("/home/produk/t{$this->v}")->assertInertia(fn (Assert $p) => $p->where('variants.0.masa', 'Berlaku 90 hari sejak dibayar'));
+        $this->get("/home/checkout?i=t{$this->v}:2,9999:1")->assertInertia(fn (Assert $p) => $p->has('items', 1)->where('items.0.price', 200000)->where('items.0.qty', 2));
     }
 
     public function test_pesan_lalu_halaman_status_hanya_lewat_token_dan_kode_baru_tampil_setelah_lunas(): void
@@ -70,33 +70,53 @@ class EtalaseTest extends TestCase
         $this->assertSame(0, DB::table('shop_carts')->count());
     }
 
-    // Pembeli memilih cabang dulu: satu cabang langsung dipakai, dua cabang menunggu pilihan, dan keranjang lintas cabang dipangkas
-    public function test_katalog_per_cabang_dan_checkout_satu_cabang(): void
+    // Katalog menampilkan semua voucher tanpa memilih cabang; cabang dipilih di checkout dan hanya yang menjual semua barang + punya rekening yang bisa dipilih
+    public function test_cabang_dipilih_di_checkout(): void
     {
-        $this->get('/home')->assertInertia(fn (Assert $p) => $p->has('cabangs', 1)->where('cabang.code', 'KE1')->has('products', 1)->has('booking.hariIni'));
-        $this->get('/home/katalog?c=KE1')->assertInertia(fn (Assert $p) => $p->component('Etalase/SemuaVoucher')->where('cabang.code', 'KE1')->has('products', 1));
-        $this->flushSession();   // ?c= diingat di sesi; langkah berikutnya menguji pengunjung yang belum memilih
-
+        $a = $this->outlet();
         $b = $this->outlet('KB');
+        $c = $this->outlet('KC');
         $vb = $this->jualOnline(DB::table('voucher_templates')->insertGetId(['name' => 'Khusus B', 'type' => 'nominal', 'value' => 100000, 'sell_price' => 90000, 'validity_mode' => 'days', 'validity_days' => 30, 'all_branches' => 0, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]));
+        $this->get('/home')->assertInertia(fn (Assert $p) => $p->has('products', 1)->has('booking.hariIni'));   // belum dijual di cabang mana pun: tidak tampil
         DB::table('voucher_template_branches')->insert(['template_id' => $vb, 'branch_id' => $b]);
 
-        $this->get('/home')->assertInertia(fn (Assert $p) => $p->has('cabangs', 2)->where('cabang', null)->has('products', 0));
-        $this->get('/home?c=KB')->assertInertia(fn (Assert $p) => $p->where('cabang.code', 'KB')->has('products', 2));
-        $this->get('/home?c=KE1')->assertInertia(fn (Assert $p) => $p->has('products', 1)->where('products.0.name', 'Free Balinese'));
-        $this->get('/home')->assertInertia(fn (Assert $p) => $p->where('cabang.code', 'KE1'));   // cabang terakhir diingat
-        $this->flushSession();
+        $this->get('/home')->assertInertia(fn (Assert $p) => $p->has('products', 2)->where('products.0.cabang', 'Semua cabang')->where('products.1.cabang', 'Kimaya KB'));
+        $this->get('/home/katalog')->assertInertia(fn (Assert $p) => $p->component('Etalase/SemuaVoucher')->has('products', 2));
         $m = DB::table('customers')->insertGetId(['name' => 'Sari', 'phone' => '6281200000001', 'branch_id' => $b, 'created_at' => now(), 'updated_at' => now()]);
         DB::table('member_accounts')->insert(['customer_id' => $m, 'email' => 'sari@mail.com', 'created_at' => now(), 'updated_at' => now()]);
-        $this->withSession(['member_customer_id' => $m])->get('/home')->assertInertia(fn (Assert $p) => $p->where('cabang.code', 'KB'));   // belum pernah memilih: cabang member
-        $this->get('/home/member/katalog?c=KE1')->assertInertia(fn (Assert $p) => $p->component('Etalase/Member/Katalog')->where('cabang.code', 'KE1')->has('products', 1)->has('c'));
+        $this->withSession(['member_customer_id' => $m])->get('/home/member/katalog')->assertInertia(fn (Assert $p) => $p->component('Etalase/Member/Katalog')->has('products', 2)->has('c'));
         $this->flushSession();
         $this->get('/etalase/checkout?c=KB')->assertStatus(301)->assertRedirect('/home/checkout?c=KB');   // alamat lama
-        $this->get("/home/produk/t{$vb}?c=KE1")->assertNotFound();
-        $this->get("/home/checkout?c=KE1&i=t{$this->v}:1,t{$vb}:1")->assertInertia(fn (Assert $p) => $p->has('items', 1)->where('cabang.code', 'KE1')->where('dibuang', true));
+        $this->get("/home/produk/t{$vb}")->assertInertia(fn (Assert $p) => $p->where('p.cabang', 'Kimaya KB')->has('lain', 1));
+
+        $t = Toko::atur();
+        unset($t['rekening'][$c]);
+        \App\Support\Setting::put('toko', $t);
+        $bisa = fn (string $isi) => collect($this->get("/home/checkout?i=$isi")->assertOk()->inertiaProps('cabangs'))->mapWithKeys(fn ($x) => [$x['id'] => [$x['jual'], $x['bisa']]])->all();
+        $this->assertEquals([$a => [true, true], $b => [true, true], $c => [true, false]], $bisa("t{$this->v}:1"));
+        $this->assertEquals([$a => [false, false], $b => [true, true], $c => [false, false]], $bisa("t{$this->v}:1,t{$vb}:1"));
+        $this->get("/home/checkout?i=t{$this->v}:1,t99999:1")->assertInertia(fn (Assert $p) => $p->has('items', 1)->where('dibuang', true));
+
+        // rekening halaman bayar = rekening cabang yang dipilih; cabang tanpa rekening atau tanpa pilihan ditolak
+        $isi = ['name' => 'Budi', 'phone' => '081234567890', 'items' => [['template_id' => $this->v, 'qty' => 1]]];
+        $this->post('/home/pesan', [...$isi, 'branch_id' => $c])->assertSessionHasErrors('branch_id');
+        $this->post('/home/pesan', $isi)->assertSessionHasErrors('branch_id');
+        $this->assertSame(0, DB::table('shop_orders')->count());
+        $this->post('/home/pesan', [...$isi, 'branch_id' => $b])->assertSessionHasNoErrors();
+        $token = DB::table('shop_orders')->value('token');
+        $this->get("/home/pesanan/$token")->assertCookie('belum_bayar', $token)->assertInertia(fn (Assert $p) => $p->where('toko', ['bank' => 'BCA', 'account_no' => "100$b", 'account_name' => 'PT KB'])->where('o.cabang', 'Kimaya KB')->missing('o.branch_id'));
+
+        // tombol Lanjutkan pembayaran: ada selama menunggu bayar, hilang setelah lewat batas atau batal
+        $lanjut = fn () => $this->withCookie('belum_bayar', $token)->get('/home')->inertiaProps('belumBayar');
+        $this->assertSame($token, $lanjut());
+        Carbon::setTestNow(now()->addHours(3));
+        $this->assertNull($lanjut());
+        Carbon::setTestNow(now()->subHours(3));
+        $this->post("/home/pesanan/$token/batal");
+        $this->assertNull($lanjut());
 
         $this->post('/home/pesan', ['name' => 'Budi', 'phone' => '081234567890', 'branch_id' => $this->outlet(), 'items' => [['template_id' => $this->v, 'qty' => 1], ['template_id' => $vb, 'qty' => 1]]])->assertSessionHasErrors('items');
-        $this->assertSame(0, DB::table('shop_orders')->count());
+        $this->assertSame(1, DB::table('shop_orders')->count());
     }
 
     // Faktur PDF dan data voucher: hanya setelah lunas, hanya lewat token

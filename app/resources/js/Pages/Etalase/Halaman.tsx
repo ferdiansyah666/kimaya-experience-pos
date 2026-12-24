@@ -21,7 +21,7 @@ const halaman = (jamBayar: number, jumlahCabang: number): Record<string, { judul
                 `Kimaya hadir di ${jumlahCabang} cabang. Situs ini adalah Member App resmi voucher Kimaya. Di sini kamu bisa membeli voucher treatment untuk diri sendiri atau sebagai hadiah, membayar lewat transfer bank, dan langsung menerima kode voucher.`,
             ]],
             ['Cara kerja', [
-                'Pilih cabang, voucher treatment, dan durasi yang diinginkan.',
+                'Pilih voucher treatment dan durasi yang diinginkan, lalu cabang Kimaya saat checkout.',
                 'Isi nama dan nomor WhatsApp, lalu transfer ke rekening yang tertera sesuai nominal sampai 3 digit terakhir.',
                 'Pembayaran dikenali otomatis. Setelah terkonfirmasi, kode voucher tampil di halaman pesanan dan bisa diunduh sebagai PDF.',
                 'Tunjukkan kode voucher di cabang Kimaya saat datang untuk treatment.',

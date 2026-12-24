@@ -1,5 +1,5 @@
 import { GoogleG } from '@/Components/Brand';
-import HubungiCs from '../HubungiCs';
+import HubungiCs, { HubungiAdmin } from '../HubungiCs';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { CaretRight, Headset, Receipt, SignOut, Users } from '@phosphor-icons/react';
 import { hpTampil, tglLokal, tglSaja } from '@/lib/format';
@@ -9,7 +9,7 @@ import { Avatar, Chip, IkonTile, JudulHalaman, Kartu } from './ui';
 
 type Props = Dasar & { profil: { email: string | null; phone: string | null; birthDate: string | null; sandi: boolean; google: boolean } };
 
-// Profil: data diri hanya ditampilkan. Perubahan lewat CS karena nomor HP + tanggal lahir menghubungkan akun ke data kasir.
+// Profil: data diri hanya ditampilkan. Perubahan lewat admin karena nomor HP + tanggal lahir menghubungkan akun ke data kasir.
 export default function Profil(props: Props) {
     const { c, profil } = props;
     const base = useBase();
@@ -35,7 +35,7 @@ export default function Profil(props: Props) {
                         <dl className="divide-y divide-garis">
                             {baris.map(([k, v]) => <div key={k} className="flex items-center justify-between gap-4 py-3.5 text-[14px]"><dt className="text-mute">{k}</dt><dd className="min-w-0 truncate text-right font-medium">{v}</dd></div>)}
                         </dl>
-                        <p className="pb-3 pt-2 text-[12px] leading-relaxed text-mute">Ingin mengubah data? Hubungi CS, supaya poin dan voucher Anda tetap terhubung.</p>
+                        <p className="pb-3 pt-2 text-[12px] leading-relaxed text-mute">Ingin mengubah data? <HubungiAdmin teks={`Halo Kimaya, saya ${c.name}, mau mengubah data akun member saya.`} className="font-semibold text-pri underline underline-offset-2">Hubungi admin</HubungiAdmin>, supaya poin dan vouchermu tetap terhubung.</p>
                     </Kartu>
                 </div>
 

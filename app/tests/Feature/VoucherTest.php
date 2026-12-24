@@ -1187,6 +1187,7 @@ class VoucherTest extends TestCase
 
     public function test_kuota_kasir_dan_online_jadi_satu_dan_pesanan_belum_bayar_menahan(): void
     {
+        \App\Support\Setting::put('toko', [...\App\Support\Toko::atur(), 'rekening' => [$this->a => ['bank' => 'BCA', 'account_no' => '1', 'account_name' => 'A']]]);
         $t = $this->tpl(['quota' => 3, 'sell_channel' => 'both']);
         $pesan = fn (int $n) => \App\Support\Toko::pesan(['name' => 'Ani', 'phone' => '081200000009', 'branch_id' => $this->a, 'items' => [['template_id' => $t, 'qty' => $n]]]);
         $o = $pesan(2);
@@ -1214,17 +1215,16 @@ class VoucherTest extends TestCase
         $online = $this->tpl([...$dasar, 'kind' => 'sold', 'sell_channel' => 'both', 'sell_price' => 40000, 'claim_slug' => 'online']);
         $this->tpl([...$dasar, 'kind' => 'sold', 'sell_channel' => 'pos', 'sell_price' => 40000, 'claim_slug' => 'kasir']);
         $this->tpl([...$dasar, 'kind' => 'personal', 'sell_price' => null, 'claim_slug' => 'pribadi']);
-        $cabang = DB::table('branches')->where('kind', 'outlet')->where('is_active', 1)->count();
-        $this->get('/home/klaim/online')->assertInertia(fn (Assert $p) => $p->where('tutup', null)->has('beli', $cabang)->where('beli.0.url', fn ($u) => str_contains($u, "/produk/t$online?c="))->where('t.harga', 40000));
+        $this->get('/home/klaim/online')->assertInertia(fn (Assert $p) => $p->where('tutup', null)->where('beli', "/home/produk/t$online")->where('t.harga', 40000));
         foreach (['kasir' => 'kasir', 'pribadi' => 'langsung'] as $slug => $kata) {
-            $this->get("/home/klaim/$slug")->assertInertia(fn (Assert $p) => $p->has('beli', 0)->where('tutup', fn ($t) => str_contains($t, $kata)));
+            $this->get("/home/klaim/$slug")->assertInertia(fn (Assert $p) => $p->where('beli', null)->where('tutup', fn ($t) => str_contains($t, $kata)));
         }
         foreach (['online', 'kasir', 'pribadi'] as $slug) {
             $this->post("/home/klaim/$slug", ['name' => 'Coba', 'phone' => '081200001234'])->assertSessionHasErrors('klaim');
         }
         $this->assertSame(0, DB::table('voucher_codes')->whereNotNull('claim_phone')->count());
         DB::table('voucher_templates')->where('id', $online)->update(['is_active' => 0]);
-        $this->get('/home/klaim/online')->assertInertia(fn (Assert $p) => $p->has('beli', 0)->where('tutup', 'Voucher ini sedang tidak aktif.'));
+        $this->get('/home/klaim/online')->assertInertia(fn (Assert $p) => $p->where('beli', null)->where('tutup', 'Voucher ini sedang tidak aktif.'));
         $this->assertSame('online-2', \App\Support\Voucher::slug('Online'));
     }
 }

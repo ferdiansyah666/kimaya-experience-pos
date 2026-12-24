@@ -1,5 +1,5 @@
 import { GoogleG } from '@/Components/Brand';
-import HubungiCs from '../HubungiCs';
+import { HubungiAdmin } from '../HubungiCs';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { CalendarBlank, Check, Envelope, Eye, EyeSlash, Lock, Phone, User } from '@phosphor-icons/react';
 import { useState, type ReactNode } from 'react';
@@ -85,7 +85,7 @@ export default function Akses({ mode, google, tamu }: Props) {
                                 </>
                             )}
                             {mode !== 'lengkapi' && sandi}
-                            {mode === 'masuk' && <div className="-mt-1 text-right"><HubungiCs teks="Halo Kimaya, saya lupa sandi akun member saya." className="text-[14px] font-semibold text-pri">Lupa sandi? Hubungi CS</HubungiCs></div>}
+                            {mode === 'masuk' && <div className="-mt-1 text-right"><HubungiAdmin teks="Halo Kimaya, saya lupa sandi akun member saya." className="text-[14px] font-semibold text-pri">Lupa sandi? Hubungi admin</HubungiAdmin></div>}
 
                             <button disabled={f.processing} className="h-[56px] w-full rounded-full bg-pri text-[16px] font-semibold text-white disabled:opacity-60">{mode === 'masuk' ? 'Masuk' : mode === 'daftar' ? 'Daftar' : 'Hubungkan'}</button>
 
@@ -102,7 +102,7 @@ export default function Akses({ mode, google, tamu }: Props) {
                                 {mode === 'masuk' ? <>Belum punya akun? <Link href={`${base}/member/daftar`} className="font-semibold text-pri">Daftar</Link></> : <>Sudah punya akun? <Link href={`${base}/member/masuk`} className="font-semibold text-pri">Masuk</Link></>}
                             </p>
                         )}
-                        {(err.phone || err.birth_date) && <HubungiCs teks="Halo Kimaya, saya butuh bantuan untuk menghubungkan akun member saya." className="mt-3 block w-full text-center text-[13px] text-ink2 underline">Butuh bantuan? Hubungi CS lewat WhatsApp</HubungiCs>}
+                        {(err.phone || err.birth_date) && <HubungiAdmin teks="Halo Kimaya, saya butuh bantuan untuk menghubungkan akun member saya." className="mt-3 block w-full text-center text-[13px] text-ink2 underline">Butuh bantuan? Hubungi admin lewat WhatsApp</HubungiAdmin>}
                     </div>
                 </div>
             </div>

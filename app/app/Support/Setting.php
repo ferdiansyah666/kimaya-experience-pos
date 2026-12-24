@@ -12,8 +12,9 @@ class Setting
         'membership' => ['price' => 100000, 'discount_percent' => 15, 'birthday_variants' => [], 'birthday_months' => 1],
         // Loyalty point: dapat 1 poin per per_amount rupiah nilai layanan; tukar kelipatan redeem_step poin = redeem_value rupiah
         'poin' => ['enabled' => true, 'per_amount' => 1000, 'min_transaction' => 10000, 'redeem_step' => 250, 'redeem_value' => 5000, 'earn_on_redeem' => true],
-        // Toko Online: batas bayar (jam), rekening tujuan, nomor WA CS (untuk kode hilang / konfirmasi)
-        'toko' => ['expire_hours' => 2, 'bank' => '', 'account_no' => '', 'account_name' => '', 'wa_cs' => ''],
+        // Toko Online: batas bayar (jam), rekening tujuan per cabang (branch_id => {bank, account_no, account_name}, baca lewat Toko::rekening), nomor WA CS pusat,
+        // dan nomor WA admin untuk urusan akun/login. bank dkk. di luar = rekening tunggal lama, hanya untuk pesanan sebelum rekening per cabang
+        'toko' => ['expire_hours' => 2, 'bank' => '', 'account_no' => '', 'account_name' => '', 'rekening' => [], 'wa_cs' => '', 'wa_admin' => '081357550490'],
         // Kimaya Circle: nilai bawaan komisi dan diskon pembeli (dipakai voucher yang tidak punya nilai sendiri; type percent|nominal), masa tahan komisi (hari),
         // minimal pencairan (Rp), dan lama kode ?ref= diingat browser (hari). Komisi dan diskon bawaan 0: tidak ada uang keluar sebelum Admin mengisinya.
         'circle' => ['commission_type' => 'percent', 'commission_value' => 0, 'discount_type' => 'nominal', 'discount_value' => 0, 'hold_days' => 3, 'min_payout' => 100000, 'ref_days' => 40],

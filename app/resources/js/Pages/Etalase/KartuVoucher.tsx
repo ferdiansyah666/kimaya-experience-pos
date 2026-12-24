@@ -43,7 +43,7 @@ export const Rincian = ({ isi }: { isi: [string, string][] }) => (
     <dl className="text-[14px]">{isi.map(([k, v]) => <div key={k} className="flex justify-between gap-4 border-t border-garis py-3 first:border-0"><dt className="shrink-0 text-mute">{k}</dt><dd className="text-right font-semibold">{v}</dd></div>)}</dl>
 );
 
-export type Produk = { id: string; keranjang?: string; name: string; category: string | null; image: string | null; harga: number; normal: number | null; isi: string; masa: string; habis: boolean; circle_diskon: number };
+export type Produk = { id: string; keranjang?: string; name: string; category: string | null; image: string | null; harga: number; normal: number | null; isi: string; masa: string; cabang: string; habis: boolean; circle_diskon: number };
 
 // Persen hemat dibulatkan ke bawah, hanya bila ada harga coret
 export const hemat = (normal: number | null, jual: number) => (normal && normal > jual ? Math.floor(((normal - jual) / normal) * 100) : 0);
@@ -62,7 +62,7 @@ export const fotoVoucher = (p: { name: string; image: string | null }) => {
 
 // Kartu katalog. Kiri nama, cabang, harga, dan dua tombol; kanan foto penuh dan label hemat.
 // Seluruh kartu bisa diketuk ke halaman detail (tautan nama melebar menutupi kartu); tombol berada di atasnya.
-export function KartuProduk({ p, cabang }: { p: Produk; cabang: { code: string; name: string } }) {
+export function KartuProduk({ p }: { p: Produk }) {
     const base = useBase();
     // Diskon Circle: harga turun sebesar potongan, harga lama jadi coret, lencana menunjukkan potongannya
     const cd = p.circle_diskon;
@@ -71,23 +71,22 @@ export function KartuProduk({ p, cabang }: { p: Produk; cabang: { code: string; 
     const off = hemat(p.normal, p.harga);
     const lencana = p.habis ? 'Habis' : cd > 0 ? `Diskon KOL ${rpRapat(cd)}` : off > 0 ? `Hemat ${off}%` : '';
     const [masuk, setMasuk] = useState(false);
-    // keranjang hanya menyimpan id dan jumlah; satu pesanan satu cabang, jadi pindah cabang mengosongkan isinya
+    // keranjang hanya menyimpan id dan jumlah; cabang dipilih di checkout
     const id = p.keranjang ?? p.id;   // Magic Card masuk keranjang memakai id varian, bukan id produk
     const tambah = () => {
-        const pindah = localStorage.getItem('keranjang_cabang') !== cabang.code;
-        const k = pindah ? {} : { ...keranjang.baca() };
+        const k = { ...keranjang.baca() };
         k[id] = Math.min(p.keranjang ? 1 : 20, (k[id] ?? 0) + 1);
-        keranjang.simpan(k, cabang.code);
+        keranjang.simpan(k);
         setMasuk(true);
         setTimeout(() => setMasuk(false), 1500);
     };
-    const beli = () => router.visit(`${base}/checkout?${keranjang.langsung({ [id]: 1 }, cabang.code)}`);
+    const beli = () => router.visit(`${base}/checkout?${keranjang.langsung({ [id]: 1 })}`);
     const tombol = 'relative z-10 h-[30px] flex-auto whitespace-nowrap rounded-full px-1.5 text-[12px] font-medium transition-colors before:absolute before:-inset-y-[7px] before:inset-x-0';
 
     return (
         <Tiket foto={fotoVoucher(p)} abu={p.habis} kanan={lencana && <span className="absolute right-2 top-2 max-w-[calc(100%-1rem)] rounded-full bg-white px-2 py-1 text-center text-[12px] font-bold leading-tight text-ink">{lencana}</span>}>
-            <h3 className="text-[15px] font-bold leading-snug text-balance"><Link href={`${base}/produk/${p.id}?c=${cabang.code}`} className="after:absolute after:inset-0">{p.name}</Link></h3>
-            <p className="mt-0.5 text-[13px] leading-snug text-ink2">{cabang.name}</p>
+            <h3 className="text-[15px] font-bold leading-snug text-balance"><Link href={`${base}/produk/${p.id}`} className="after:absolute after:inset-0">{p.name}</Link></h3>
+            <p className="mt-0.5 text-[13px] leading-snug text-ink2">{p.cabang}</p>
             <p className="mb-2.5 mt-auto flex flex-wrap items-baseline gap-x-2 pt-2.5">
                 <b className="text-[19px] leading-tight tabular-nums">{rpRapat(harga)}</b>
                 {coret && coret > harga ? <s className="text-[13px] text-mute">{rpRapat(coret)}</s> : null}

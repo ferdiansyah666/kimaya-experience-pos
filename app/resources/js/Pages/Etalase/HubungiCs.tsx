@@ -5,6 +5,12 @@ import { Modal } from '@/Components/ui';
 export type Cs = { nama: string; wa: string };
 export const waUrl = (hp: string, teks?: string) => `https://wa.me/${hp}${teks ? `?text=${encodeURIComponent(teks)}` : ''}`;
 
+// Urusan akun dan login (lupa sandi, nomor sudah punya akun, ubah data diri): langsung ke nomor admin, bukan CS cabang.
+export function HubungiAdmin({ teks, className, children }: { teks: string; className?: string; children: ReactNode }) {
+    const wa = usePage<{ waAdmin: string | null }>().props.waAdmin;
+    return wa ? <a href={waUrl(wa, teks)} target="_blank" rel="noreferrer" className={className}>{children}</a> : null;
+}
+
 // Tombol hubungi CS: pembeli memilih cabang mana yang dihubungi. Hanya satu nomor: langsung ke WhatsApp. Tidak ada nomor: tombol tidak tampil.
 // cabang = nama cabang pesanan: langsung ke CS cabang itu, tanpa memilih. Kalau cabang itu belum punya nomor, pembeli tetap bisa memilih cabang lain.
 export default function HubungiCs({ teks, cabang, className, label, children }: { teks?: string; cabang?: string; className?: string; label?: string; children: ReactNode }) {

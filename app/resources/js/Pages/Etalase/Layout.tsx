@@ -4,14 +4,35 @@ import HubungiCs from './HubungiCs';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 // Isi keranjang di browser: { t12: jumlah, v5: jumlah }. t = voucher (id template), v atau angka saja = Magic Card (id varian).
-// Cabang terakhir yang dipilih ikut disimpan: satu pesanan satu cabang.
+// Cabang tidak disimpan di sini: dipilih sekali di checkout.
 export const keranjang = {
     baca: (): Record<string, number> => { try { return JSON.parse(localStorage.getItem('keranjang') ?? '{}'); } catch { return {}; } },
     // simpan juga memberi tahu header supaya angka keranjang langsung berubah
-    simpan: (k: Record<string, number>, cabang?: string) => { localStorage.setItem('keranjang', JSON.stringify(k)); if (cabang) localStorage.setItem('keranjang_cabang', cabang); window.dispatchEvent(new Event('keranjang')); },
-    query: (k: Record<string, number>, cabang = localStorage.getItem('keranjang_cabang') ?? '') => `c=${cabang}&i=${Object.entries(k).filter(([, q]) => q > 0).map(([id, q]) => `${id}:${q}`).join(',')}`,
-    // beli langsung: checkout hanya berisi barang ini (beli=1), keranjang tidak dibaca dan tidak diubah
-    langsung: (k: Record<string, number>, cabang: string) => `${keranjang.query(k, cabang)}&beli=1`,
+    simpan: (k: Record<string, number>) => { localStorage.setItem('keranjang', JSON.stringify(k)); window.dispatchEvent(new Event('keranjang')); },
+    query: (k: Record<string, number>) => `i=${Object.entries(k).filter(([, q]) => q > 0).map(([id, q]) => `${id}:${q}`).join(',')}`,
+    // beli langsung: checkout hanya berisi barang ini (beli=1). Barangnya juga masuk keranjang, jadi masih ada kalau pembeli pindah halaman; isi lain tetap.
+    langsung: (k: Record<string, number>) => {
+        const isi = { ...keranjang.baca() };
+        for (const [id, q] of Object.entries(k)) if (q > 0) isi[id] = Math.max(q, isi[id] ?? 0);
+        keranjang.simpan(isi);
+        return `${keranjang.query(k)}&beli=1`;
+    },
+};
+
+// Isian checkout yang belum jadi pesanan, disimpan di browser pembeli supaya tidak hilang saat pindah halaman. Lewat 7 hari dihapus.
+// Barangnya sendiri ada di keranjang. Tanggal lahir sengaja tidak disimpan.
+type Isian = { name?: string; phone?: string; coupon: string; branch_id: number | null };
+export const isian = {
+    baca: (): Isian | null => {
+        try {
+            const x = JSON.parse(localStorage.getItem('checkout') ?? 'null');
+            if (x && Date.now() - x.t < 7 * 86400000) return x;
+        } catch { /* rusak: dihapus di bawah */ }
+        isian.hapus();
+        return null;
+    },
+    simpan: (x: Isian) => localStorage.setItem('checkout', JSON.stringify({ ...x, t: Date.now() })),
+    hapus: () => localStorage.removeItem('checkout'),
 };
 
 // Awalan alamat etalase dari server: '' di domain order, '/home' di lokal
@@ -21,7 +42,7 @@ export const useBase = () => usePage<{ etalaseBase: string }>().props.etalaseBas
 export function useKatalog() {
     const base = useBase();
     const member = !!usePage<{ memberNama: string | null }>().props.memberNama;
-    return (kode?: string) => `${base}${member ? '/member' : ''}/katalog` + (kode ? `?c=${kode}` : '');
+    return `${base}${member ? '/member' : ''}/katalog`;
 }
 
 export type TabKey = 'beranda' | 'toko' | 'voucher' | 'pesanan' | 'profil';
@@ -103,11 +124,27 @@ function BannerCircle() {
     );
 }
 
+// Pengingat di bawah header: pesanan yang menunggu dibayar (dari server, hilang sendiri setelah dibayar, batal, atau lewat batas).
+// Tampil juga di keranjang; hanya halaman pesanan itu sendiri yang tidak.
+function BannerLanjut() {
+    const base = useBase();
+    const { url, props } = usePage<{ belumBayar: string | null }>();
+    if (!props.belumBayar || url.includes('/pesanan/')) return null;
+    return (
+        <div role="status" className="border-b border-garis bg-pri-tint">
+            <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-2.5 text-[14px] text-ink">
+                <p>Pesananmu menunggu pembayaran.</p>
+                <Link href={`${base}/pesanan/${props.belumBayar}`} className="inline-flex min-h-10 items-center rounded-full bg-pri px-4 font-semibold text-white">Lanjutkan pembayaran</Link>
+            </div>
+        </div>
+    );
+}
+
 // Rangka semua halaman etalase, publik dan member. Navbar: logo, bantuan CS, keranjang, akun. Tanpa menu dan footer.
 // tab = tab bawah mobile yang menyala (hanya tampil untuk member yang sudah masuk); masuk = halaman login/daftar (navbar hanya logo dan tautan kembali);
-// tanpaBanner = banner kode KOL tidak tampil.
+// tanpaBanner = banner kode KOL tidak tampil; cabang = cabang yang sudah dipilih di checkout: Bantuan CS langsung ke cabang itu.
 // penuh = halaman mengatur lebar sendiri (katalog dengan hero); selain itu isi dibungkus wadah standar.
-export default function EtalaseLayout({ children, back, penuh, tab, tanpaBanner, masuk }: { masuk?: boolean; children: ReactNode; back?: { href: string; label: string }; penuh?: boolean; tab?: TabKey; tanpaBanner?: boolean }) {
+export default function EtalaseLayout({ children, back, penuh, tab, tanpaBanner, masuk, cabang }: { cabang?: string; masuk?: boolean; children: ReactNode; back?: { href: string; label: string }; penuh?: boolean; tab?: TabKey; tanpaBanner?: boolean }) {
     const base = useBase();
     const { memberNama } = usePage<{ memberNama: string | null }>().props;
     const [isi, setIsi] = useState(0);
@@ -129,7 +166,7 @@ export default function EtalaseLayout({ children, back, penuh, tab, tanpaBanner,
                     <Link href={base || '/'} className="shrink-0"><img src="/images/kimaya-logo.png" alt="Kimaya Experience" className="h-11 w-auto lg:h-14" /></Link>
                     {masuk ? <Link href={base || '/'} className="ml-auto inline-flex min-h-11 items-center text-[14px] font-medium text-ink2 hover:text-pri">&larr; Kembali ke halaman depan</Link> : <div className="ml-auto flex items-center gap-1 lg:gap-2">
                         {back && <Link href={back.href} className="mr-2 hidden text-[14px] text-mute hover:text-pri xl:block">&larr; {back.label}</Link>}
-                        <HubungiCs label="Bantuan CS" className={tombol}><Headset size={24} /></HubungiCs>
+                        <HubungiCs label="Bantuan CS" cabang={cabang} className={tombol}><Headset size={24} /></HubungiCs>
                         <Link href={`${base}/checkout?${keranjang.query(keranjang.baca())}`} aria-label={`Keranjang, ${isi} voucher`} className={tombol}>
                             <ShoppingCart size={24} />
                             {isi > 0 && <span className="absolute right-0 top-0 grid h-5 min-w-5 place-items-center rounded-full bg-pri px-1 text-[11px] font-semibold text-white">{isi}</span>}
@@ -148,6 +185,7 @@ export default function EtalaseLayout({ children, back, penuh, tab, tanpaBanner,
             </header>
 
             {!tanpaBanner && <BannerCircle />}
+            {!masuk && <BannerLanjut />}
 
             <main className={`flex-1 ${tabBawah ? 'pb-24 lg:pb-0' : ''}`}>{penuh ? children : <div className="mx-auto max-w-[1200px] px-5 py-8">{children}</div>}</main>
 

@@ -14,7 +14,7 @@ const POIN: [typeof User, string, string][] = [
     [User, 'Beli tanpa akun', 'Cukup isi nama dan nomor HP.'],
     [Ticket, 'Kode dan QR', 'Terbit setelah pembayaran dikonfirmasi.'],
     [CalendarBlank, 'Masa berlaku jelas', 'Tertulis di setiap voucher.'],
-    [MapPin, 'Pilih cabang', 'Berlaku di cabang yang tertulis.'],
+    [MapPin, 'Pilih cabang', 'Dipilih saat checkout.'],
 ];
 const TANYA = [
     ['Bagaimana cara membayar?', 'Transfer sesuai nominal yang tertera di halaman pembayaran, termasuk 3 digit terakhir. Kode voucher terbit setelah pembayaran dikonfirmasi.'],
@@ -97,7 +97,7 @@ export function Bawah({ booking }: { booking: DataBooking }) {
                 <div className="rounded-3xl border border-garis bg-lembut px-6 py-10 text-center lg:py-16">
                     <h2 className={JUDUL}>Siap pilih treatment?</h2>
                     <p className="mx-auto mb-6 mt-2 max-w-[56ch] text-ink2">Pilih voucher, transfer, dan kode terbit setelah pembayaran dikonfirmasi.</p>
-                    <Link href={semua()} className="inline-flex h-12 items-center rounded-full bg-pri px-6 text-[15px] font-semibold text-white hover:opacity-90">Lihat semua voucher</Link>
+                    <Link href={semua} className="inline-flex h-12 items-center rounded-full bg-pri px-6 text-[15px] font-semibold text-white hover:opacity-90">Lihat semua voucher</Link>
                 </div>
             </Bagian>
             <div className="h-12 lg:h-24" />

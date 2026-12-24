@@ -192,7 +192,7 @@ class MemberController extends Controller
         return Inertia::render('Etalase/Member/Beranda', [
             ...$this->dasar($c),
             'pembuka' => DB::table('member_accounts')->where('customer_id', $c->id)->whereNull('onboarded_at')->exists(),
-            'katalog' => config('app.toko_aktif') ? $this->katalogBeranda($request) : null,
+            'katalog' => config('app.toko_aktif') ? app(EtalaseController::class)->dataKatalog($request) : null,
             'poin' => $this->ringkasPoin($c),
             // isi popup Join Member, hanya untuk yang belum member
             'magic' => $member ? null : ['harga' => (int) ($m = Setting::get('membership'))['price'], 'diskon' => (int) $m['discount_percent'], 'ultah' => (bool) $m['birthday_variants'], 'poin' => (bool) Setting::get('poin')['enabled']],
@@ -202,15 +202,6 @@ class MemberController extends Controller
             // pesanan online: lewat customer (setelah Magic Card aktif) atau nomor HP pembeli; tombol faktur memakai token pesanan
             'pesanan' => DB::select('SELECT order_no, status, payable_total, token, created_at FROM shop_orders WHERE customer_id = ? OR buyer_phone = ? ORDER BY id DESC LIMIT 20', [$c->id, $c->phone]),
         ]);
-    }
-
-    // Katalog di beranda HP. Member yang belum punya cabang langsung dipilihkan cabang pertama, supaya berandanya tidak kosong.
-    private function katalogBeranda(Request $request): array
-    {
-        $e = app(EtalaseController::class);
-        $k = $e->dataKatalog($request);
-
-        return $k['cabang'] || ! $k['cabangs'] ? $k : $e->dataKatalog($request->duplicate(['c' => $k['cabangs'][0]->code]));
     }
 
     // Layar pembuka sudah dilihat atau dilewati: tidak muncul lagi untuk akun ini
@@ -272,7 +263,7 @@ class MemberController extends Controller
         ]);
     }
 
-    // Data diri hanya-baca: nomor HP dan tanggal lahir adalah kunci penautan akun, jadi perubahannya lewat CS
+    // Data diri hanya-baca: nomor HP dan tanggal lahir adalah kunci penautan akun, jadi perubahannya lewat admin
     public function profil(Request $request)
     {
         $c = $request->attributes->get('customer');
@@ -328,13 +319,13 @@ class MemberController extends Controller
         $hp = Phone::normalize($hpIsi) ?? throw ValidationException::withMessages(['phone' => 'Nomor HP tidak valid.']);
         $kunci = 'member-hubung:'.$hp;
         if (RateLimiter::tooManyAttempts($kunci, 5)) {
-            throw ValidationException::withMessages(['phone' => 'Terlalu banyak percobaan untuk nomor ini. Coba lagi beberapa menit lagi atau hubungi CS.']);
+            throw ValidationException::withMessages(['phone' => 'Terlalu banyak percobaan untuk nomor ini. Coba lagi beberapa menit lagi atau hubungi admin.']);
         }
 
         $c = DB::selectOne('SELECT id, birth_date FROM customers WHERE phone = ?', [$hp]);
         if ($c) {
             if (DB::table('member_accounts')->where('customer_id', $c->id)->exists()) {
-                throw ValidationException::withMessages(['phone' => 'Nomor HP ini sudah punya akun. Silakan masuk, atau hubungi CS bila lupa sandi.']);
+                throw ValidationException::withMessages(['phone' => 'Nomor HP ini sudah punya akun. Silakan masuk, atau hubungi admin bila tidak bisa masuk.']);
             }
             // Tanggal lahir di data kami kosong (mis. impor lama): tidak ada yang bisa dicocokkan, jadi isian pendaftar dipakai dan disimpan.
             // Keputusan pemilik: diterima untuk semua; risikonya siapa pun yang tahu nomor HP-nya bisa mengklaim akun itu.

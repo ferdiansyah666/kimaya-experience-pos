@@ -58,7 +58,7 @@ export function Pembuka() {
 }
 
 // Bagian atas beranda di HP: sapaan, cari, kategori, banner, katalog voucher
-export default function BerandaHp({ nama, kartu, products, cabangs, cabang }: DataKatalog & { nama: string; kartu: ReactNode }) {
+export default function BerandaHp({ nama, kartu, products }: DataKatalog & { nama: string; kartu: ReactNode }) {
     const base = useBase();
     const [cari, setCari] = useState('');
     const [kat, setKat] = useState('');
@@ -69,9 +69,9 @@ export default function BerandaHp({ nama, kartu, products, cabangs, cabang }: Da
     const tampil = q || kat ? cocok : cocok.slice(0, 6);
     // banner: voucher yang fotonya berbeda-beda, paling banyak 5
     const banner = products.filter((p, i) => !p.habis && products.findIndex((x) => fotoVoucher(x) === fotoVoucher(p)) === i).slice(0, 5);
-    const semua = `${base}/member/katalog${cabang ? `?c=${cabang.code}` : ''}`;
+    const semua = `${base}/member/katalog`;
     const slides = banner.length
-        ? banner.map((p) => ({ key: p.id, href: `${base}/produk/${p.id}?c=${cabang?.code}`, gambar: fotoVoucher(p), judul: p.name, ajakan: 'Beli sekarang' }))
+        ? banner.map((p) => ({ key: p.id, href: `${base}/produk/${p.id}`, gambar: fotoVoucher(p), judul: p.name, ajakan: 'Beli sekarang' }))
         : [{ key: 'hero', href: semua, gambar: HERO, judul: 'Voucher treatment Kimaya', ajakan: 'Lihat voucher' }];
 
     return (
@@ -88,13 +88,6 @@ export default function BerandaHp({ nama, kartu, products, cabangs, cabang }: Da
                 <MagnifyingGlass size={20} className="absolute left-4 top-3 text-mute" aria-hidden />
                 <input type="search" value={cari} onChange={(e) => setCari(e.target.value)} placeholder="Cari voucher" className={`${inputCls} rounded-full pl-12`} />
             </label>
-
-            {cabangs.length > 1 && (
-                <select aria-label="Cabang" className={`${inputCls} rounded-full`} value={cabang?.code ?? ''} onChange={(e) => router.get(`${base}/member`, { c: e.target.value }, { preserveScroll: true })}>
-                    {!cabang && <option value="">Pilih cabang</option>}
-                    {cabangs.map((c) => <option key={c.id} value={c.code}>{c.name}</option>)}
-                </select>
-            )}
 
             {kategori.length > 0 && (
                 <div role="group" aria-label="Kategori" className={`${geser} -mx-5 gap-2 px-5`}>
@@ -128,8 +121,8 @@ export default function BerandaHp({ nama, kartu, products, cabangs, cabang }: Da
                     <Link href={semua} className="inline-flex min-h-11 items-center text-[13px] font-semibold text-pri">Lihat semua</Link>
                 </div>
                 {tampil.length === 0
-                    ? <p className="rounded-3xl bg-white px-5 py-8 text-center text-[14px] text-mute">{products.length ? 'Tidak ada voucher yang cocok.' : 'Belum ada voucher yang dijual di cabang ini.'}</p>
-                    : <div className={GRID_VOUCHER}>{tampil.map((p) => <KartuProduk key={p.id} p={p} cabang={cabang!} />)}</div>}
+                    ? <p className="rounded-3xl bg-white px-5 py-8 text-center text-[14px] text-mute">{products.length ? 'Tidak ada voucher yang cocok.' : 'Belum ada voucher yang dijual.'}</p>
+                    : <div className={GRID_VOUCHER}>{tampil.map((p) => <KartuProduk key={p.id} p={p} />)}</div>}
             </section>
         </div>
     );

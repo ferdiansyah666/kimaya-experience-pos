@@ -147,7 +147,7 @@ class TokoController extends Controller
     // Pesan follow-up WA ke pembeli: rincian item, harga, total, lalu langkah sesuai status pesanan dan tautan halaman pesanan.
     private static function waPesanan(object $o, array $items, array $kode): string
     {
-        $t = Toko::atur();
+        $t = Toko::rekening((int) $o->branch_id) ?? Toko::atur();
         $baris = array_map(fn ($i) => '- '.$i->qty.'x '.$i->item_name.' @ '.self::rp($i->price).' = '.self::rp($i->price * $i->qty - $i->discount), $items);
         $batas = Jadwal::wib($o->expires_at)->format('d/m/Y H.i').' WIB';
         $s = "Halo {$o->buyer_name}, kami dari Kimaya Experience {$o->branch}.\n\nPesanan {$o->order_no}:\n".implode("\n", $baris)
@@ -174,7 +174,7 @@ class TokoController extends Controller
 
         return "Halo {$c->name}, kami dari Kimaya Experience {$c->branch}.\n\nKami lihat pesanan voucher Anda belum selesai:\n".implode("\n", $baris)
             ."\n\nTotal: ".self::rp($c->total)
-            ."\n\nAda kendala saat memesan? Kami siap bantu. Lanjutkan pesanan di: ".Etalase::url('/').'?c='.$c->branch_code;
+            ."\n\nAda kendala saat memesan? Kami siap bantu. Lanjutkan pesanan di: ".Etalase::url('/');
     }
 
     public function lunas(Request $request, int $id)
@@ -355,7 +355,7 @@ class TokoController extends Controller
     public function belum(Request $request)
     {
         $cab = $this->cab($request);
-        $carts = Page::of('c.id, c.name, c.phone, c.items, c.total, c.last_active_at, c.contacted_at, b.name AS branch, b.code AS branch_code', 'FROM shop_carts c JOIN branches b ON b.id = c.branch_id'.($cab ? ' WHERE c.branch_id = ?' : ''), $cab ? [$cab] : [], 'c.last_active_at DESC', (int) $request->query('page', 1));
+        $carts = Page::of('c.id, c.name, c.phone, c.items, c.total, c.last_active_at, c.contacted_at, b.name AS branch', 'FROM shop_carts c JOIN branches b ON b.id = c.branch_id'.($cab ? ' WHERE c.branch_id = ?' : ''), $cab ? [$cab] : [], 'c.last_active_at DESC', (int) $request->query('page', 1));
         $carts['rows'] = array_map(fn ($c) => (object) [...(array) $c, 'wa' => Wa::url($c->phone, self::waKeranjang($c))], $carts['rows']);
 
         return Inertia::render('Toko/Belum', [
@@ -376,15 +376,26 @@ class TokoController extends Controller
 
     public function pengaturan()
     {
-        return Inertia::render('Toko/Pengaturan', ['s' => Toko::atur()]);
+        return Inertia::render('Toko/Pengaturan', [
+            's' => Toko::atur(),
+            'cabangs' => array_map(fn ($b) => ['id' => $b->id, 'name' => $b->name, 'rekening' => Toko::rekening($b->id) ?? Toko::REKENING],
+                DB::select("SELECT id, name FROM branches WHERE kind = 'outlet' AND is_active = 1 ORDER BY name")),
+        ]);
     }
 
     public function pengaturanSimpan(Request $request)
     {
         $d = $request->validate([
-            'expire_hours' => 'required|integer|min:1|max:72', 'bank' => 'required|string|max:60', 'account_no' => 'required|string|max:40',
-            'account_name' => 'required|string|max:100', 'wa_cs' => 'nullable|string|max:20',
-        ]);
+            'expire_hours' => 'required|integer|min:1|max:72', 'wa_cs' => 'nullable|string|max:20',
+            'wa_admin' => ['required', 'string', 'max:20', fn ($a, $v, $gagal) => Phone::normalize($v) ?: $gagal('Nomor WhatsApp admin tidak valid.')],
+            // per cabang: semua kolom kosong (belum menerima pesanan online) atau ketiganya terisi
+            'rekening' => 'present|array', 'rekening.*.id' => ['required', 'integer', Rule::exists('branches', 'id')->where('kind', 'outlet')],
+            'rekening.*.bank' => 'nullable|string|max:60|required_with:rekening.*.account_no,rekening.*.account_name',
+            'rekening.*.account_no' => 'nullable|string|max:40|required_with:rekening.*.bank,rekening.*.account_name',
+            'rekening.*.account_name' => 'nullable|string|max:100|required_with:rekening.*.bank,rekening.*.account_no',
+        ], ['rekening.*.*.required_with' => 'Wajib diisi.']);
+        $d['rekening'] = collect($d['rekening'])->filter(fn ($r) => $r['account_no'] ?? null)->mapWithKeys(fn ($r) => [$r['id'] => array_intersect_key($r, Toko::REKENING)])->all();
+        $d = [...Toko::atur(), ...$d];
         Setting::put('toko', $d);
         Audit::catat($request->user()->id, 'toko.pengaturan', 'settings', null, null, $d);
 
