@@ -1,3 +1,4 @@
+import { BankLogo } from '@/Components/Brand';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import { num, rp, tgl, tglLokal } from '@/lib/format';
@@ -100,7 +101,7 @@ export default function Pesanan({ o, items, kode, memberId, toko, sekarang, toke
                                 <p className="mt-3 text-[13px] text-warn">{sisa > 0 ? `Sebelum ${tgl(o.expires_at)}, sisa ${jam}:${String(menit).padStart(2, '0')}:${String(detik).padStart(2, '0')}` : 'Batas bayar terlewat'}</p>
                                 <div className="mt-6 flex items-center justify-between gap-3 border-t border-garis pt-4">
                                     <div className="min-w-0">
-                                        <p className="text-[13px] text-mute">{toko.bank || '-'}, a.n. {toko.account_name || '-'}</p>
+                                        <p className="flex items-center gap-2 text-[13px] text-mute"><BankLogo bank={toko.bank || ''} />a.n. {toko.account_name || '-'}</p>
                                         <p className="text-[20px] font-semibold tabular-nums">{toko.account_no || '-'}</p>
                                     </div>
                                     {toko.account_no && <Salin teks={toko.account_no} bentuk="pil" />}

@@ -1,3 +1,4 @@
+import { BankLogo } from '@/Components/Brand';
 import { Head, router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import { Tabs } from '@/Components/Filter';
@@ -38,7 +39,7 @@ export default function Pencairan({ payouts, status, counts }: Props) {
                                 <td className="px-4 py-3 text-[#8C8C8C]">{(payouts.page - 1) * payouts.per + i + 1}</td>
                                 <td className="px-4 py-3"><div className="font-semibold">{p.name}</div><div className="text-[12px] text-[#8C8C8C]">{p.code} &middot; {hpTampil(p.phone)}</div></td>
                                 <td className="whitespace-nowrap px-4 py-3 font-semibold">{rp(p.amount)}</td>
-                                <td className="px-4 py-3"><div className="font-semibold">{p.bank_name} {p.account_number}</div><div className="text-[12px] text-[#8C8C8C]">a/n {p.account_name}</div></td>
+                                <td className="px-4 py-3"><div className="flex items-center gap-2 font-semibold"><BankLogo bank={p.bank_name} />{p.account_number}</div><div className="text-[12px] text-[#8C8C8C]">a/n {p.account_name}</div></td>
                                 <td className="px-4 py-3"><Badge tone={NADA[p.status].tone}>{NADA[p.status].label}</Badge>
                                     {p.decision_note && <div className="mt-1 max-w-[220px] text-[12px] text-[#8C8C8C]">{p.decision_note}</div>}
                                     {p.reference && <div className="mt-1 max-w-[220px] text-[12px] text-[#8C8C8C]">Ref: {p.reference}</div>}</td>

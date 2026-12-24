@@ -1,3 +1,4 @@
+import { InstagramLogo } from '@phosphor-icons/react';
 import { Head } from '@inertiajs/react';
 import HubungiCs from './HubungiCs';
 import EtalaseLayout from './Layout';
@@ -104,7 +105,7 @@ function Kontak({ cabangs }: { cabangs: Cabang[] }) {
             <dl className="mt-8 grid gap-6 sm:grid-cols-3">
                 <div><dt className="text-[14px] text-mute">WhatsApp</dt><dd className="mt-1"><HubungiCs teks="Halo Kimaya, saya mau tanya tentang pesanan voucher" className={tautan}>Hubungi CS cabang</HubungiCs></dd></div>
                 <div><dt className="text-[14px] text-mute">Email</dt><dd className="mt-1"><a href={`mailto:${EMAIL}`} className={tautan}>{EMAIL}</a></dd></div>
-                <div><dt className="text-[14px] text-mute">Instagram</dt><dd className="mt-1"><a href="https://www.instagram.com/kimaya_experience/" target="_blank" rel="noreferrer" className={tautan}>@kimaya_experience</a></dd></div>
+                <div><dt className="text-[14px] text-mute">Instagram</dt><dd className="mt-1"><a href="https://www.instagram.com/kimaya_experience/" target="_blank" rel="noreferrer" className={tautan}><InstagramLogo size={18} className="mr-1.5 inline align-[-3px]" aria-hidden />@kimaya_experience</a></dd></div>
             </dl>
 
             {cabangs.length > 0 && (

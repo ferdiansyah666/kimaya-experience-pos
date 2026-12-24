@@ -1,3 +1,4 @@
+import { GoogleG } from '@/Components/Brand';
 import HubungiCs from '../HubungiCs';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { CaretRight, Headset, Receipt, SignOut, Users } from '@phosphor-icons/react';
@@ -43,7 +44,7 @@ export default function Profil(props: Props) {
                         <h2 className="text-[16px] font-semibold">Cara masuk</h2>
                         <div className="mt-3 flex flex-wrap gap-2">
                             <Chip nada={profil.sandi ? 'ok' : 'abu'}>Email / HP + sandi</Chip>
-                            {profil.google && <Chip nada="ok">Google</Chip>}
+                            {profil.google && <Chip nada="ok"><GoogleG className="mr-1 inline size-3.5 align-[-2px]" />Google</Chip>}
                         </div>
                     </Kartu>
 

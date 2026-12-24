@@ -1,3 +1,4 @@
+import { BankLogo } from '@/Components/Brand';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { Check, Wallet } from '@phosphor-icons/react';
 import { Field, inputCls } from '@/Components/ui';
@@ -48,6 +49,7 @@ export default function CirclePencairan(props: Props) {
                     <h2 className="text-[16px] font-semibold">Rekening tujuan</h2>
                     <Field label="Bank" error={err.bank_name}><input className={inputCls} list="bank-umum" value={f.data.bank_name} onChange={(e) => f.setData('bank_name', e.target.value)} autoComplete="off" /></Field>
                     <datalist id="bank-umum">{BANK.map((b) => <option key={b} value={b} />)}</datalist>
+                    {f.data.bank_name && <BankLogo bank={f.data.bank_name} />}
                     <Field label="Nomor rekening" error={err.account_number}><input className={inputCls} inputMode="numeric" placeholder="1234567890" value={f.data.account_number} onChange={(e) => f.setData('account_number', e.target.value)} autoComplete="off" /></Field>
                     <Field label="Nama pemilik rekening" error={err.account_name}><input className={inputCls} placeholder="Sesuai buku tabungan" value={f.data.account_name} onChange={(e) => f.setData('account_name', e.target.value)} autoComplete="off" /></Field>
                     {err.payout && <div role="alert" className="rounded-xl bg-bad-tint px-4 py-2 text-[13px] text-bad">{err.payout}</div>}
@@ -67,7 +69,7 @@ export default function CirclePencairan(props: Props) {
                                     <IkonTile ukuran={40}><Wallet size={20} /></IkonTile>
                                     <div className="min-w-0 flex-1">
                                         <p className="text-[15px] font-semibold">{rp(r.amount)}</p>
-                                        <p className="text-[12px] text-mute">{tglSaja(r.requested_at)} | {r.bank_name} ****{r.norek}</p>
+                                        <p className="text-[12px] text-mute">{tglSaja(r.requested_at)} | <BankLogo bank={r.bank_name} /> ****{r.norek}</p>
                                         {r.decision_note && <p className="mt-1 text-[13px] text-bad">Alasan: {r.decision_note}</p>}
                                         {r.reference && <p className="mt-1 text-[12px] text-mute">Referensi transfer: {r.reference}</p>}
                                     </div>

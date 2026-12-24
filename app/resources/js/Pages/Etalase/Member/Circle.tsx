@@ -1,3 +1,4 @@
+import { SOSMED } from '@/Components/Brand';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { ArrowDown, ArrowUp, Check, Clock, WhatsappLogo, Wallet } from '@phosphor-icons/react';
 import { Field, inputCls } from '@/Components/ui';
@@ -56,8 +57,8 @@ export default function Circle(props: Props) {
                         <form onSubmit={ajukan} className="mt-7 space-y-3 border-t border-garis pt-6">
                             <p className="text-[14px] font-semibold">Akun sosial media kamu</p>
                             <p className="text-[13px] text-mute">Isi username seperti di halaman profil, contoh: sari.kimaya (bukan nama tampilan, tanpa spasi).</p>
-                            {([['instagram', 'Username Instagram'], ['tiktok', 'Username TikTok'], ['threads', 'Username Threads']] as const).map(([k, label]) => (
-                                <Field key={k} label={label} error={f.errors[k]}><input className={inputCls} required autoCapitalize="none" autoComplete="off" placeholder="username" value={f.data[k]} onChange={(e) => f.setData(k, e.target.value)} /></Field>
+                            {SOSMED.map(({ k, label, Ikon }) => (
+                                <Field key={k} label={`Username ${label}`} error={f.errors[k]}><div className="relative"><Ikon size={20} className="absolute left-3.5 top-3 text-mute" aria-hidden /><input className={`${inputCls} pl-11`} required autoCapitalize="none" autoComplete="off" placeholder="username" value={f.data[k]} onChange={(e) => f.setData(k, e.target.value)} /></div></Field>
                             ))}
                             <button disabled={f.processing} className={`${tombol} mt-2 disabled:opacity-60`}>{anggota ? 'Ajukan lagi' : 'Ajukan jadi anggota KOL'}</button>
                         </form>
