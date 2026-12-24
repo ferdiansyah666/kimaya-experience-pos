@@ -82,7 +82,7 @@ class MemberCircleTest extends TestCase
     {
         $this->masuk();
         $this->get('/home/member')->assertInertia(fn (Assert $p) => $p->where('pembuka', true)
-            ->where('magic', ['harga' => 100000, 'diskon' => 15, 'ultah' => false, 'poin' => true]));   // belum member: isi popup Join Member
+            ->where('magic', ['harga' => 100000, 'diskon' => 15, 'ultah' => false, 'poin' => true])->has('ultah.treatment'));   // belum member: isi popup Join Member dan banner ulang tahun
         $this->post('/home/member/pembuka')->assertRedirect();
         $this->get('/home/member')->assertInertia(fn (Assert $p) => $p->where('pembuka', false));
     }

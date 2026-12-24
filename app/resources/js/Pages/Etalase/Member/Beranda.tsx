@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { WaIcon } from '@/Components/Brand';
 import { Modal } from '@/Components/ui';
 import { Head, Link, router } from '@inertiajs/react';
-import { Cake, CaretRight, Receipt } from '@phosphor-icons/react';
+import { CaretRight, Receipt } from '@phosphor-icons/react';
 import Qr from '@/Components/Qr';
 import { num, rp, tglLokal, tglSaja } from '@/lib/format';
 import HubungiCs from '../HubungiCs';
@@ -20,7 +20,7 @@ type Props = Dasar & {
     magic: { harga: number; diskon: number; ultah: boolean; poin: boolean } | null;
     riwayatPoin: { type: string; points: number; note: string | null; created_at: string }[];
     voucher: Voucher[];
-    ultah: { berlaku: boolean; sampai: string | null; treatment: { cabang: string; nama: string }[]; diklaim: boolean; adaTanggalLahir: boolean } | null;
+    ultah: { berlaku: boolean; sampai: string | null; treatment: { cabang: string; nama: string }[]; outlet: number; diklaim: boolean; adaTanggalLahir: boolean };
     pesanan: { order_no: string; status: string; payable_total: number; token: string; created_at: string }[];
 };
 
@@ -36,6 +36,7 @@ export default function Beranda(props: Props) {
     const base = useBase();
     const [qr, setQr] = useState(false);
     const [join, setJoin] = useState(false);
+    const [kado, setKado] = useState(false);
     const aktif = voucher.filter((v) => v.state === 'aktif');
 
     // Kartu paling atas: bagian coklat berisi poin, strip putih di bawahnya berisi Member ID dan QR (diketuk membuka popup). Belum member: ajakan singkat, tombolnya membuka popup benefit.
@@ -66,10 +67,43 @@ export default function Beranda(props: Props) {
         </section>
     );
 
+    // Banner ulang tahun: tepat di bawah kartu member saat berlaku, atau sebagai ajakan bagi yang belum member; selain itu di bawah voucher.
+    // Belum member dan tidak ada cabang yang mengatur hadiahnya: tidak ditampilkan.
+    const ajakan = !c.memberId;
+    const ultahAktif = ajakan || (ultah.berlaku && !ultah.diklaim);
+    const ulangTahun = (!ajakan || ultah.treatment.length > 0) && (
+        <button type="button" onClick={() => setKado(true)} className="relative mt-4 flex min-h-[132px] w-full flex-col overflow-hidden rounded-[20px] bg-[linear-gradient(105deg,#F3E4D2_20%,#DDBB97)] p-5 text-left text-pri-dk lg:min-h-[150px] lg:px-8 lg:py-6">
+            <img src="/images/3d/kado.webp" alt="" className="absolute -right-1 top-1/2 w-[112px] max-w-none -translate-y-1/2 lg:right-10 lg:w-[124px]" />
+            <span className="relative mb-4 block w-[64%] text-[18px] font-semibold leading-[1.3] lg:text-[24px]">{ultahAktif ? 'Ada treatment gratis untuk ulang tahunmu' : 'Benefit ulang tahun'}</span>
+            <span className="relative mt-auto inline-flex h-9 items-center self-start rounded-full bg-pri-dk px-4 text-[13px] font-semibold text-white">{ultahAktif ? 'Lihat hadiah' : 'Lihat detail'}</span>
+        </button>
+    );
+    const atas = <div>{kartu}{ultahAktif && ulangTahun}</div>;
+
     return (
         <Rangka aktif="beranda" dasar={props}>
             <Head title="Member" />
             {props.pembuka && <Pembuka />}
+            {kado && (
+                <Modal title="Benefit ulang tahun" onClose={() => setKado(false)}>
+                    <p className="text-[15px] leading-relaxed text-ink2">
+                        {ajakan ? <><b className="text-ink">Berlaku untuk member Kimaya Experience.</b> Jadi member dan dapatkan treatment gratis di ulang tahunmu.</>
+                            : !ultah.adaTanggalLahir ? 'Tanggal lahirmu belum tercatat. Hubungi CS untuk melengkapinya.'
+                            : ultah.diklaim ? 'Benefit ulang tahun tahun ini sudah kamu pakai. Sampai jumpa di ulang tahun berikutnya.'
+                                : ultah.berlaku && ultah.sampai ? <>Treatment gratis ulang tahun bisa kamu pakai sampai <b className="text-ink">{tglLokal(ultah.sampai, true)}</b>. Sebutkan ke kasir saat datang.</>
+                                    : 'Benefit aktif di bulan ulang tahunmu.'}
+                    </p>
+                    {ultah.treatment.length > 0 && (
+                        <ul className="mt-4 divide-y divide-garis border-t border-garis">
+                            {[...new Set(ultah.treatment.map((t) => t.nama))].map((nama) => {
+                                const cabang = ultah.treatment.filter((t) => t.nama === nama).map((t) => t.cabang);
+                                return <li key={nama} className="py-3"><div className="text-[15px] font-semibold">{nama}</div><div className="mt-0.5 text-[13px] leading-relaxed text-ink2">{cabang.length >= ultah.outlet ? 'Berlaku di semua cabang Kimaya' : `Berlaku di ${cabang.join(', ')}`}</div></li>;
+                            })}
+                        </ul>
+                    )}
+                    {ajakan && <button type="button" onClick={() => { setKado(false); setJoin(true); }} className="mt-4 flex h-12 w-full items-center justify-center rounded-full bg-pri text-[15px] font-semibold text-white">Join Member</button>}
+                </Modal>
+            )}
             {join && magic && (
                 <Modal title="Benefit Magic Card" sub={magic.harga > 0 ? `Cukup ${rp(magic.harga).replace('Rp ', 'Rp')} untuk jadi member.` : undefined} onClose={() => setJoin(false)}>
                     <ul className="space-y-4">
@@ -95,13 +129,13 @@ export default function Beranda(props: Props) {
                     </div>
                 </Modal>
             )}
-            {props.katalog && <div className="mb-7 lg:hidden"><BerandaHp nama={c.name} kartu={kartu} {...props.katalog} /></div>}
+            {props.katalog && <div className="mb-7 lg:hidden"><BerandaHp nama={c.name} kartu={atas} {...props.katalog} /></div>}
             <div className={`mb-5 lg:mb-6 ${props.katalog ? 'hidden lg:block' : ''}`}>
                 <div className="text-[13px] text-mute">Selamat datang kembali</div>
                 <h1 className="text-[24px] font-semibold leading-tight lg:text-[28px]">{c.name}</h1>
             </div>
 
-            <div className={props.katalog ? 'hidden lg:block' : ''}>{kartu}</div>
+            <div className={props.katalog ? 'hidden lg:block' : ''}>{atas}</div>
 
             {/* Voucher aktif */}
             <div className="mb-3 mt-7 flex items-center justify-between">
@@ -114,21 +148,7 @@ export default function Beranda(props: Props) {
                     {aktif.slice(0, 3).map((v) => <TiketSaya key={v.code} v={v} onClick={() => router.visit(`${base}/member/voucher#${v.code}`)} />)}
                 </div>}
 
-            {ultah && (
-                <Kartu className="mt-5 flex gap-4 p-5">
-                    <IkonTile className="bg-krem text-pri-dk"><Cake size={24} /></IkonTile>
-                    <div className="min-w-0">
-                        <div className="text-[16px] font-semibold">Benefit ulang tahun</div>
-                        <div className="mt-1 text-[13px] leading-relaxed text-ink2">
-                            {!ultah.adaTanggalLahir ? 'Tanggal lahir Anda belum tercatat. Hubungi CS untuk melengkapinya.'
-                                : ultah.diklaim ? 'Benefit ulang tahun tahun ini sudah Anda pakai. Sampai jumpa di ulang tahun berikutnya.'
-                                    : ultah.berlaku && ultah.sampai ? <>Treatment gratis ulang tahun bisa Anda pakai sampai <b>{tglLokal(ultah.sampai, true)}</b>. Sebutkan ke kasir saat datang.</>
-                                        : 'Benefit aktif di bulan ulang tahun Anda.'}
-                        </div>
-                        {ultah.treatment.length > 0 && <ul className="mt-2 space-y-0.5 text-[13px] text-mute">{ultah.treatment.map((t) => <li key={t.cabang}>{t.cabang}: {t.nama}</li>)}</ul>}
-                    </div>
-                </Kartu>
-            )}
+            {!ultahAktif && ulangTahun}
 
             <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2 lg:gap-5">
                 <Kartu className="p-5">

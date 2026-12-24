@@ -198,7 +198,7 @@ class MemberController extends Controller
             'magic' => $member ? null : ['harga' => (int) ($m = Setting::get('membership'))['price'], 'diskon' => (int) $m['discount_percent'], 'ultah' => (bool) $m['birthday_variants'], 'poin' => (bool) Setting::get('poin')['enabled']],
             'riwayatPoin' => $member ? DB::select('SELECT type, points, note, created_at FROM point_ledger WHERE customer_id = ? ORDER BY id DESC LIMIT 50', [$c->id]) : [],
             'voucher' => $this->daftarVoucher($c, 50),
-            'ultah' => $member ? $this->ultah($c) : null,
+            'ultah' => $this->ultah($c),   // belum member juga dapat: bannernya tampil sebagai ajakan
             // pesanan online: lewat customer (setelah Magic Card aktif) atau nomor HP pembeli; tombol faktur memakai token pesanan
             'pesanan' => DB::select('SELECT order_no, status, payable_total, token, created_at FROM shop_orders WHERE customer_id = ? OR buyer_phone = ? ORDER BY id DESC LIMIT 20', [$c->id, $c->phone]),
         ]);
@@ -300,10 +300,11 @@ class MemberController extends Controller
         $j = Member::jendela($c->birth_date);
         $pilihan = Setting::get('membership')['birthday_variants'];
         $treatment = $pilihan ? DB::select("SELECT b.name AS cabang, CONCAT(s.name, ' ', v.duration_min, '\"') AS nama FROM service_variants v JOIN services s ON s.id = v.service_id JOIN branches b ON b.id = s.branch_id
-            WHERE v.id IN (".implode(',', array_fill(0, count($pilihan), '?')).') AND v.is_active = 1 ORDER BY b.name', array_values($pilihan)) : [];
+            WHERE v.id IN (".implode(',', array_fill(0, count($pilihan), '?')).') AND v.is_active = 1 AND b.is_active = 1 ORDER BY b.name', array_values($pilihan)) : [];
 
         return [
             'berlaku' => $j !== null, 'sampai' => $j['until'] ?? null, 'treatment' => $treatment,
+            'outlet' => (int) DB::selectOne("SELECT COUNT(*) AS n FROM branches WHERE is_active = 1 AND kind = 'outlet'")->n,   // pembanding untuk tulisan "Semua cabang"
             'diklaim' => $j !== null && DB::table('birthday_claims')->where(['customer_id' => $c->id, 'year' => $j['year']])->exists(),
             'adaTanggalLahir' => $c->birth_date !== null,
         ];

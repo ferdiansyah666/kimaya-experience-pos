@@ -21,7 +21,7 @@ export default function HubungiCs({ teks, cabang, className, label, children }: 
             {buka && (
                 <Modal title="Hubungi CS" sub="Pilih cabang yang ingin dihubungi lewat WhatsApp." onClose={() => setBuka(false)}>
                     <ul className="max-h-[60vh] divide-y divide-garis overflow-y-auto text-left">
-                        {cs.map((c) => <li key={c.nama}><a href={waUrl(c.wa, teks)} target="_blank" rel="noreferrer" onClick={() => setBuka(false)} className="flex min-h-[52px] items-center justify-between gap-4 text-[15px] font-medium text-ink hover:text-pri">{c.nama}<span className="text-[13px] font-normal text-mute">+{c.wa}</span></a></li>)}
+                        {cs.map((c) => <li key={c.nama}><a href={waUrl(c.wa, teks)} target="_blank" rel="noreferrer" onClick={() => setBuka(false)} className="flex min-h-[52px] items-center text-[15px] font-medium text-ink hover:text-pri">{c.nama}</a></li>)}
                     </ul>
                 </Modal>
             )}
