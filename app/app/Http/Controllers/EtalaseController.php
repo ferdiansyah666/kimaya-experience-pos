@@ -241,7 +241,7 @@ class EtalaseController extends Controller
         $k = $kode ? DB::selectOne("SELECT code, expires_on, recipient_name FROM voucher_codes WHERE code = ? AND template_id = ? AND status <> 'cancelled'", [$kode, $t->id]) : null;
 
         return Inertia::render('Etalase/Klaim', [
-            't' => ['slug' => $slug, 'name' => $t->name, 'description' => $t->description, 'isi' => Voucher::isiTeks($t), 'rincian' => Voucher::rincian($t),
+            't' => ['slug' => $slug, 'name' => $t->name, 'image' => $t->image, 'description' => $t->description, 'isi' => Voucher::isiTeks($t), 'rincian' => Voucher::rincian($t),
                 'masa' => $t->validity_mode === 'date' ? 'Berlaku sampai '.Voucher::tgl($t->valid_until) : "Berlaku {$t->validity_days} hari sejak ".(['link' => 'diklaim', 'sold' => 'dibayar'][$t->is_compliment ? '' : $t->kind] ?? 'diterbitkan').($t->valid_max ? ', paling lambat '.Voucher::tgl($t->valid_max) : ''),
                 'harga' => $t->kind === 'sold' && $t->type !== 'gift' && ! $t->is_compliment ? $t->sell_price : null, 'normal_price' => $t->normal_price,
                 'sampai' => $link ? Voucher::tgl($t->sale_end_date) : null],
@@ -347,7 +347,7 @@ class EtalaseController extends Controller
             'o' => collect((array) $o)->except(['sale_id', 'customer_id', 'id'])->all(),
             'items' => DB::select('SELECT i.item_name, i.qty, i.price, i.discount, i.kind, t.image FROM shop_order_items i LEFT JOIN voucher_templates t ON t.id = i.voucher_template_id WHERE i.order_id = ? ORDER BY i.id', [$o->id]),
             // kode voucher hanya tampil di halaman bertoken ini, setelah pesanan selesai
-            'kode' => $selesai && $o->sale_id ? DB::select("SELECT code, name, expires_on FROM voucher_codes WHERE sale_id = ? AND status <> 'cancelled' ORDER BY id", [$o->sale_id]) : [],
+            'kode' => $selesai && $o->sale_id ? DB::select("SELECT c.code, c.name, c.expires_on, t.image FROM voucher_codes c LEFT JOIN voucher_templates t ON t.id = c.template_id WHERE c.sale_id = ? AND c.status <> 'cancelled' ORDER BY c.id", [$o->sale_id]) : [],
             'memberId' => $selesai && $o->customer_id ? DB::table('customers')->where('id', $o->customer_id)->value('member_id') : null,
             'toko' => Toko::atur(),
             'sekarang' => now()->toDateTimeString(), 'token' => $token,

@@ -1,5 +1,6 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
+import NotifStaf from '@/Components/NotifStaf';
 import UlangTahunPopup from '@/Components/UlangTahunPopup';
 import { icons } from '@/lib/icons';
 import type { SharedProps } from '@/types';
@@ -51,6 +52,7 @@ export default function AppLayout({ title, subtitle, action, back, children }: {
                     {menu.filter((m) => m.key !== 'toko').map(itemMenu)}
                 </nav>
                 {menu.some((m) => m.key === 'toko') && <div className={`mt-2 flex shrink-0 flex-col gap-0.5 border-t border-[#EEE] pt-2 ${lebar ? '' : 'items-center'}`}>{menu.filter((m) => m.key === 'toko').map(itemMenu)}</div>}
+                {menu.some((m) => m.key === 'toko') && <NotifStaf lebar={lebar} />}
                 <button onClick={() => router.post('/keluar')} title="Keluar" className={`mt-2 flex shrink-0 items-center gap-3 text-[#8C8C8C] hover:text-pri ${lebar ? 'px-1' : ''}`}>
                     <span className="grid size-11 shrink-0 place-items-center rounded-full bg-pri text-[15px] font-semibold text-white">{initials}</span>
                     {lebar && <span className="min-w-0 text-left text-[13px] leading-tight"><span className="block truncate font-medium text-[#2B2B2B]">{user.name}</span>{ROLE_LABEL[user.role]} &middot; Keluar</span>}

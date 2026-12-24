@@ -25,6 +25,7 @@ use App\Http\Controllers\KomisiController;
 use App\Http\Controllers\MemberCircleController;
 use App\Http\Controllers\MemberController;
 use App\Http\Controllers\MootaController;
+use App\Http\Controllers\NotifController;
 use App\Http\Controllers\ProdukController;
 use App\Http\Controllers\SettlementController;
 use App\Http\Controllers\TokoController;
@@ -278,6 +279,7 @@ Route::middleware('auth')->group(function () {
     // ---- Toko Online: CS mengelola pesanan dan produk cabangnya sendiri, Admin semua cabang. Kupon, pengaturan toko, dan mutasi bank hanya Admin (toko_admin)
     Route::middleware(['akses:toko', TokoAktif::class])->prefix('toko')->group(function () {
         Route::redirect('/', '/toko/pesanan');
+        Route::get('notif', [NotifController::class, 'cek'])->middleware('throttle:60,1');   // dicek berkala dari layout staf
         Route::get('pesanan', [TokoController::class, 'pesanan']);
         Route::get('pesanan/{id}', [TokoController::class, 'pesananShow'])->whereNumber('id');
         Route::get('pesanan/{id}/bukti', [TokoController::class, 'bukti'])->whereNumber('id');

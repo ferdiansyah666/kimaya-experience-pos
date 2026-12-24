@@ -10,11 +10,11 @@ export type Dasar = { c: { name: string; phone: string | null; memberId: string 
 
 const MENU: { key: Aktif; label: string; path: string; Ikon: typeof House }[] = [
     { key: 'beranda', label: 'Beranda', path: '/member', Ikon: House },
+    { key: 'circle', label: 'Kimaya KOL', path: '/member/circle', Ikon: Users },
     { key: 'katalog', label: 'Beli voucher', path: '/member/katalog', Ikon: Handbag },
     { key: 'voucher', label: 'Voucher saya', path: '/member/voucher', Ikon: Ticket },
     { key: 'poin', label: 'Riwayat poin', path: '/member/poin', Ikon: Star },
     { key: 'pesanan', label: 'Pesanan', path: '/member/pesanan', Ikon: Receipt },
-    { key: 'circle', label: 'Kimaya KOL', path: '/member/circle', Ikon: Users },
     { key: 'profil', label: 'Profil', path: '/member/profil', Ikon: User },
 ];
 

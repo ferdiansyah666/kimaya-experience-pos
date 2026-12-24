@@ -54,12 +54,10 @@ select:not([multiple]):not(.appearance-none):not(:disabled) {
 /* Dropdown terkunci (mis. cabang CS yang hanya punya satu): tanpa panah, karena memang tidak bisa dipilih. */
 select:disabled { appearance: none; cursor: default; }
 
-/* Takik setengah lingkaran pada kupon voucher (Pages/Etalase/KartuVoucher). Bingkai memegang garis tepi dan fokus karena mask memotong keduanya. */
-.kupon-a, .kupon-b, .kupon-kecil { mask: radial-gradient(circle var(--r) at 0 var(--y), #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle var(--r) at 100% var(--y), #0000 98%, #000) right / 51% 100% no-repeat; }
+/* .kupon-a/.kupon-b = nota pesanan (takik samping), .tiket = semua voucher (takik atas dan bawah, Pages/Etalase/KartuVoucher). Bingkai memegang garis tepi dan fokus karena mask memotong keduanya. */
+.kupon-a, .kupon-b { mask: radial-gradient(circle var(--r) at 0 var(--y), #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle var(--r) at 100% var(--y), #0000 98%, #000) right / 51% 100% no-repeat; }
 .kupon-a { --r: 13px; --y: 100%; border-radius: 20px 20px 0 0; }
 .kupon-b { --r: 13px; --y: 0%; border-radius: 0 0 20px 20px; }
-.kupon-kecil { --r: 11px; --y: 50%; border-radius: 16px; }
-.kupon-kecil:focus-visible { outline: none; }
 .tiket { --lubang: #0000 11px, #000 11.5px; border-radius: 18px; overflow: hidden; mask: radial-gradient(circle at 68% 0, var(--lubang)) top / 100% 51% no-repeat, radial-gradient(circle at 68% 100%, var(--lubang)) bottom / 100% 51% no-repeat; }
 .kupon-bingkai { filter: drop-shadow(0 0 1px rgb(20 20 20 / .3)); }
 .kupon-bingkai:has(:focus-visible) { outline: 3px solid var(--color-pri); outline-offset: 3px; border-radius: 16px; }
@@ -68,3 +66,12 @@ select:disabled { appearance: none; cursor: default; }
 @keyframes toast-masuk { from { transform: translateX(110%); opacity: 0; } }
 .toast-masuk { animation: toast-masuk .25s ease-out; }
 @media (prefers-reduced-motion: reduce) { .toast-masuk { animation: none; } }
+
+/* Animasi loading (Components/Memuat dan app.blade.php): logo Kimaya di dalam cincin berputar. Baru tampil setelah 150ms, jadi halaman yang cepat tidak berkedip. */
+.muat { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: rgb(255 255 255 / .6); pointer-events: none; animation: muat-tampil .2s .15s both; }
+.muat > * { grid-area: 1 / 1; }
+.muat img { width: 48px; height: 48px; }
+.muat::after { content: ''; grid-area: 1 / 1; width: 76px; height: 76px; border-radius: 50%; border: 3px solid color-mix(in srgb, var(--color-pri) 18%, transparent); border-top-color: var(--color-pri); animation: muat-putar .8s linear infinite; }
+@keyframes muat-tampil { from { opacity: 0; } }
+@keyframes muat-putar { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .muat::after { animation-duration: 3s; } }

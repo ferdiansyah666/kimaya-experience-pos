@@ -161,7 +161,7 @@ class MemberController extends Controller
     {
         $hari = Member::hariIni()->toDateString();
         $segera = Member::hariIni()->addDays(self::SEGERA_HARI)->toDateString();
-        $rows = DB::select("SELECT code, name, expires_on, status, terms, balance, uses_left FROM voucher_codes WHERE (customer_id = ? OR recipient_phone = ?) AND status <> 'cancelled'
+        $rows = DB::select("SELECT code, name, expires_on, status, terms, balance, uses_left, (SELECT t.image FROM voucher_templates t WHERE t.id = voucher_codes.template_id) AS image FROM voucher_codes WHERE (customer_id = ? OR recipient_phone = ?) AND status <> 'cancelled'
             ORDER BY (status = 'active' AND expires_on >= ?) DESC, expires_on DESC LIMIT ".$batas, [$c->id, $c->phone, $hari]);
         $terms = array_map(fn ($v) => json_decode($v->terms, true) ?: [], $rows);
         $ids = array_values(array_unique(array_merge(...array_map(fn ($t) => $t['branch_ids'] ?? [], $terms) ?: [[]])));
@@ -171,7 +171,7 @@ class MemberController extends Controller
             $state = $v->status === 'used' ? 'dipakai' : ($v->expires_on < $hari ? 'kedaluwarsa' : 'aktif');
 
             return [
-                'code' => $v->code, 'name' => $v->name, 'expires_on' => $v->expires_on, 'status' => $v->status, 'state' => $state,
+                'code' => $v->code, 'name' => $v->name, 'image' => $v->image, 'expires_on' => $v->expires_on, 'status' => $v->status, 'state' => $state,
                 'segera' => $state === 'aktif' && $v->expires_on <= $segera,
                 'cabang' => ! empty($t['branch_ids']) ? array_values(array_map(fn ($i) => $cabang[$i] ?? '', $t['branch_ids'])) : null,
                 'jenis' => $t['type'] ?? null, 'nilai' => $t['value'] ?? null, 'compliment' => ! empty($t['compliment']),

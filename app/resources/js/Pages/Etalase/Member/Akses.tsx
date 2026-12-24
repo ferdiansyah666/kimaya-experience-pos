@@ -52,7 +52,7 @@ export default function Akses({ mode, google, tamu }: Props) {
                 <div className="grid overflow-hidden rounded-[32px] lg:min-h-[640px] lg:grid-cols-2 lg:bg-white">
                     {/* Foto + manfaat: banner di mobile, panel kiri di desktop */}
                     <div className="relative h-[200px] overflow-hidden rounded-[28px] lg:h-auto lg:rounded-none">
-                        <img src="/images/Hero_Image_Kimaya.webp" alt="" className="absolute inset-0 size-full object-cover object-[50%_60%]" />
+                        <img src="/images/treatment/divine.webp" alt="" className="absolute inset-0 size-full object-cover object-[50%_45%]" />
                         <div className="absolute inset-0 bg-gradient-to-t from-pri-dk via-pri-dk/55 to-pri-dk/10" />
                         <div className="absolute inset-x-0 bottom-0 p-6 text-white lg:p-10">
                             <div className="text-[12px] font-medium tracking-[0.12em] text-krem">MEMBER AREA</div>

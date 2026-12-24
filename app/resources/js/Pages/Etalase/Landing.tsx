@@ -6,7 +6,7 @@ import { FormBooking, type DataBooking } from './Booking';
 import { useBase, useKatalog } from './Layout';
 
 // Bagian di atas (Hero) dan di bawah (Bawah) katalog pada halaman publik, sesuai Hi-Fi docs/member-app/hifi/landing.html.
-const FOTO = '/images/Hero_Image_Kimaya.webp';
+const FOTO = '/images/treatment';
 const JUDUL = 'text-[26px] font-semibold leading-tight text-balance lg:text-[32px]';
 const KREM = 'inline-flex h-12 items-center justify-center gap-2 rounded-full bg-krem px-6 text-[15px] font-semibold text-pri-dk transition hover:brightness-105';
 
@@ -28,7 +28,7 @@ export function Hero() {
     return (
         <div className="mx-auto max-w-[1200px] px-5 pt-4">
             <section className="relative isolate flex min-h-[480px] items-end overflow-hidden rounded-[32px] bg-pri-dk text-white lg:min-h-[600px]">
-                <img src={FOTO} alt="" fetchPriority="high" className="absolute inset-0 -z-20 size-full object-cover object-[50%_38%]" />
+                <img src={`${FOTO}/hero.webp`} alt="" fetchPriority="high" className="absolute inset-0 -z-20 size-full object-cover object-[50%_55%]" />
                 <span aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-r from-pri-dk/90 via-pri-dk/70 to-pri-dk/20" />
                 <div className="flex max-w-[640px] flex-col gap-5 p-6 lg:p-16">
                     <h1 className="text-[38px] font-bold leading-[1.08] tracking-[-0.02em] text-balance lg:text-[58px]">Voucher treatment Kimaya, cukup transfer.</h1>
@@ -59,7 +59,7 @@ export function Bawah({ booking }: { booking: DataBooking }) {
                         <h2 className={JUDUL}>Mau langsung atur jadwal?</h2>
                         <p className="mt-4 max-w-[56ch] leading-relaxed text-ink2 lg:text-[17px]">Isi permintaan jadwal, lalu kirim ke WhatsApp cabang. CS akan membalas untuk memastikan slot yang tersedia.</p>
                         <p className="mt-4 flex gap-3 rounded-2xl bg-warn-tint p-4 text-[14px] text-warn"><Clock size={20} className="mt-0.5 shrink-0" />Ini permintaan jadwal, belum booking pasti. Booking baru terjamin setelah CS membalas dan menyetujui.</p>
-                        <div className="relative mt-6 h-[220px] overflow-hidden rounded-3xl lg:h-auto lg:flex-1"><img src={FOTO} alt="Ruang treatment Kimaya" loading="lazy" className="absolute inset-0 size-full object-cover object-[50%_80%]" /></div>
+                        <div className="relative mt-6 h-[220px] overflow-hidden rounded-3xl lg:h-auto lg:flex-1"><img src={`${FOTO}/rambut.webp`} alt="Hair treatment di Kimaya" loading="lazy" className="absolute inset-0 size-full object-cover object-[50%_45%]" /></div>
                     </div>
                     <FormBooking {...booking} />
                 </div>
@@ -80,7 +80,7 @@ export function Bawah({ booking }: { booking: DataBooking }) {
                 <div className="grid gap-8 lg:grid-cols-2 lg:gap-14">
                     <div className="flex flex-col gap-6">
                         <div><h2 className={JUDUL}>Pertanyaan yang sering diajukan</h2><p className="mt-2 text-mute">Belum ketemu jawabannya? Chat CS lewat WhatsApp.</p></div>
-                        <div className="relative h-[220px] overflow-hidden rounded-3xl lg:h-auto lg:min-h-[200px] lg:flex-1"><img src={FOTO} alt="Ruang treatment Kimaya" loading="lazy" className="absolute inset-0 size-full object-cover object-[50%_30%]" /></div>
+                        <div className="relative h-[220px] overflow-hidden rounded-3xl lg:h-auto lg:min-h-[200px] lg:flex-1"><img src={`${FOTO}/wrap.webp`} alt="Body wrap di Kimaya" loading="lazy" className="absolute inset-0 size-full object-cover object-[50%_42%]" /></div>
                     </div>
                     <div className="space-y-3">
                         {TANYA.map(([t, j], i) => (

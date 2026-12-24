@@ -2,7 +2,7 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Minus, Plus } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { rp } from '@/lib/format';
-import { fotoVoucher, GRID_VOUCHER, hemat, KartuProduk, Kupon, Terkunci, type Produk as P } from './KartuVoucher';
+import { fotoVoucher, GRID_VOUCHER, hemat, KartuKode, KartuProduk, Rincian, type Produk as P } from './KartuVoucher';
 import EtalaseLayout, { keranjang, useBase, useKatalog } from './Layout';
 
 type V = { id: string; kind: 'voucher' | 'membership'; isi: string; price: number; normal_price: number | null; masa: string; habis: boolean; circle_diskon: number };
@@ -14,7 +14,7 @@ const SYARAT = [
     'Voucher yang sudah dibayar tidak dapat dikembalikan dananya, kecuali karena kesalahan dari pihak kami.',
 ];
 
-// Halaman beli voucher sesuai Hi-Fi: kupon di kiri (QR masih terkunci), harga, jumlah, dan syarat di kanan, bar beli di bawah layar HP.
+// Halaman beli voucher sesuai Hi-Fi: tiket dan isinya di kiri, harga, jumlah, dan syarat di kanan, bar beli di bawah layar HP.
 export default function Produk({ p, variants, lain }: Props) {
     const base = useBase();
     const katalog = useKatalog();
@@ -33,15 +33,14 @@ export default function Produk({ p, variants, lain }: Props) {
     const ubah = (v: V, d: number) => setQty({ ...qty, [v.id]: Math.min(v.kind === 'membership' ? 1 : 20, Math.max(0, (qty[v.id] ?? 0) + d)) });
 
     // keranjang di browser hanya menyimpan id dan jumlah; harga selalu dihitung ulang server di halaman checkout
-    const simpan = () => {
+    const tambah = () => {
         const k = { ...keranjang.baca() };
         for (const v of variants) delete k[v.id];
         for (const [id, q] of Object.entries(qty)) if (q > 0) k[id] = q;
         keranjang.simpan(k, p.cabang_code);
-        return k;
+        setMasuk(true);
     };
-    const tambah = () => { simpan(); setMasuk(true); };
-    const beli = () => router.visit(`${base}/checkout?${keranjang.query(simpan())}`);
+    const beli = () => router.visit(`${base}/checkout?${keranjang.langsung(qty, p.cabang_code)}`);
 
     return (
         <EtalaseLayout>
@@ -54,11 +53,13 @@ export default function Produk({ p, variants, lain }: Props) {
             </nav>
 
             <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-14">
-                <Kupon isi={variants[0].isi} judul={p.name} image={p.image} rincian={rincian} className={hp ? 'hidden lg:flex' : ''}>
-                    {variants[0].kind === 'membership'
-                        ? <Terkunci judul="Member ID terbit setelah dibayar" sub="Diaktifkan staf kami, lalu tampil di halaman pesanan." />
-                        : <Terkunci judul="Kode dan QR terbit setelah dibayar" sub="Muncul di halaman pesanan dan bisa diunduh PDF." />}
-                </Kupon>
+                <div className={hp ? 'hidden lg:block' : ''}>
+                    <div className="h-[200px]"><KartuKode nama={p.name} image={p.image} cabang={p.cabang_name} isi={variants[0].isi} info={variants[0].masa} /></div>
+                    <section className="mt-4 rounded-3xl bg-white p-6">
+                        <Rincian isi={rincian} />
+                        <p className="border-t border-garis pt-4 text-[13px] text-ink2">{variants[0].kind === 'membership' ? 'Member ID terbit setelah dibayar dan diaktifkan staf kami.' : 'Kode dan QR terbit setelah dibayar, tampil di halaman pesanan.'}</p>
+                    </section>
+                </div>
 
                 <div className="flex flex-col gap-4">
                     <section className="flex flex-col gap-6 rounded-3xl bg-white p-6 lg:p-8">
@@ -112,7 +113,7 @@ export default function Produk({ p, variants, lain }: Props) {
                     {hp && (
                         <section className="rounded-3xl bg-white p-6 lg:hidden">
                             <h2 className="text-[17px] font-semibold">Isi voucher</h2>
-                            <dl className="mt-2 text-[14px]">{rincian.map(([k, v]) => <div key={k} className="flex justify-between gap-4 border-t border-garis py-3 first:border-0"><dt className="shrink-0 text-mute">{k}</dt><dd className="text-right font-semibold">{v}</dd></div>)}</dl>
+                            <div className="mt-2"><Rincian isi={rincian} /></div>
                         </section>
                     )}
 

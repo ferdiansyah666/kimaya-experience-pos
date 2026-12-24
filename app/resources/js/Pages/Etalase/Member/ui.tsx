@@ -1,13 +1,14 @@
 import { Link, usePage } from '@inertiajs/react';
-import { CaretLeft, CaretRight, Check, Copy, X } from '@phosphor-icons/react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { CaretLeft, CaretRight, Check, Copy } from '@phosphor-icons/react';
+import { useState, type ReactNode } from 'react';
 import Qr from '@/Components/Qr';
-import { Kupon, KuponKecil } from '../KartuVoucher';
+import { Modal } from '@/Components/ui';
+import { KartuKode, Rincian } from '../KartuVoucher';
 import { FotoMember } from '../Layout';
 import { rp, tglLokal } from '@/lib/format';
 
 export type Voucher = {
-    code: string; name: string; expires_on: string; status: string; state: 'aktif' | 'dipakai' | 'kedaluwarsa';
+    code: string; name: string; image: string | null; expires_on: string; status: string; state: 'aktif' | 'dipakai' | 'kedaluwarsa';
     segera: boolean; cabang: string[] | null; jenis: string | null; nilai: number | null; durasi: number | null;
     saldo: number | null;   // Gift Voucher: sisa saldo (dipakai bertahap)
     total_pakai: number | null; bulanan: boolean;
@@ -46,47 +47,34 @@ export function Salin({ teks, bentuk }: { teks: string; bentuk: 'ikon' | 'pil' }
 
 export const labelCabang = (c: string[] | null) => (!c ? 'Semua cabang' : c.length === 1 ? c[0] : `${c.length} cabang`);
 
-// Tulisan besar di kupon: sisa saldo, sisa pakai, durasi treatment, atau nilai potongan
-const besar = (v: Voucher) => (v.saldo !== null ? rp(v.saldo) : v.sisa_pakai !== null ? `${v.sisa_pakai}x sisa` : v.durasi ? `${v.durasi}"` : v.nilai ? (v.jenis === 'percent' ? `Diskon ${v.nilai}%` : rp(v.nilai)) : v.jenis === 'free_treatment' ? '1x treatment' : 'Voucher');
-
-// Kupon di daftar voucher member; diklik untuk membuka kode dan QR-nya
-export function Tiket({ v, onClick }: { v: Voucher; onClick: () => void }) {
-    const [label, nada] = v.state === 'dipakai' ? (['TERPAKAI', 'abu'] as const) : v.state === 'kedaluwarsa' ? (['KEDALUWARSA', 'abu'] as const)
-        : v.segera ? (['SEGERA BERAKHIR', 'warn'] as const) : v.compliment ? (['COMPLIMENT', 'krem'] as const) : (['AKTIF', 'pri'] as const);
-    const saldo = v.saldo !== null && v.nilai ? v.nilai : 0;
-    return <KuponKecil besar={besar(v)} nama={v.name} kode={v.code} redup={v.state !== 'aktif'} chip={<Chip nada={nada}>{label}</Chip>} onClick={onClick}
-        saldo={saldo ? (v.saldo! / saldo) * 100 : undefined} info={`${saldo ? `Saldo dari ${rp(saldo)}, ` : ''}berlaku s/d ${tglLokal(v.expires_on, true)}, ${labelCabang(v.cabang)}`.replace(/^b/, 'B')} />;
+// Voucher di daftar member; diklik untuk memperbesar QR-nya. Tulisan besar hanya untuk yang dipakai bertahap: sisa saldo atau sisa kali pakai.
+export function TiketSaya({ v, onClick }: { v: Voucher; onClick: () => void }) {
+    const status = v.state === 'dipakai' ? (['TERPAKAI', 'abu'] as const) : v.state === 'kedaluwarsa' ? (['KEDALUWARSA', 'abu'] as const)
+        : v.segera ? (['SEGERA BERAKHIR', 'warn'] as const) : v.compliment ? (['COMPLIMENT', 'krem'] as const) : null;
+    return <KartuKode nama={v.name} image={v.image} cabang={labelCabang(v.cabang)} kode={v.code} abu={v.state !== 'aktif'} chip={status && <Chip nada={status[1]}>{status[0]}</Chip>} onClick={onClick}
+        isi={v.saldo !== null ? rp(v.saldo).replace('Rp ', 'Rp') : v.sisa_pakai !== null ? `${v.sisa_pakai}x sisa` : undefined}
+        saldo={v.saldo !== null && v.nilai ? (v.saldo / v.nilai) * 100 : undefined} info={`Berlaku s/d ${tglLokal(v.expires_on, true)}`} />;
 }
 
-// Bagian bawah kupon: QR, kode, masa berlaku
+// QR besar untuk discan CS, kode untuk diketik, dan masa berlaku
 export const IsiKode = ({ kode, berlaku }: { kode: string; berlaku: string }) => (
-    <div className="flex flex-col items-center gap-4">
-        <Qr value={kode} size={176} />
-        <div className="flex items-center gap-3">
-            <div className="min-w-0"><div className="text-[11px] font-semibold tracking-[0.08em] text-mute">KODE VOUCHER</div><div className="break-all text-[18px] font-bold tracking-[0.03em]">{kode}</div></div>
-            <Salin teks={kode} bentuk="ikon" />
-        </div>
-        <p className="text-[13px] text-mute">Berlaku s/d {berlaku}</p>
+    <div className="flex flex-col items-center gap-3 text-center">
+        <Qr value={kode} size={220} />
+        <div className="flex items-center gap-2"><b className="break-all text-[20px] tracking-[0.04em]">{kode}</b><Salin teks={kode} bentuk="ikon" /></div>
+        <p className="text-[13px] text-ink2">Berlaku s/d {berlaku}</p>
     </div>
 );
 
-// Panggung coklat berisi kupon besar dengan kode terbuka
-export function KodeTerbuka({ isi, nama, rincian, kode, berlaku, aktif = true, tutup }: { isi: string; nama: string; rincian?: [string, string][]; kode: string; berlaku: string; aktif?: boolean; tutup: () => void }) {
-    // dibuka dari tengah daftar: layar naik ke atas kupon, fokus pindah ke tombol tutup
-    const panggung = useRef<HTMLDivElement>(null), tombol = useRef<HTMLButtonElement>(null);
-    useEffect(() => { tombol.current?.focus({ preventScroll: true }); panggung.current?.scrollIntoView(); }, []);
-    return (
-        <div ref={panggung} className="scroll-mt-28 flex flex-col items-center gap-8 rounded-[32px] bg-pri-dk px-4 pb-8 pt-6 lg:pt-12">
-            <Kupon isi={isi} judul={nama} rincian={rincian} className="max-w-[400px]">
-                {aktif ? <IsiKode kode={kode} berlaku={berlaku} /> : <p className="text-center text-[14px] text-mute">Kode {kode} sudah tidak bisa dipakai.</p>}
-            </Kupon>
-            <button ref={tombol} onClick={tutup} aria-label="Tutup, kembali ke daftar voucher" className="grid size-16 place-items-center rounded-full bg-white text-pri"><X size={26} /></button>
-        </div>
-    );
-}
+// Popup QR voucher, sama dengan popup QR Member
+export const PopupKode = ({ nama, kode, berlaku, aktif = true, rincian, tutup }: { nama: string; kode: string; berlaku: string; aktif?: boolean; rincian?: [string, string][]; tutup: () => void }) => (
+    <Modal title={nama} sub={aktif ? 'Tunjukkan QR ini ke CS untuk discan.' : undefined} onClose={tutup}>
+        {aktif ? <IsiKode kode={kode} berlaku={berlaku} /> : <p className="text-[14px] text-ink2">Kode {kode} sudah tidak bisa dipakai.</p>}
+        {rincian && <div className="mt-3"><Rincian isi={rincian} /></div>}
+    </Modal>
+);
 
 export const BukaVoucher = ({ v, tutup }: { v: Voucher; tutup: () => void }) => (
-    <KodeTerbuka isi={besar(v)} nama={v.name} kode={v.code} berlaku={tglLokal(v.expires_on, true)} aktif={v.state === 'aktif'} tutup={tutup}
+    <PopupKode nama={v.name} kode={v.code} berlaku={tglLokal(v.expires_on, true)} aktif={v.state === 'aktif'} tutup={tutup}
         rincian={[['Cabang', v.cabang?.join(', ') ?? 'Semua cabang'], ['Pemakaian', v.saldo !== null ? 'Bertahap sampai saldo habis' : v.sisa_pakai !== null ? `Sisa ${v.sisa_pakai}${v.total_pakai ? ` dari ${v.total_pakai}` : ''}x${v.bulanan ? ', maks 1x per bulan' : ''}` : 'Sekali pakai']]} />
 );
 

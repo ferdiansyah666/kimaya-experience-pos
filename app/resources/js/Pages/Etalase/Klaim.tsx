@@ -2,12 +2,12 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import { InputHp } from '@/Components/InputHp';
 import { Field, inputCls } from '@/Components/ui';
 import { rp } from '@/lib/format';
-import { Kupon, Terkunci } from './KartuVoucher';
+import { KartuKode, Rincian } from './KartuVoucher';
 import EtalaseLayout, { useBase } from './Layout';
 import { IsiKode } from './Member/ui';
 
 type Props = {
-    t: { slug: string; name: string; description: string | null; isi: string; masa: string; sampai: string | null; harga: number | null; normal_price: number | null; rincian: [string, string][] };
+    t: { slug: string; name: string; image: string | null; description: string | null; isi: string; masa: string; sampai: string | null; harga: number | null; normal_price: number | null; rincian: [string, string][] };
     tutup: string | null;   // alasan tidak bisa diklaim atau dibeli; null = terbuka
     beli: { nama: string; url: string }[];   // voucher yang dijual online: cabang tempat membelinya
     kode: { code: string; berlaku: string; nama: string } | null;   // sudah diklaim di browser ini
@@ -23,18 +23,22 @@ export default function Klaim({ t, tutup, beli, kode }: Props) {
         <EtalaseLayout>
             <Head title={t.name} />
             <div className="mx-auto grid items-start gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-14">
-                <Kupon isi={t.isi} judul={t.name} rincian={[...t.rincian, ['Masa berlaku', t.masa.replace(/^Berlaku /, '')]]}>
-                    {kode ? <IsiKode kode={kode.code} berlaku={kode.berlaku} />
-                        : <Terkunci judul={beli.length ? 'Kode dan QR terbit setelah dibayar' : tutup ? 'Kode belum tersedia di halaman ini' : 'Kode dan QR tampil setelah diklaim'} />}
-                </Kupon>
-                {/* di HP formulir didahulukan; setelah diklaim, kupon berisi kode yang di atas */}
+                <div>
+                    <div className="h-[200px]"><KartuKode nama={t.name} image={t.image} isi={t.isi} info={t.masa} /></div>
+                    <section className="mt-4 rounded-3xl bg-white p-6">
+                        {kode && <div className="mb-4"><IsiKode kode={kode.code} berlaku={kode.berlaku} /></div>}
+                        <Rincian isi={t.rincian} />
+                        {!kode && !tutup && <p className="border-t border-garis pt-4 text-[13px] text-ink2">Kode dan QR tampil setelah {beli.length ? 'dibayar' : 'diklaim'}.</p>}
+                    </section>
+                </div>
+                {/* di HP formulir didahulukan; setelah diklaim, QR yang di atas */}
                 <div className={kode ? '' : 'order-first lg:order-none'}>
                     <h1 className="text-[26px] font-semibold leading-tight text-balance lg:text-[32px]">{t.name}</h1>
                     {t.harga !== null && <p className="mt-2 text-[20px] font-semibold">{rp(t.harga)}{t.normal_price && t.normal_price > t.harga ? <span className="ml-2 text-[15px] font-normal text-mute line-through">{rp(t.normal_price)}</span> : null}</p>}
                     {kode ? (
                         <section className="mt-5 rounded-3xl bg-white p-6">
                             <p className="text-[17px] font-semibold">Voucher untuk {kode.nama}</p>
-                            <p className="mt-4 text-[14px] text-ink2">Simpan tangkapan layar halaman ini, lalu tunjukkan kodenya ke kasir. Bila Anda member dengan nomor HP yang sama, voucher ini juga ada di akun Anda.</p>
+                            <p className="mt-4 text-[14px] text-ink2">Simpan tangkapan layar halaman ini, lalu tunjukkan QR-nya ke CS untuk discan. Bila Anda member dengan nomor HP yang sama, voucher ini juga ada di akun Anda.</p>
                             <Link href={`${base}/member/voucher`} className="mt-4 inline-block text-[14px] font-medium underline underline-offset-4">Buka akun member</Link>
                         </section>
                     ) : tutup ? (

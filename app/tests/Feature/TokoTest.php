@@ -51,6 +51,57 @@ class TokoTest extends TestCase
         $this->get("/home/checkout?c=$kode&i=v{$this->vMember}:1")->assertInertia(fn (Assert $p) => $p->has('items', 1)->where('items.0.name', 'Magic Card')->where('items.0.price', 100000));
     }
 
+    // Notifikasi staf: panggilan pertama diam, tiap kejadian muncul sekali, CS hanya cabangnya, pelunas manual tidak diberi tahu ulang
+    public function test_notifikasi_staf_pesanan_baru_dan_dibayar(): void
+    {
+        $cs = User::factory()->create(['role' => 'cs', 'branch_id' => $this->outlet()]);
+        $lain = User::factory()->create(['role' => 'cs', 'branch_id' => $this->outlet('KE2')]);
+        $this->pesan();
+        $cek = fn (User $u, array $k = []) => $this->actingAs($u)->getJson('/toko/notif?'.http_build_query($k))->assertOk()->json();
+        $judul = fn (User $u, array $k) => array_column($cek($u, $k)['kejadian'], 'judul');
+        $awal = $cek($cs);
+        $this->assertSame([], $awal['kejadian']);
+        $k = array_diff_key($awal, ['kejadian' => 1]);
+
+        $o = $this->pesan(['phone' => '081299998888']);
+        $rp = 'Rp'.number_format($o->payable_total, 0, ',', '.');
+        $baru = $cek($cs, $k);
+        $this->assertSame([['judul' => "Pesanan baru: $rp", 'isi' => 'Free Balinese x1 - Budi (Kimaya KE1)', 'url' => "/toko/pesanan/{$o->id}"]], $baru['kejadian']);
+        $this->assertSame(["Pesanan baru: $rp"], $judul($this->admin, $k));
+        $this->assertSame([], $judul($lain, $k));
+
+        $k = array_diff_key($baru, ['kejadian' => 1]);
+        $this->assertSame([], $judul($cs, $k));
+        DB::update('UPDATE shop_orders SET proof_uploaded_at = NOW() - INTERVAL 5 SECOND WHERE id = ?', [$o->id]);
+        $lama = [...$k, 'b' => $k['b'] - 60];   // seolah terakhir dicek semenit lalu
+        $this->assertSame(["Bukti transfer masuk: $rp"], $judul($cs, $lama));
+        $this->assertSame([], $judul($lain, $lama));
+        $this->assertSame([], $judul($cs, $k));
+        Toko::lunas($o->id, ['via' => 'manual', 'user_id' => $this->admin->id, 'note' => 'Mutasi BCA 10.05']);
+        DB::table('moota_mutations')->insert(['bank_id' => 'b1', 'moota_id' => 'x1', 'amount' => 55000, 'mutated_at' => now(), 'business_date' => '2026-11-27', 'raw_payload' => '{}', 'description' => 'TRSF ANI', 'status' => 'unmatched', 'created_at' => now(), 'updated_at' => now()]);
+        $this->assertSame(["Pesanan dibayar: $rp"], $judul($cs, $k));
+        $this->assertSame(['Transfer tidak dikenal: Rp55.000'], $judul($this->admin, $k));   // pelunasnya admin sendiri
+        $this->assertSame([], $judul($lain, $k));
+
+        $this->actingAs(User::factory()->create(['role' => 'owner']))->getJson('/toko/notif')->assertForbidden();
+    }
+
+    public function test_notifikasi_pengajuan_kol_dan_pencairan_hanya_admin(): void
+    {
+        $lalu = DB::selectOne('SELECT NOW() - INTERVAL 5 SECOND AS t, UNIX_TIMESTAMP() - 60 AS b');
+        $c = DB::table('customers')->insertGetId(['name' => 'Sari', 'phone' => '6281200000009', 'created_at' => now(), 'updated_at' => now()]);
+        $a = DB::table('affiliates')->insertGetId(['customer_id' => $c, 'status' => 'diajukan', 'instagram' => 'sari.spa', 'applied_at' => $lalu->t]);
+        $judul = fn (User $u, int $b) => array_column($this->actingAs($u)->getJson("/toko/notif?o=0&s=0&m=0&b=$b")->assertOk()->json('kejadian'), 'judul');
+        $cs = User::factory()->create(['role' => 'cs', 'branch_id' => $this->outlet()]);
+
+        $this->assertSame(['Pengajuan KOL baru: Sari'], $judul($this->admin, $lalu->b));
+        $this->assertSame([], $judul($this->admin, $lalu->b + 60));   // sudah pernah dilihat
+        DB::table('affiliates')->where('id', $a)->update(['status' => 'aktif', 'code' => 'SARI1']);
+        DB::table('affiliate_payouts')->insert(['affiliate_id' => $a, 'amount' => 750000, 'bank_name' => 'BCA', 'account_number' => '1', 'account_name' => 'Sari', 'status' => 'diajukan', 'requested_at' => $lalu->t]);
+        $this->assertSame(['Pengajuan pencairan: Rp750.000'], $judul($this->admin, $lalu->b));
+        $this->assertSame([], $judul($cs, $lalu->b));
+    }
+
     public function test_pesan_menghitung_total_kode_unik_dan_menahan_stok(): void
     {
         $o = $this->pesan(['branch_id' => $this->outlet(), 'items' => [['template_id' => $this->v60, 'qty' => 2]]]);

@@ -6,11 +6,12 @@ import { Cake, CaretRight, Receipt } from '@phosphor-icons/react';
 import Qr from '@/Components/Qr';
 import { num, rp, tglLokal, tglSaja } from '@/lib/format';
 import HubungiCs from '../HubungiCs';
+import { GRID_VOUCHER } from '../KartuVoucher';
 import { useBase } from '../Layout';
 import type { DataKatalog } from '../DaftarVoucher';
 import BerandaHp, { Pembuka } from './BerandaHp';
 import Rangka, { type Dasar } from './Rangka';
-import { Chip, IkonTile, Kartu, Tiket, type Voucher } from './ui';
+import { Chip, IkonTile, Kartu, TiketSaya, type Voucher } from './ui';
 
 type Props = Dasar & {
     pembuka: boolean;
@@ -109,8 +110,8 @@ export default function Beranda(props: Props) {
             </div>
             {aktif.length === 0
                 ? <Kartu className="px-5 py-8 text-center text-[14px] text-mute">Belum ada voucher aktif.</Kartu>
-                : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                    {aktif.slice(0, 3).map((v) => <Tiket key={v.code} v={v} onClick={() => router.visit(`${base}/member/voucher#${v.code}`)} />)}
+                : <div className={GRID_VOUCHER}>
+                    {aktif.slice(0, 3).map((v) => <TiketSaya key={v.code} v={v} onClick={() => router.visit(`${base}/member/voucher#${v.code}`)} />)}
                 </div>}
 
             {ultah && (

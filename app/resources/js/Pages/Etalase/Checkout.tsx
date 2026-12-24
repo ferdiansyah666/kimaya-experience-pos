@@ -20,16 +20,17 @@ export default function Checkout({ items, adaMember, cabang, dibuang, isi }: { i
     const ubahLain = (on: boolean) => { setLain(on); f.setData((d) => ({ ...d, name: on ? '' : (isi?.name ?? ''), phone: on ? '' : hpAkun })); };
     // isi pesanan selalu diambil dari daftar terbaru (bukan disimpan di form), karena jumlah bisa diubah di halaman ini
     f.transform((d) => ({ ...d, branch_id: cabang?.id, items: items.map((i) => ({ template_id: i.template_id, variant_id: i.variant_id, qty: i.qty })) }));
-    // ubah jumlah atau hapus (q = 0): simpan ke keranjang browser lalu muat ulang rincian dari server; isian pembeli tetap
+    const langsung = usePage().url.includes('beli=1');   // dari Buy now: isi halaman ini terpisah dari keranjang
+    // ubah jumlah atau hapus (q = 0): simpan ke keranjang browser (kecuali beli langsung) lalu muat ulang rincian dari server; isian pembeli tetap
     const ubahJumlah = (i: Item, q: number) => {
-        const k = { ...keranjang.baca() };
+        const k: Record<string, number> = langsung ? {} : { ...keranjang.baca() };
         for (const x of items) k[x.key] = x.qty;
         if (q > 0) k[i.key] = Math.min(q, i.kind === 'membership' ? 1 : 20); else delete k[i.key];
-        keranjang.simpan(k);
-        router.get(`${base}/checkout?${keranjang.query(k)}`, {}, { preserveState: true, preserveScroll: true, replace: true });
+        if (!langsung) keranjang.simpan(k);
+        router.get(`${base}/checkout?${langsung ? keranjang.langsung(k, cabang!.code) : keranjang.query(k)}`, {}, { preserveState: true, preserveScroll: true, replace: true });
     };
     // pesanan berhasil dibuat: barang yang dipesan keluar dari keranjang
-    const pesan = () => f.post(`${base}/pesan`, { onSuccess: () => { const k = { ...keranjang.baca() }; for (const x of items) delete k[x.key]; keranjang.simpan(k); } });
+    const pesan = () => f.post(`${base}/pesan`, { onSuccess: () => { if (langsung) return; const k = { ...keranjang.baca() }; for (const x of items) delete k[x.key]; keranjang.simpan(k); } });
     const err = f.errors as Record<string, string>;
     // Diskon Circle hanya bila kodenya sah DAN kolom kupon kosong: mengisi kupon menggantikan kode Circle (satu pesanan satu kode).
     const pakaiCircle = circle?.status === 'aktif' && f.data.coupon.trim() === '';

@@ -6,7 +6,7 @@ import type { DataKatalog } from '../DaftarVoucher';
 import { fotoVoucher, GRID_VOUCHER, KartuProduk } from '../KartuVoucher';
 import { FotoMember, useBase } from '../Layout';
 
-const HERO = '/images/Hero_Image_Kimaya.webp';
+const HERO = '/images/treatment/divine.webp';
 
 // Titik penanda slide; menghitung dari posisi geser (scroll-snap bawaan browser, tanpa pustaka slider)
 const useSlide = () => {
@@ -68,7 +68,7 @@ export default function BerandaHp({ nama, kartu, products, cabangs, cabang }: Da
     const cocok = products.filter((p) => (!kat || p.category === kat) && p.name.toLowerCase().includes(q));
     const tampil = q || kat ? cocok : cocok.slice(0, 6);
     // banner: voucher yang fotonya berbeda-beda, paling banyak 5
-    const banner = products.filter((p, i) => !p.habis && fotoVoucher(p) !== HERO && products.findIndex((x) => fotoVoucher(x) === fotoVoucher(p)) === i).slice(0, 5);
+    const banner = products.filter((p, i) => !p.habis && products.findIndex((x) => fotoVoucher(x) === fotoVoucher(p)) === i).slice(0, 5);
     const semua = `${base}/member/katalog${cabang ? `?c=${cabang.code}` : ''}`;
     const slides = banner.length
         ? banner.map((p) => ({ key: p.id, href: `${base}/produk/${p.id}?c=${cabang?.code}`, gambar: fotoVoucher(p), judul: p.name, ajakan: 'Beli sekarang' }))

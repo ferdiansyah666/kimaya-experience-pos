@@ -9,7 +9,9 @@ export const keranjang = {
     baca: (): Record<string, number> => { try { return JSON.parse(localStorage.getItem('keranjang') ?? '{}'); } catch { return {}; } },
     // simpan juga memberi tahu header supaya angka keranjang langsung berubah
     simpan: (k: Record<string, number>, cabang?: string) => { localStorage.setItem('keranjang', JSON.stringify(k)); if (cabang) localStorage.setItem('keranjang_cabang', cabang); window.dispatchEvent(new Event('keranjang')); },
-    query: (k: Record<string, number>) => `c=${localStorage.getItem('keranjang_cabang') ?? ''}&i=${Object.entries(k).filter(([, q]) => q > 0).map(([id, q]) => `${id}:${q}`).join(',')}`,
+    query: (k: Record<string, number>, cabang = localStorage.getItem('keranjang_cabang') ?? '') => `c=${cabang}&i=${Object.entries(k).filter(([, q]) => q > 0).map(([id, q]) => `${id}:${q}`).join(',')}`,
+    // beli langsung: checkout hanya berisi barang ini (beli=1), keranjang tidak dibaca dan tidak diubah
+    langsung: (k: Record<string, number>, cabang: string) => `${keranjang.query(k, cabang)}&beli=1`,
 };
 
 // Awalan alamat etalase dari server: '' di domain order, '/home' di lokal

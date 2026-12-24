@@ -6,13 +6,13 @@ import { rp, tgl, tglLokal } from '@/lib/format';
 import { toast } from '@/Components/Toaster';
 import HubungiCs from './HubungiCs';
 import EtalaseLayout, { useBase } from './Layout';
-import { fotoVoucher, KuponKecil } from './KartuVoucher';
-import { Chip, KodeTerbuka, Salin } from './Member/ui';
+import { fotoVoucher, KartuKode } from './KartuVoucher';
+import { PopupKode, Salin } from './Member/ui';
 
 type Props = {
     o: { order_no: string; buyer_name: string; status: string; subtotal: number; discount_total: number; unique_code: number; payable_total: number; expires_at: string; circle_code: string | null; cabang: string; ada_bukti: number };
     items: { item_name: string; qty: number; price: number; discount: number; image: string | null }[];
-    kode: { code: string; name: string; expires_on: string }[];
+    kode: { code: string; name: string; expires_on: string; image: string | null }[];
     memberId: string | null;
     toko: { bank: string; account_no: string; account_name: string; };
     sekarang: string; token: string;
@@ -73,7 +73,7 @@ export default function Pesanan({ o, items, kode, memberId, toko, sekarang, toke
         expired: ['Pesanan kedaluwarsa', 'Batas bayar terlewat. Bila sudah transfer, kirim bukti transfer ke CS. Bila belum, buat pesanan baru.'],
         cancelled: ['Pesanan dibatalkan', 'Hubungi CS bila ada pertanyaan.'],
         refunded: ['Pesanan di-refund', 'Hubungi CS bila ada pertanyaan.'],
-        completed: ['Pembayaran berhasil', kode.length > 0 ? 'Tunjukkan kode ke kasir di cabang. Satu kode sekali pakai, kecuali Gift Voucher yang dipakai sampai saldo habis.' : ''],
+        completed: ['Pembayaran berhasil', kode.length > 0 ? 'Tunjukkan QR voucher ke CS di cabang untuk discan. Ketuk voucher untuk memperbesar QR. Satu kode sekali pakai, kecuali Gift Voucher yang dipakai sampai saldo habis.' : ''],
     };
     const pesanCs = unpaid || o.status === 'expired'
         ? [`Halo ${o.cabang}, saya ${o.buyer_name}.`, `Saya sudah transfer ${rp(o.payable_total)} untuk pesanan ${o.order_no}:`, ...items.map((i) => `- ${i.item_name} x${i.qty}`), ...(o.ada_bukti ? ['Bukti transfer sudah saya unggah.'] : [])].join('\n')
@@ -83,6 +83,7 @@ export default function Pesanan({ o, items, kode, memberId, toko, sekarang, toke
     return (
         <EtalaseLayout tab="profil">
             <Head title={`Pesanan ${o.order_no}`} />
+            {buka && <PopupKode nama={buka.name} kode={buka.code} berlaku={tglLokal(buka.expires_on, true)} tutup={() => setBuka(null)} />}
             <div className="mx-auto max-w-[460px]">
                 <div className="kupon-bingkai">
                     <div className="kupon-a bg-white px-5 pb-6 pt-6 min-[380px]:px-6">
@@ -124,9 +125,7 @@ export default function Pesanan({ o, items, kode, memberId, toko, sekarang, toke
                                     <>
                                         {memberId && <p className="mt-4 text-[13px] text-ink2">Member ID Magic Card<span className="block text-[22px] font-semibold text-ink">{memberId}</span></p>}
                                         <div className="mt-4 grid gap-3">
-                                            {buka
-                                                ? <KodeTerbuka isi="Voucher" nama={buka.name} kode={buka.code} berlaku={tglLokal(buka.expires_on, true)} tutup={() => setBuka(null)} />
-                                                : kode.map((c) => <KuponKecil key={c.code} besar={c.name} kode={c.code} info={`Berlaku s/d ${tglLokal(c.expires_on, true)}, klik untuk QR`} chip={<Chip nada="ok">BARU</Chip>} onClick={() => setBuka(c)} />)}
+                                            {kode.map((c) => <KartuKode key={c.code} nama={c.name} image={c.image} cabang={o.cabang} kode={c.code} info={`Berlaku s/d ${tglLokal(c.expires_on, true)}`} onClick={() => setBuka(c)} />)}
                                         </div>
                                         <a href={`${base}/pesanan/${token}/faktur`} className="mt-4 grid min-h-12 place-items-center rounded-xl bg-pri px-5 text-center text-[15px] font-semibold text-white">Unduh faktur (PDF)</a>
                                     </>

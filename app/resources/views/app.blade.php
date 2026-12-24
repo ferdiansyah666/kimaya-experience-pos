@@ -11,7 +11,9 @@
     @vite(['resources/js/app.tsx'])
     @inertiaHead
 </head>
-<body class="font-sans antialiased">
+<body class="font-sans antialiased {{ str_starts_with($page['component'] ?? '', 'Etalase/') ? 'tema-kimaya' : '' }}">
+    {{-- tampil sebelum JavaScript siap; dihapus oleh Components/Memuat --}}
+    <div id="muat-awal" class="muat" role="status" aria-label="Memuat halaman"><img src="/images/kimaya-mark.png" alt=""></div>
     @inertia
 </body>
 </html>
