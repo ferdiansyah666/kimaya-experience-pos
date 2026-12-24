@@ -36,6 +36,7 @@ export default function CustomerIndex({ customers, total, filter }: Props) {
                     <div className="flex rounded-full bg-[#F4F4F4] p-1 max-w-full overflow-x-auto *:shrink-0 *:whitespace-nowrap">
                         {TABS.map(([k, label]) => <button key={label} onClick={() => tab(k)} className={`rounded-full px-5 py-2 text-[13px] ${filter.tab === k ? 'bg-white font-semibold text-pri shadow-sm' : 'text-[#5F5F5F]'}`}>{label}</button>)}
                     </div>
+                    {filter.tab === 'member' && can.customerEkspor && <a href={`/customer/ekspor-member${filter.q ? `?q=${encodeURIComponent(filter.q)}` : ''}`} className="grid h-10 place-items-center rounded-full border-[1.5px] border-pri bg-white px-5 text-[13px] font-semibold text-pri">Unduh Excel</a>}
                 </div>
                 <div className="overflow-x-auto"><table className="w-full border-separate border-spacing-0 text-[13px]">
                     <thead><tr><Th className="!px-3">No</Th><Th className="!px-3">Customer</Th><Th className="!px-3">{ut ? 'Cabang' : 'Cabang daftar'}</Th>{ut ? <><Th className="!px-3">Ulang tahun</Th><Th className="!px-3">Status WA</Th></> : <><Th className="!px-3">Role</Th><Th className="!px-3">Poin</Th><Th className="!px-3">Kunjungan terakhir</Th><Th className="!px-3">Total belanja</Th></>}<Th className="!px-3">Aksi</Th></tr></thead>

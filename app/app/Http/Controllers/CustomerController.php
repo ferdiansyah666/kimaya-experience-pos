@@ -4,18 +4,23 @@ namespace App\Http\Controllers;
 
 use App\Support\Circle;
 use App\Support\Audit;
+use App\Support\Jadwal;
 use App\Support\Member;
 use App\Support\Page;
 use App\Support\Phone;
 use App\Support\Poin;
 use App\Support\Setting;
 use App\Support\Voucher;
+use App\Support\VoucherSheet;
 use App\Support\Wa;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
+use PhpOffice\PhpSpreadsheet\Shared\Date;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 // Customer: satu database lintas cabang. CS lihat/tambah/ubah, Admin juga hapus, gabung duplikat, dan sesuaikan poin, Owner lihat.
 class CustomerController extends Controller
@@ -44,17 +49,7 @@ class CustomerController extends Controller
         $q = trim((string) $request->query('q', ''));
         $tab = in_array($request->query('tab'), ['member', 'kol', 'ulangtahun'], true) ? $request->query('tab') : null;
 
-        $where = ['1=1'];
-        $bind = [];
-        if ($q !== '') {
-            $digit = preg_replace('/\D/', '', $q);
-            $hp = str_starts_with($digit, '0') ? '62'.substr($digit, 1) : $digit;
-            $where[] = '(c.name LIKE ?'.(strlen($digit) >= 3 ? ' OR c.phone LIKE ?' : '').')';
-            array_push($bind, "%$q%");
-            if (strlen($digit) >= 3) {
-                $bind[] = "%$hp%";
-            }
-        }
+        [$where, $bind] = $this->saringCari($q);
         $u = $request->user();
         $select = 'c.id, c.name, c.phone, c.gender, c.birth_date, c.email, c.address, c.notes, c.member_id, (SELECT 1 FROM affiliates a WHERE a.customer_id = c.id AND a.status = \'aktif\') AS kol, b.name AS branch, '.self::SALDO.' AS points, '.self::KUNJUNGAN_AKHIR.' AS last_visit, '.self::TOTAL.' AS total_sales';
         $from = 'FROM customers c LEFT JOIN branches b ON b.id = c.branch_id';
@@ -92,6 +87,53 @@ class CustomerController extends Controller
             'total' => (int) DB::selectOne('SELECT COUNT(*) AS n FROM customers')->n,
             'filter' => ['q' => $q, 'tab' => $tab],
         ]);
+    }
+
+    // [potongan WHERE, bind] untuk pencarian nama atau nomor HP
+    private function saringCari(string $q): array
+    {
+        if ($q === '') {
+            return [['1=1'], []];
+        }
+        $digit = preg_replace('/\D/', '', $q);
+        $hp = str_starts_with($digit, '0') ? '62'.substr($digit, 1) : $digit;
+
+        return strlen($digit) >= 3 ? [['(c.name LIKE ? OR c.phone LIKE ?)'], ["%$q%", "%$hp%"]] : [['c.name LIKE ?'], ["%$q%"]];
+    }
+
+    // Excel semua member (ikut kata pencarian yang sedang aktif), untuk Admin. Setiap unduhan tercatat di audit karena isinya data pribadi.
+    public function eksporMember(Request $request)
+    {
+        $q = trim((string) $request->query('q', ''));
+        [$where, $bind] = $this->saringCari($q);
+        $rows = DB::select('SELECT c.member_id, c.name, c.phone, c.gender, c.birth_date, c.email, c.address, b.name AS cabang, c.member_since, '.self::SALDO.' AS poin, '
+            .self::KUNJUNGAN_AKHIR.' AS kunjungan, '.self::TOTAL.' AS belanja FROM customers c LEFT JOIN branches b ON b.id = '.Member::SQL_CABANG.'
+            WHERE c.member_id IS NOT NULL AND '.implode(' AND ', $where).' ORDER BY c.name, c.id', $bind);
+        Audit::catat($request->user()->id, 'customer.ekspor_member', 'customers', null, null, ['jumlah' => count($rows), 'cari' => $q]);
+
+        $wib = fn (?string $utc) => $utc ? Date::PHPToExcel(Jadwal::wib($utc)->toDateString()) : null;
+        $isi = [];
+        foreach ($rows as $i => $r) {
+            $isi[] = [$i + 1, $r->member_id, $r->name, $r->phone === null ? null : (str_starts_with($r->phone, '62') ? '0'.substr($r->phone, 2) : "+$r->phone"),
+                ['F' => 'Perempuan', 'M' => 'Laki-laki'][$r->gender] ?? null, $r->birth_date ? Date::PHPToExcel($r->birth_date) : null, $r->email, $r->address, $r->cabang,
+                $wib($r->member_since), (int) $r->poin, $wib($r->kunjungan), (int) $r->belanja];
+        }
+        $book = new Spreadsheet;
+        $sheet = $book->getActiveSheet()->setTitle('Member');
+        VoucherSheet::tulis($sheet, [['No', 'No. member', 'Nama', 'No. HP', 'Jenis kelamin', 'Tanggal lahir', 'Email', 'Alamat', 'Cabang', 'Member sejak', 'Poin', 'Kunjungan terakhir', 'Total belanja'], ...$isi]);
+        VoucherSheet::rapikan($sheet, [7, 18, 32, 18, 14, 14, 32, 40, 30, 14, 10, 18, 16]);
+        $akhir = count($isi) + 1;
+        foreach (['F', 'J', 'L'] as $k) {
+            $sheet->getStyle("{$k}2:$k$akhir")->getNumberFormat()->setFormatCode('dd/mm/yyyy');
+        }
+        foreach (['K', 'M'] as $k) {
+            $sheet->getStyle("{$k}2:$k$akhir")->getNumberFormat()->setFormatCode('#,##0');
+        }
+        $sheet->setAutoFilter("A1:M$akhir");
+        $sheet->freezePane('D2');
+
+        return response()->streamDownload(fn () => (new Xlsx($book))->save('php://output'), 'member-'.Voucher::hariIni().'.xlsx',
+            ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
     }
 
     // Baris tab Ulang tahun: nama cabang member + tautan wa.me berisi ajakan klaim benefit (null bila tanpa HP). $treatment = cache per cabang.

@@ -30,6 +30,7 @@ use App\Http\Controllers\ProdukController;
 use App\Http\Controllers\SettlementController;
 use App\Http\Controllers\TokoController;
 use App\Http\Controllers\VoucherController;
+use App\Http\Controllers\VoucherImporController;
 use App\Http\Middleware\CircleRef;
 use App\Http\Middleware\TokoAktif;
 use Illuminate\Support\Facades\Route;
@@ -194,6 +195,7 @@ Route::middleware('auth')->group(function () {
             Route::put('{id}', [CustomerController::class, 'update'])->whereNumber('id');
             Route::post('{id}/follow-wa', [CustomerController::class, 'followWa'])->whereNumber('id');
         });
+        Route::get('ekspor-member', [CustomerController::class, 'eksporMember'])->middleware('akses:customer_ekspor');
         Route::middleware('akses:customer_hapus')->group(function () {
             Route::delete('{id}', [CustomerController::class, 'destroy'])->whereNumber('id');
             Route::post('{id}/gabung', [CustomerController::class, 'gabung'])->whereNumber('id');
@@ -245,6 +247,10 @@ Route::middleware('auth')->group(function () {
             Route::get('template/{id}/penerima', [VoucherController::class, 'penerima'])->whereNumber('id');
         });
         Route::middleware('akses:voucher_kelola')->group(function () {
+            Route::get('impor', [VoucherImporController::class, 'halaman']);
+            Route::post('impor', [VoucherImporController::class, 'impor']);
+            Route::get('impor/format', [VoucherImporController::class, 'format']);
+            Route::get('ekspor', [VoucherImporController::class, 'ekspor']);
             Route::get('template/baru', [VoucherController::class, 'form']);
             Route::get('template/{id}', [VoucherController::class, 'form'])->whereNumber('id');
             Route::post('template', [VoucherController::class, 'store']);

@@ -12,6 +12,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
 class CustomerTest extends TestCase
@@ -43,6 +44,34 @@ class CustomerTest extends TestCase
     private function form(array $o = []): array
     {
         return array_merge(['name' => 'Meilinda Kusuma', 'phone' => '812 6655 3301', 'gender' => 'F', 'birth_date' => '1994-05-14', 'email' => 'm@x.com', 'notes' => 'Alergi'], $o);
+    }
+
+    public function test_ekspor_member_ke_excel(): void
+    {
+        Carbon::setTestNow('2026-12-24 03:00:00');
+        $w = ['created_at' => now(), 'updated_at' => now()];
+        $b = DB::table('branches')->insertGetId(['code' => 'AAA', 'name' => 'Kimaya A'] + $w);
+        $this->cust(['name' => 'Bukan Member']);
+        $ani = $this->cust(['name' => 'Ani', 'phone' => '6281234567890', 'gender' => 'F', 'birth_date' => '1994-05-14', 'member_id' => 'KE-AAA-0001', 'member_since' => '2026-12-01 20:00:00', 'branch_id' => $b, 'zenwel_total_sales' => 750000]);
+        $this->cust(['name' => '=1+1', 'phone' => null, 'member_id' => 'KE-AAA-0002']);
+        DB::table('point_ledger')->insert(['customer_id' => $ani, 'points' => 75, 'type' => 'adjust', 'created_at' => now()]);
+        $unduh = function (string $url) {
+            $path = tempnam(sys_get_temp_dir(), 'm').'.xlsx';
+            file_put_contents($path, $this->get($url)->assertOk()->streamedContent());
+
+            return IOFactory::load($path)->getActiveSheet()->toArray();
+        };
+
+        $this->as('admin');
+        $isi = $unduh('/customer/ekspor-member');
+        $this->assertCount(3, $isi);   // judul + 2 member, yang bukan member tidak ikut
+        $this->assertSame('=1+1', $isi[1][2]);   // nama tidak menjadi rumus
+        $this->assertSame(['2', 'KE-AAA-0001', 'Ani', '081234567890', 'Perempuan', '14/05/1994', null, null, 'Kimaya A', '02/12/2026', '75', null, '750,000'], array_map(fn ($v) => $v === null ? null : (string) $v, $isi[2]));
+        $this->assertCount(2, $unduh('/customer/ekspor-member?q=0812'));
+        $this->assertSame(2, DB::table('audit_logs')->where('action', 'customer.ekspor_member')->count());
+
+        $this->as('cs');
+        $this->get('/customer/ekspor-member')->assertForbidden();
     }
 
     // Tambah dari Kasir: JSON, tidak pindah halaman, mengembalikan id customer baru

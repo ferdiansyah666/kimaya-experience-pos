@@ -41,6 +41,7 @@ return [
         'restock' => ['admin'],   // CS hanya melihat produk dan pergerakan stok (keputusan user 15 Des)
         'opname' => ['admin'],    // idem
         'customer_ubah' => ['cs', 'admin'],  // tambah/ubah customer
+        'customer_ekspor' => ['admin'],      // unduh data member (Excel)
         'customer_hapus' => ['admin'],       // hapus, gabung duplikat, sesuaikan poin
         'agenda_ubah' => ['cs', 'admin'],    // buat/ubah agenda, ganti status, atur libur terapis (CS hanya cabangnya)
         'sale_ajukan' => ['cs', 'admin'],    // ajukan void/refund dari detail faktur (CS hanya di cabangnya)

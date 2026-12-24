@@ -171,13 +171,17 @@ class VoucherController extends Controller
     public function store(Request $request)
     {
         $d = $this->validated($request);
-        DB::transaction(function () use ($d) {
-            $k = $this->kolom($d);
-            DB::insert('INSERT INTO voucher_templates ('.implode(', ', array_keys($k)).', created_at, updated_at) VALUES ('.rtrim(str_repeat('?, ', count($k)), ', ').', NOW(), NOW())', array_values($k));
-            $this->simpanRelasi((int) DB::getPdo()->lastInsertId(), $d);
-        });
+        DB::transaction(fn () => $this->simpanBaru($d));
 
         return redirect('/voucher/template');
+    }
+
+    // Dipakai form dan impor Excel (VoucherImporController)
+    protected function simpanBaru(array $d): void
+    {
+        $k = $this->kolom($d);
+        DB::insert('INSERT INTO voucher_templates ('.implode(', ', array_keys($k)).', created_at, updated_at) VALUES ('.rtrim(str_repeat('?, ', count($k)), ', ').', NOW(), NOW())', array_values($k));
+        $this->simpanRelasi((int) DB::getPdo()->lastInsertId(), $d);
     }
 
     public function update(Request $request, int $id)
@@ -228,7 +232,7 @@ class VoucherController extends Controller
         }
     }
 
-    private function validated(Request $request, ?int $id = null): array
+    protected function validated(Request $request, ?int $id = null): array
     {
         $free = $request->input('type') === 'free_treatment';
         // gift: nominal tetap (min_amount = max_amount), harga jual = nominal, saldo dipakai bertahap; template lama masih boleh berentang. Berlaku untuk semua layanan & produk

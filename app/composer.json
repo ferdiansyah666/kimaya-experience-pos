@@ -12,7 +12,8 @@
         "inertiajs/inertia-laravel": "^3.1",
         "laravel/framework": "^13.17",
         "laravel/socialite": "^5.33",
-        "laravel/tinker": "^3.0"
+        "laravel/tinker": "^3.0",
+        "phpoffice/phpspreadsheet": "^5.13"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",

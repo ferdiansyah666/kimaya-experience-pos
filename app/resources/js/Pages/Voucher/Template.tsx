@@ -30,7 +30,7 @@ export default function Template({ templates, filter, kategoris, stats, aktif }:
     const sel = 'h-10 rounded-full bg-[#F4F4F4] px-4 text-[13px] font-medium outline-none';
 
     return (
-        <VoucherLayout sub="Template voucher, kode terbit, dan cek kode" action={can.voucherKelola && <><TerbitGratis aktif={aktif} /><Link href="/voucher/template/baru" className="grid h-12 place-items-center rounded-full bg-pri px-7 text-[14px] font-semibold text-white">+ Tambah voucher</Link></>}>
+        <VoucherLayout sub="Template voucher, kode terbit, dan cek kode" action={can.voucherKelola && <><Link href="/voucher/impor" className="grid h-12 place-items-center rounded-full border-[1.5px] border-pri bg-white px-7 text-[14px] font-semibold text-pri">Impor / ekspor</Link><TerbitGratis aktif={aktif} /><Link href="/voucher/template/baru" className="grid h-12 place-items-center rounded-full bg-pri px-7 text-[14px] font-semibold text-white">+ Tambah voucher</Link></>}>
             <Head title="Voucher" />
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
                 <Kpi label="Template aktif" value={num(stats.aktif)} sub={`dari ${stats.semua} template`} tint="bg-pri">T</Kpi>
