@@ -1,6 +1,6 @@
-import { SOSMED } from '@/Components/Brand';
+import { SOSMED, WaIcon } from '@/Components/Brand';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { ArrowDown, ArrowUp, Check, Clock, WhatsappLogo, Wallet } from '@phosphor-icons/react';
+import { ArrowDown, ArrowUp, Check, Clock, Wallet } from '@phosphor-icons/react';
 import { Field, inputCls } from '@/Components/ui';
 import { rp, tglSaja } from '@/lib/format';
 import { useBase } from '../Layout';
@@ -128,7 +128,7 @@ export default function Circle(props: Props) {
                             <p className="mb-1.5 text-[13px] font-medium">Link</p>
                             <div className="flex items-center justify-between gap-3 rounded-2xl bg-lembut px-4 py-3"><code className="min-w-0 truncate text-[13px]">{anggota.link}</code><Salin teks={anggota.link ?? ''} bentuk="ikon" /></div>
                         </div>
-                        {wa && <a href={wa} target="_blank" rel="noreferrer" className={`${tombol} w-full`}><WhatsappLogo size={22} weight="fill" />Bagikan lewat WhatsApp</a>}
+                        {wa && <a href={wa} target="_blank" rel="noreferrer" className={`${tombol} w-full`}><WaIcon size={22} />Bagikan lewat WhatsApp</a>}
                     </Kartu>
                 )}
 

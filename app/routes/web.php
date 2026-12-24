@@ -75,6 +75,7 @@ $etalase = function () {
         Route::get('/', [MemberController::class, 'beranda'])->middleware('member');
         Route::middleware('member')->group(function () {
             Route::get('katalog', [EtalaseController::class, 'katalogMember'])->middleware(TokoAktif::class);
+            Route::post('pembuka', [MemberController::class, 'pembuka']);
             Route::get('poin', [MemberController::class, 'poin']);
             Route::get('voucher', [MemberController::class, 'voucher']);
             Route::get('pesanan', [MemberController::class, 'pesanan']);

@@ -22,7 +22,7 @@ const MENU: { key: Aktif; label: string; path: string; Ikon: typeof House }[] = 
 export default function Rangka({ aktif, dasar, children }: { aktif: Aktif; dasar: Dasar; children: ReactNode }) {
     const base = useBase();
     const { c, voucherAktif } = dasar;
-    const tab: TabKey = aktif === 'pesanan' || aktif === 'circle' ? 'profil' : aktif === 'katalog' ? 'toko' : aktif;
+    const tab: TabKey = aktif === 'circle' ? 'profil' : aktif === 'poin' ? 'beranda' : aktif === 'katalog' ? 'toko' : aktif;
     const item = 'flex h-12 items-center gap-3 rounded-full px-[18px] text-[15px]';
 
     return (

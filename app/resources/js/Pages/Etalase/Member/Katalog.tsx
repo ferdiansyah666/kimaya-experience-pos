@@ -9,7 +9,7 @@ export default function Katalog({ c, voucherAktif, ...data }: Dasar & DataKatalo
     return (
         <Rangka aktif="katalog" dasar={{ c, voucherAktif }}>
             <Head title="Katalog voucher" />
-            <DaftarVoucher {...data} url={(kode) => `${base}/member/katalog?c=${kode}`} kolom="" />
+            <DaftarVoucher {...data} url={(kode) => `${base}/member/katalog?c=${kode}`} />
         </Rangka>
     );
 }

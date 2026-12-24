@@ -39,7 +39,7 @@ class EtalaseController extends Controller
         return Inertia::render('Etalase/Member/Katalog', [...MemberController::dasar($request->attributes->get('customer')), ...$this->dataKatalog($request)]);
     }
 
-    private function dataKatalog(Request $request): array
+    public function dataKatalog(Request $request): array   // dipakai juga beranda member
     {
         // satu query kecil per cabang outlet (kini 8 cabang)
         $cabangs = array_values(array_filter(
@@ -57,7 +57,7 @@ class EtalaseController extends Controller
         $produk = [];
         if ($pilih) {
             foreach ($this->magicCard($pilih->id) as $p) {
-                $produk[] = ['id' => (string) $p->id, 'name' => $p->name, 'category' => $p->category, 'image' => json_decode($p->images ?? '[]', true)[0] ?? null,
+                $produk[] = ['id' => (string) $p->id, 'keranjang' => "v{$p->variant_id}", 'name' => $p->name, 'category' => $p->category, 'image' => json_decode($p->images ?? '[]', true)[0] ?? null,
                     'harga' => (int) $p->price, 'normal' => $p->normal_price, 'isi' => 'Member', 'masa' => 'Berlaku seumur hidup', 'habis' => $p->stock !== null && $p->stock < 1, 'circle_diskon' => 0];
             }
             foreach ($this->voucherDijual($pilih->id) as $t) {
@@ -221,7 +221,7 @@ class EtalaseController extends Controller
         foreach (DB::select("SELECT id, name, phone, opening_hours FROM branches WHERE kind = 'outlet' AND is_active = 1 ORDER BY name") as $b) {
             if ($wa = Phone::normalize($b->phone) ?? $pusat) {   // cabang tanpa nomor WA memakai nomor pusat
                 $cabangs[] = ['id' => $b->id, 'nama' => $b->name, 'wa' => $wa, 'jam' => $b->opening_hours,
-                    'layanan' => ($layanan[$b->id] ?? collect())->map(fn ($l) => "{$l->name} {$l->duration_min} menit")->unique()->values()];
+                    'layanan' => ($layanan[$b->id] ?? collect())->map(fn ($l) => "{$l->name} {$l->duration_min}\"")->unique()->values()];
             }
         }
 
@@ -345,7 +345,7 @@ class EtalaseController extends Controller
 
         return Inertia::render('Etalase/Pesanan', [
             'o' => collect((array) $o)->except(['sale_id', 'customer_id', 'id'])->all(),
-            'items' => DB::select('SELECT item_name, qty, price, discount, kind FROM shop_order_items WHERE order_id = ? ORDER BY id', [$o->id]),
+            'items' => DB::select('SELECT i.item_name, i.qty, i.price, i.discount, i.kind, t.image FROM shop_order_items i LEFT JOIN voucher_templates t ON t.id = i.voucher_template_id WHERE i.order_id = ? ORDER BY i.id', [$o->id]),
             // kode voucher hanya tampil di halaman bertoken ini, setelah pesanan selesai
             'kode' => $selesai && $o->sale_id ? DB::select("SELECT code, name, expires_on FROM voucher_codes WHERE sale_id = ? AND status <> 'cancelled' ORDER BY id", [$o->sale_id]) : [],
             'memberId' => $selesai && $o->customer_id ? DB::table('customers')->where('id', $o->customer_id)->value('member_id') : null,

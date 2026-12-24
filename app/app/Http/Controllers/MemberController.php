@@ -156,7 +156,7 @@ class MemberController extends Controller
     }
 
     // Kode voucher milik customer: dibeli kasir/online (recipient_phone = nomor pembeli) atau diberi gratis; kedaluwarsa dihitung dari tanggal.
-    // Cabang dan jenis dibaca dari salinan syarat (terms) di kode; durasi dari nama ("... 60 menit"). cabang null = semua cabang.
+    // Cabang dan jenis dibaca dari salinan syarat (terms) di kode; durasi dari nama ("... 60 menit" atau 60"). cabang null = semua cabang.
     private function daftarVoucher(object $c, int $batas): array
     {
         $hari = Member::hariIni()->toDateString();
@@ -175,7 +175,7 @@ class MemberController extends Controller
                 'segera' => $state === 'aktif' && $v->expires_on <= $segera,
                 'cabang' => ! empty($t['branch_ids']) ? array_values(array_map(fn ($i) => $cabang[$i] ?? '', $t['branch_ids'])) : null,
                 'jenis' => $t['type'] ?? null, 'nilai' => $t['value'] ?? null, 'compliment' => ! empty($t['compliment']),
-                'durasi' => $v->balance === null && preg_match('/(\d+)\s*menit/i', $v->name, $m) ? (int) $m[1] : null,
+                'durasi' => $v->balance === null && preg_match('/(\d+)\s*(?:menit|"|”)/iu', $v->name, $m) ? (int) $m[1] : null,
                 'saldo' => $v->balance === null ? null : (int) $v->balance,   // Gift Voucher: sisa saldo; nilai = nominal awal
                 'sisa_pakai' => $v->uses_left === null ? null : (int) $v->uses_left,   // voucher beberapa kali pakai: sisa kali pakai
                 'total_pakai' => $t['max_uses'] ?? null, 'bulanan' => ! empty($t['once_per_month']),   // total kosong untuk kode impor Zenwel
@@ -191,13 +191,34 @@ class MemberController extends Controller
 
         return Inertia::render('Etalase/Member/Beranda', [
             ...$this->dasar($c),
+            'pembuka' => DB::table('member_accounts')->where('customer_id', $c->id)->whereNull('onboarded_at')->exists(),
+            'katalog' => config('app.toko_aktif') ? $this->katalogBeranda($request) : null,
             'poin' => $this->ringkasPoin($c),
+            // isi popup Join Member, hanya untuk yang belum member
+            'magic' => $member ? null : ['harga' => (int) ($m = Setting::get('membership'))['price'], 'diskon' => (int) $m['discount_percent'], 'ultah' => (bool) $m['birthday_variants'], 'poin' => (bool) Setting::get('poin')['enabled']],
             'riwayatPoin' => $member ? DB::select('SELECT type, points, note, created_at FROM point_ledger WHERE customer_id = ? ORDER BY id DESC LIMIT 50', [$c->id]) : [],
             'voucher' => $this->daftarVoucher($c, 50),
             'ultah' => $member ? $this->ultah($c) : null,
             // pesanan online: lewat customer (setelah Magic Card aktif) atau nomor HP pembeli; tombol faktur memakai token pesanan
             'pesanan' => DB::select('SELECT order_no, status, payable_total, token, created_at FROM shop_orders WHERE customer_id = ? OR buyer_phone = ? ORDER BY id DESC LIMIT 20', [$c->id, $c->phone]),
         ]);
+    }
+
+    // Katalog di beranda HP. Member yang belum punya cabang langsung dipilihkan cabang pertama, supaya berandanya tidak kosong.
+    private function katalogBeranda(Request $request): array
+    {
+        $e = app(EtalaseController::class);
+        $k = $e->dataKatalog($request);
+
+        return $k['cabang'] || ! $k['cabangs'] ? $k : $e->dataKatalog($request->duplicate(['c' => $k['cabangs'][0]->code]));
+    }
+
+    // Layar pembuka sudah dilihat atau dilewati: tidak muncul lagi untuk akun ini
+    public function pembuka(Request $request)
+    {
+        DB::update('UPDATE member_accounts SET onboarded_at = ? WHERE customer_id = ? AND onboarded_at IS NULL', [now()->toDateTimeString(), $request->attributes->get('customer')->id]);
+
+        return back();
     }
 
     // Riwayat poin: dipaginasi di server (10 per halaman). Filter: dapat = poin bertambah, tukar = penukaran. Nomor faktur dari penjualan terkait.
@@ -278,7 +299,7 @@ class MemberController extends Controller
     {
         $j = Member::jendela($c->birth_date);
         $pilihan = Setting::get('membership')['birthday_variants'];
-        $treatment = $pilihan ? DB::select("SELECT b.name AS cabang, CONCAT(s.name, ' ', v.duration_min, ' menit') AS nama FROM service_variants v JOIN services s ON s.id = v.service_id JOIN branches b ON b.id = s.branch_id
+        $treatment = $pilihan ? DB::select("SELECT b.name AS cabang, CONCAT(s.name, ' ', v.duration_min, '\"') AS nama FROM service_variants v JOIN services s ON s.id = v.service_id JOIN branches b ON b.id = s.branch_id
             WHERE v.id IN (".implode(',', array_fill(0, count($pilihan), '?')).') AND v.is_active = 1 ORDER BY b.name', array_values($pilihan)) : [];
 
         return [

@@ -9,6 +9,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 // Toko Online: pesan, lunas (idempoten), stok/kupon, kedaluwarsa, Lunas manual, aktivasi Magic Card, dan kunci unik di database.
@@ -40,6 +41,14 @@ class TokoTest extends TestCase
     protected function pesan(array $o = []): object
     {
         return Toko::pesan(array_merge(['name' => 'Budi', 'phone' => '0812-3456-7890', 'branch_id' => $this->outlet(), 'items' => [['template_id' => $this->v60, 'qty' => 1]]], $o));
+    }
+
+    // Tombol di kartu katalog memasukkan id varian (v..) ke keranjang; id produk akan dibaca checkout sebagai barang lain
+    public function test_magic_card_dari_kartu_katalog_sampai_checkout(): void
+    {
+        $kode = DB::table('branches')->where('id', $this->outlet())->value('code');
+        $this->get("/home?c=$kode")->assertInertia(fn (Assert $p) => $p->where('products.0.name', 'Magic Card')->where('products.0.keranjang', "v{$this->vMember}"));
+        $this->get("/home/checkout?c=$kode&i=v{$this->vMember}:1")->assertInertia(fn (Assert $p) => $p->has('items', 1)->where('items.0.name', 'Magic Card')->where('items.0.price', 100000));
     }
 
     public function test_pesan_menghitung_total_kode_unik_dan_menahan_stok(): void

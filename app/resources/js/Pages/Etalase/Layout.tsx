@@ -22,14 +22,14 @@ export function useKatalog() {
     return (kode?: string) => `${base}${member ? '/member' : ''}/katalog` + (kode ? `?c=${kode}` : '');
 }
 
-export type TabKey = 'beranda' | 'toko' | 'voucher' | 'poin' | 'profil';
+export type TabKey = 'beranda' | 'toko' | 'voucher' | 'pesanan' | 'profil';
 
 // Tab bawah di mobile (hanya untuk member yang sudah masuk): satu ketukan dari toko ke area member dan sebaliknya.
 const TAB: { key: TabKey; label: string; path: string; Ikon: typeof House }[] = [
     { key: 'beranda', label: 'Beranda', path: '/member', Ikon: House },
     { key: 'toko', label: 'Katalog', path: '/member/katalog', Ikon: Handbag },
     { key: 'voucher', label: 'Voucher', path: '/member/voucher', Ikon: Ticket },
-    { key: 'poin', label: 'Poin', path: '/member/poin', Ikon: Star },
+    { key: 'pesanan', label: 'Pesanan', path: '/member/pesanan', Ikon: Receipt },
     { key: 'profil', label: 'Profil', path: '/member/profil', Ikon: User },
 ];
 

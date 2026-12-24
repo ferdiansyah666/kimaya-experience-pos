@@ -47,7 +47,7 @@ export function Salin({ teks, bentuk }: { teks: string; bentuk: 'ikon' | 'pil' }
 export const labelCabang = (c: string[] | null) => (!c ? 'Semua cabang' : c.length === 1 ? c[0] : `${c.length} cabang`);
 
 // Tulisan besar di kupon: sisa saldo, sisa pakai, durasi treatment, atau nilai potongan
-const besar = (v: Voucher) => (v.saldo !== null ? rp(v.saldo) : v.sisa_pakai !== null ? `${v.sisa_pakai}x sisa` : v.durasi ? `${v.durasi} menit` : v.nilai ? (v.jenis === 'percent' ? `Diskon ${v.nilai}%` : rp(v.nilai)) : v.jenis === 'free_treatment' ? '1x treatment' : 'Voucher');
+const besar = (v: Voucher) => (v.saldo !== null ? rp(v.saldo) : v.sisa_pakai !== null ? `${v.sisa_pakai}x sisa` : v.durasi ? `${v.durasi}"` : v.nilai ? (v.jenis === 'percent' ? `Diskon ${v.nilai}%` : rp(v.nilai)) : v.jenis === 'free_treatment' ? '1x treatment' : 'Voucher');
 
 // Kupon di daftar voucher member; diklik untuk membuka kode dan QR-nya
 export function Tiket({ v, onClick }: { v: Voucher; onClick: () => void }) {

@@ -1,5 +1,6 @@
+import { WaIcon } from '@/Components/Brand';
 import { Link } from '@inertiajs/react';
-import { CalendarBlank, CaretDown, Clock, MapPin, Ticket, User, WhatsappLogo } from '@phosphor-icons/react';
+import { CalendarBlank, CaretDown, Clock, MapPin, Ticket, User } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 import { FormBooking, type DataBooking } from './Booking';
 import { useBase, useKatalog } from './Layout';
@@ -34,7 +35,7 @@ export function Hero() {
                     <p className="text-[16px] leading-relaxed text-krem-tint lg:text-[18px]">Pilih treatment dan cabang, transfer sesuai nominal, lalu kode voucher terbit setelah pembayaran dikonfirmasi. Tidak perlu daftar akun.</p>
                     <div className="flex flex-wrap gap-3">
                         <a href="#voucher" className={KREM}>Lihat voucher</a>
-                        <a href="#booking" className="inline-flex h-12 items-center justify-center gap-2 rounded-full border-[1.5px] border-white/55 px-6 text-[15px] font-semibold transition hover:border-white hover:bg-white/10"><WhatsappLogo size={20} />Booking lewat WhatsApp</a>
+                        <a href="#booking" className="inline-flex h-12 items-center justify-center gap-2 rounded-full border-[1.5px] border-white/55 px-6 text-[15px] font-semibold transition hover:border-white hover:bg-white/10"><WaIcon size={20} />Booking lewat WhatsApp</a>
                     </div>
                 </div>
             </section>

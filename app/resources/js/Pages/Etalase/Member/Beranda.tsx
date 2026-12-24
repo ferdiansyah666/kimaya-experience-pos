@@ -1,13 +1,22 @@
+import { useState } from 'react';
+import { WaIcon } from '@/Components/Brand';
+import { Modal } from '@/Components/ui';
 import { Head, Link, router } from '@inertiajs/react';
-import { Cake, CaretRight, Receipt, Star } from '@phosphor-icons/react';
+import { Cake, CaretRight, Receipt } from '@phosphor-icons/react';
 import Qr from '@/Components/Qr';
 import { num, rp, tglLokal, tglSaja } from '@/lib/format';
+import HubungiCs from '../HubungiCs';
 import { useBase } from '../Layout';
+import type { DataKatalog } from '../DaftarVoucher';
+import BerandaHp, { Pembuka } from './BerandaHp';
 import Rangka, { type Dasar } from './Rangka';
 import { Chip, IkonTile, Kartu, Tiket, type Voucher } from './ui';
 
 type Props = Dasar & {
+    pembuka: boolean;
+    katalog: DataKatalog | null;
     poin: { aktif: boolean; saldo: number; step: number; nilai: number; bisaDitukar: number; kurang: number; perAmount: number; minTransaksi: number };
+    magic: { harga: number; diskon: number; ultah: boolean; poin: boolean } | null;
     riwayatPoin: { type: string; points: number; note: string | null; created_at: string }[];
     voucher: Voucher[];
     ultah: { berlaku: boolean; sampai: string | null; treatment: { cabang: string; nama: string }[]; diklaim: boolean; adaTanggalLahir: boolean } | null;
@@ -22,61 +31,76 @@ export const STATUS: Record<string, [string, 'ok' | 'warn' | 'bad' | 'abu' | 'pr
 
 // Beranda member: semua datanya dibaca dari customer yang sama dengan POS, jadi poin dan voucher dari kasir langsung muncul di sini.
 export default function Beranda(props: Props) {
-    const { c, poin, riwayatPoin, voucher, ultah, pesanan } = props;
+    const { c, poin, magic, riwayatPoin, voucher, ultah, pesanan } = props;
     const base = useBase();
+    const [qr, setQr] = useState(false);
+    const [join, setJoin] = useState(false);
     const aktif = voucher.filter((v) => v.state === 'aktif');
-    const persen = poin.aktif && poin.step ? Math.round(((poin.step - poin.kurang) / poin.step) * 100) : 0;
+
+    // Kartu paling atas: bagian coklat berisi poin, strip putih di bawahnya berisi Member ID dan QR (diketuk membuka popup). Belum member: ajakan singkat, tombolnya membuka popup benefit.
+    // Koin 3D di public/images/3d dirender sendiri memakai warna dan logo Kimaya.
+    const kartu = (
+        <section className="overflow-hidden rounded-[20px] bg-white">
+            <div className="relative flex min-h-[176px] flex-col overflow-hidden rounded-[20px] bg-[linear-gradient(105deg,#21140E_10%,#3A2419_50%,#7A5640)] p-6 text-white lg:min-h-[220px] lg:p-8">
+                <img src="/images/3d/koin.webp" alt="" width={271} height={288} className="absolute -right-6 top-5 w-[140px] max-w-none drop-shadow-[0_12px_14px_rgb(0_0_0/.35)] lg:right-8 lg:w-[190px]" />
+                {c.memberId ? (
+                    <>
+                        <p className="relative text-[14px]">Poin Anda</p>
+                        <p className="relative text-[40px] font-semibold leading-tight tabular-nums lg:text-[52px]">{num(poin.saldo)}</p>
+                        <Link href={`${base}/member/poin`} className="relative -mb-2 mt-auto inline-flex h-10 w-fit items-center gap-1 text-[14px] font-medium text-krem">Lihat riwayat<CaretRight size={16} weight="bold" aria-hidden /></Link>
+                    </>
+                ) : (
+                    <>
+                        <h2 className="relative mb-6 w-[62%] text-[20px] font-semibold leading-[1.3] lg:w-1/2 lg:text-[30px]">Jadi member, lebih hemat tiap treatment</h2>
+                        <button type="button" onClick={() => setJoin(true)} className="relative mt-auto inline-flex h-10 w-fit items-center rounded-full bg-krem px-5 text-[14px] font-semibold text-pri-dk">Join Member</button>
+                    </>
+                )}
+            </div>
+            {c.memberId && (
+                <button type="button" onClick={() => setQr(true)} aria-label={`Tampilkan QR Member ID ${c.memberId}`} className="flex w-full items-center justify-between gap-3 px-6 py-3.5 text-left lg:px-8">
+                    <span className="min-w-0"><span className="block text-[12px] text-ink2">Member ID</span><span className="block whitespace-nowrap text-[17px] font-semibold">{c.memberId}</span></span>
+                    <Qr value={c.memberId} size={44} className="shrink-0" />
+                </button>
+            )}
+        </section>
+    );
 
     return (
         <Rangka aktif="beranda" dasar={props}>
             <Head title="Member" />
-            <div className="mb-5 lg:mb-6">
+            {props.pembuka && <Pembuka />}
+            {join && magic && (
+                <Modal title="Benefit Magic Card" sub={magic.harga > 0 ? `Cukup ${rp(magic.harga).replace('Rp ', 'Rp')} untuk jadi member.` : undefined} onClose={() => setJoin(false)}>
+                    <ul className="space-y-4">
+                        {([
+                            magic.diskon > 0 && ['diskon', `Diskon ${magic.diskon}%`, 'Untuk treatment pilihan di cabang Kimaya.'],
+                            magic.ultah && ['kado', 'Treatment gratis', 'Hadiah di bulan ulang tahun Anda.'],
+                            magic.poin && ['koin', 'Poin tiap treatment', `Dapat 1 poin per ${rp(poin.perAmount).replace('Rp ', 'Rp')}. Tukar ${poin.step} poin jadi potongan ${rp(poin.nilai).replace('Rp ', 'Rp')}.`],
+                        ].filter(Boolean) as string[][]).map(([ikon, judul, isi]) => (
+                            <li key={ikon} className="flex items-center gap-4">
+                                <img src={`/images/3d/${ikon}.webp`} alt="" className="size-14 shrink-0 object-contain" />
+                                <span><b className="block text-[16px] font-semibold">{judul}</b><span className="block text-[14px] leading-snug text-ink2">{isi}</span></span>
+                            </li>
+                        ))}
+                    </ul>
+                    <HubungiCs teks={`Halo Kimaya, saya ${c.name}, mau daftar Magic Card.`} className="mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-pri text-[15px] font-semibold text-white"><WaIcon size={20} />Hubungi CS</HubungiCs>
+                </Modal>
+            )}
+            {qr && c.memberId && (
+                <Modal title="QR Member" sub="Tunjukkan QR ini ke kasir." onClose={() => setQr(false)}>
+                    <div className="flex flex-col items-center gap-4 pb-2 text-center">
+                        <Qr value={c.memberId} size={220} />
+                        <div><b className="block text-[20px]">{c.memberId}</b>{c.since && <span className="text-[13px] text-ink2">Member sejak {tglSaja(c.since)}</span>}</div>
+                    </div>
+                </Modal>
+            )}
+            {props.katalog && <div className="mb-7 lg:hidden"><BerandaHp nama={c.name} kartu={kartu} {...props.katalog} /></div>}
+            <div className={`mb-5 lg:mb-6 ${props.katalog ? 'hidden lg:block' : ''}`}>
                 <div className="text-[13px] text-mute">Selamat datang kembali</div>
                 <h1 className="text-[24px] font-semibold leading-tight lg:text-[28px]">{c.name}</h1>
             </div>
 
-            <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:gap-5">
-                {/* Kartu saldo poin: coklat dengan bulatan krem, seperti desain */}
-                {c.memberId ? (
-                    <section className="relative overflow-hidden rounded-3xl bg-pri-dk p-6 text-white">
-                        <span className="absolute -right-12 -top-16 size-[220px] rounded-full bg-pri/50" />
-                        <span className="absolute -bottom-20 right-16 size-[160px] rounded-full bg-krem/10" />
-                        <div className="relative">
-                            <div className="flex items-center gap-2 text-[13px] text-white/70"><Star size={18} weight="fill" className="text-krem" />Poin Anda</div>
-                            <div className="mt-1 text-[44px] font-bold leading-none">{num(poin.saldo)}</div>
-                            {poin.aktif ? (
-                                <>
-                                    <div className="mt-5 h-2 overflow-hidden rounded-full bg-white/15"><div className="h-full rounded-full bg-krem" style={{ width: `${persen}%` }} /></div>
-                                    <p className="mt-3 max-w-[420px] text-[13px] leading-relaxed text-white/80">
-                                        {poin.bisaDitukar > 0 && <>Bisa ditukar sekarang jadi potongan <b className="text-white">{rp(poin.bisaDitukar)}</b>. </>}
-                                        {poin.kurang} poin lagi untuk tambahan potongan {rp(poin.nilai)}.
-                                    </p>
-                                </>
-                            ) : <p className="mt-3 text-[13px] text-white/70">Program poin sedang tidak aktif.</p>}
-                            <Link href={`${base}/member/poin`} className="mt-5 inline-flex h-10 items-center gap-1.5 rounded-full bg-krem px-5 text-[14px] font-semibold text-pri-dk">Lihat riwayat<CaretRight size={16} weight="bold" /></Link>
-                        </div>
-                    </section>
-                ) : (
-                    <Kartu className="p-6 text-center">
-                        <div className="text-[17px] font-semibold">Anda belum menjadi member</div>
-                        <p className="mx-auto mt-1 max-w-[380px] text-[13px] text-mute">Dengan Magic Card Anda mendapat poin di setiap treatment, diskon member, dan treatment gratis di bulan ulang tahun.</p>
-                        <Link href={`${base}/member/katalog`} className="mt-4 inline-grid h-11 place-items-center rounded-full bg-pri px-6 text-[14px] font-semibold text-white">Lihat produk</Link>
-                    </Kartu>
-                )}
-
-                {/* Kartu member + QR untuk kasir */}
-                {c.memberId && (
-                    <Kartu className="flex items-center justify-between gap-4 p-5">
-                        <div className="min-w-0">
-                            <div className="text-[12px] font-medium text-mute">Magic Card</div>
-                            <div className="mt-1 whitespace-nowrap text-[17px] font-bold">{c.memberId}</div>
-                            {c.since && <div className="mt-1 text-[12px] text-mute">Member sejak {tglSaja(c.since)}</div>}
-                            <div className="mt-3 text-[12px] text-ink2">Tunjukkan QR ini ke kasir.</div>
-                        </div>
-                        <div className="shrink-0 rounded-2xl bg-kanvas p-2"><Qr value={c.memberId} size={96} /></div>
-                    </Kartu>
-                )}
-            </div>
+            <div className={props.katalog ? 'hidden lg:block' : ''}>{kartu}</div>
 
             {/* Voucher aktif */}
             <div className="mb-3 mt-7 flex items-center justify-between">

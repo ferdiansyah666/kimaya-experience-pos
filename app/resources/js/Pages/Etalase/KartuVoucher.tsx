@@ -1,9 +1,9 @@
-import { Link } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { Lock } from '@phosphor-icons/react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import Qr from '@/Components/Qr';
 import { rp } from '@/lib/format';
-import { useBase } from './Layout';
+import { keranjang, useBase } from './Layout';
 
 // Bentuk voucher sesuai Hi-Fi (docs/member-app/hifi). Takik kupon ada di app.css (.kupon-*).
 const rpRapat = (n: number) => rp(n).replace('Rp ', 'Rp');
@@ -61,13 +61,25 @@ export function KuponKecil({ besar, nama, info, kode, chip, saldo, redup, onClic
     );
 }
 
-export type Produk = { id: string; name: string; category: string | null; image: string | null; harga: number; normal: number | null; isi: string; masa: string; habis: boolean; circle_diskon: number };
+export type Produk = { id: string; keranjang?: string; name: string; category: string | null; image: string | null; harga: number; normal: number | null; isi: string; masa: string; habis: boolean; circle_diskon: number };
 
 // Persen hemat dibulatkan ke bawah, hanya bila ada harga coret
 export const hemat = (normal: number | null, jual: number) => (normal && normal > jual ? Math.floor(((normal - jual) / normal) * 100) : 0);
 
-// Kartu katalog. Tanpa foto dari Admin: foto interior Kimaya (sudut berbeda per voucher) dengan isi vouchernya.
-export function KartuProduk({ p, cabang }: { p: Produk; cabang: string }) {
+// Foto voucher: gambar dari Admin, atau foto treatment Kimaya yang cocok dengan namanya. Urutan penting: "hair mask" harus kena rambut dulu, bukan mask.
+const FOTO: [RegExp, string][] = [
+    [/hair|rambut|creambath/i, 'rambut'], [/ratus/i, 'ratus'], [/steam/i, 'steam'], [/lymph?ath?ic/i, 'lymphatic'], [/scrub/i, 'scrub'],
+    [/wrap|facial|face|wajah|totok/i, 'wrap'], [/manicure|pedicure|nail|kuku/i, 'kuku'], [/reflex|foot/i, 'refleksi'], [/mask|body care|badan/i, 'mask'],
+    [/divine|stone/i, 'divine'], [/massage|pijat|shiatsu|balinese|shoulder/i, 'pijat'],
+];
+export const fotoVoucher = (p: { name: string; image: string | null }) => {
+    const k = FOTO.find(([pola]) => pola.test(p.name))?.[1];
+    return p.image ?? (k ? `/images/treatment/${k}.webp` : '/images/Hero_Image_Kimaya.webp');
+};
+
+// Kartu katalog berbentuk tiket: garis sobek tegak dengan takik di atas dan bawah. Kiri nama, cabang, harga, dan dua tombol; kanan foto penuh dan label hemat.
+// Seluruh kartu bisa diketuk ke halaman detail (tautan nama melebar menutupi kartu); tombol berada di atasnya.
+export function KartuProduk({ p, cabang }: { p: Produk; cabang: { code: string; name: string } }) {
     const base = useBase();
     // Diskon Circle: harga turun sebesar potongan, harga lama jadi coret, lencana menunjukkan potongannya
     const cd = p.circle_diskon;
@@ -75,16 +87,47 @@ export function KartuProduk({ p, cabang }: { p: Produk; cabang: string }) {
     const coret = cd > 0 ? p.harga : p.normal;
     const off = hemat(p.normal, p.harga);
     const lencana = p.habis ? 'Habis' : cd > 0 ? `Diskon KOL ${rpRapat(cd)}` : off > 0 ? `Hemat ${off}%` : '';
+    const [masuk, setMasuk] = useState(false);
+    // keranjang hanya menyimpan id dan jumlah; satu pesanan satu cabang, jadi pindah cabang mengosongkan isinya
+    const isiKeranjang = (tambah: boolean) => {
+        const pindah = localStorage.getItem('keranjang_cabang') !== cabang.code;
+        const k = pindah ? {} : { ...keranjang.baca() };
+        const id = p.keranjang ?? p.id;   // Magic Card masuk keranjang memakai id varian, bukan id produk
+        k[id] = Math.min(p.keranjang ? 1 : 20, tambah ? (k[id] ?? 0) + 1 : k[id] || 1);
+        keranjang.simpan(k, cabang.code);
+        return k;
+    };
+    const tambah = () => { isiKeranjang(true); setMasuk(true); setTimeout(() => setMasuk(false), 1500); };
+    const beli = () => router.visit(`${base}/checkout?${keranjang.query(isiKeranjang(false))}`);
+    const tombol = 'relative z-10 h-[30px] flex-auto whitespace-nowrap rounded-full px-1.5 text-[12px] font-medium transition-colors before:absolute before:-inset-y-[7px] before:inset-x-0';
+
     return (
-        <Link href={`${base}/produk/${p.id}?c=${cabang}`} className={`group flex flex-col ${p.habis ? 'opacity-60' : ''}`}>
-            <div className="relative aspect-[4/5] overflow-hidden rounded-3xl bg-krem">
-                <img src={p.image ?? '/images/Hero_Image_Kimaya.webp'} alt="" loading="lazy" style={p.image ? undefined : { objectPosition: `50% ${(Number(p.id.slice(1)) * 37) % 100}%` }} className="size-full object-cover transition duration-300 group-hover:scale-[1.04]" />
-                {!p.image && <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-pri-dk via-pri-dk/60 to-transparent px-4 pb-4 pt-16 text-[20px] font-bold leading-tight text-white lg:text-[24px]">{p.isi}</span>}
-                {lencana && <span className={`absolute left-3 top-3 inline-flex min-h-8 items-center rounded-full bg-white px-3.5 text-[13px] font-bold ${p.habis ? 'text-bad' : ''}`}>{lencana}</span>}
+        <article className="kupon-bingkai h-full">
+            <div className="tiket relative grid h-full min-h-[148px] grid-cols-[68fr_32fr] bg-white">
+                <div className="flex min-w-0 flex-col p-3.5 pr-3">
+                    <h3 className="text-[15px] font-bold leading-snug text-balance"><Link href={`${base}/produk/${p.id}?c=${cabang.code}`} className="after:absolute after:inset-0">{p.name}</Link></h3>
+                    <p className="mt-0.5 text-[13px] leading-snug text-ink2">{cabang.name}</p>
+                    <p className="mb-2.5 mt-auto flex flex-wrap items-baseline gap-x-2 pt-2.5">
+                        <b className="text-[19px] leading-tight tabular-nums">{rpRapat(harga)}</b>
+                        {coret && coret > harga ? <s className="text-[13px] text-mute">{rpRapat(coret)}</s> : null}
+                    </p>
+                    <div className="flex gap-1.5">
+                        <button onClick={tambah} disabled={p.habis} aria-label={`Add to cart: ${p.name}`} className={`${tombol} border border-pri text-pri hover:bg-pri-tint disabled:border-garis disabled:text-mute`}>
+                            {masuk ? 'Added' : 'Add to cart'}
+                        </button>
+                        <button onClick={beli} disabled={p.habis} aria-label={`Buy now: ${p.name}`} className={`${tombol} bg-pri text-white hover:bg-pri-dk disabled:bg-garis disabled:text-mute`}>{p.habis ? 'Habis' : 'Buy now'}</button>
+                    </div>
+                    <span role="status" className="sr-only">{masuk ? `${p.name} ditambahkan ke keranjang` : ''}</span>
+                </div>
+                <div className="relative border-l-2 border-dashed border-white">
+                    <img src={fotoVoucher(p)} alt="" loading="lazy" className={`absolute inset-0 size-full object-cover ${p.habis ? 'grayscale' : ''}`} />
+                    <span className="absolute inset-0 bg-gradient-to-t from-black/35 to-transparent" />
+                    {lencana && <span className="absolute right-2 top-2 max-w-[calc(100%-1rem)] rounded-full bg-white px-2 py-1 text-center text-[12px] font-bold leading-tight text-ink">{lencana}</span>}
+                </div>
             </div>
-            <h3 className="mt-3 text-[16px] font-semibold leading-snug lg:text-[17px]">{p.name}</h3>
-            {p.category && <p className="mt-0.5 text-[14px] text-mute">{p.category}</p>}
-            <p className="mt-auto flex flex-wrap items-baseline gap-x-2 pt-2"><b className="text-[17px]">{rpRapat(harga)}</b>{coret && coret > harga ? <s className="text-[14px] text-mute">{rpRapat(coret)}</s> : null}</p>
-        </Link>
+        </article>
     );
 }
+
+// Susunan kartu voucher: kolom sebanyak yang muat, tiap kartu minimal 320px supaya dua tombolnya tidak sempit
+export const GRID_VOUCHER = 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))] gap-4';

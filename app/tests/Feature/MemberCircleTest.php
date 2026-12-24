@@ -78,6 +78,15 @@ class MemberCircleTest extends TestCase
         }
     }
 
+    public function test_layar_pembuka_hanya_sampai_dilewati(): void
+    {
+        $this->masuk();
+        $this->get('/home/member')->assertInertia(fn (Assert $p) => $p->where('pembuka', true)
+            ->where('magic', ['harga' => 100000, 'diskon' => 15, 'ultah' => false, 'poin' => true]));   // belum member: isi popup Join Member
+        $this->post('/home/member/pembuka')->assertRedirect();
+        $this->get('/home/member')->assertInertia(fn (Assert $p) => $p->where('pembuka', false));
+    }
+
     public function test_semua_halaman_circle_wajib_masuk(): void
     {
         foreach (['circle', 'circle/pencairan'] as $h) {

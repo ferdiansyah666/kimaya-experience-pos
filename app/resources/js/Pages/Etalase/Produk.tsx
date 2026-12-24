@@ -1,8 +1,8 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Minus, Plus } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { rp } from '@/lib/format';
-import { hemat, KartuProduk, Kupon, Terkunci, type Produk as P } from './KartuVoucher';
+import { fotoVoucher, GRID_VOUCHER, hemat, KartuProduk, Kupon, Terkunci, type Produk as P } from './KartuVoucher';
 import EtalaseLayout, { keranjang, useBase, useKatalog } from './Layout';
 
 type V = { id: string; kind: 'voucher' | 'membership'; isi: string; price: number; normal_price: number | null; masa: string; habis: boolean; circle_diskon: number };
@@ -18,6 +18,8 @@ const SYARAT = [
 export default function Produk({ p, variants, lain }: Props) {
     const base = useBase();
     const katalog = useKatalog();
+    const hp = !!usePage<{ memberNama: string | null }>().props.memberNama;   // tampilan foto besar hanya untuk member di HP
+    const rincian: [string, string][] = [...(p.category ? [['Kategori', p.category] as [string, string]] : []), ...p.rincian, ['Masa berlaku', variants[0].masa.replace(/^Berlaku /, '')]];
     // jumlah awal = isi keranjang untuk produk ini, atau 1 bila belum ada di keranjang
     const [qty, setQty] = useState<Record<string, number>>(() => { const k = keranjang.baca(); const ada = variants.filter((v) => k[v.id]).map((v) => [v.id, k[v.id]]); return ada.length || variants.length > 1 || variants[0].habis ? Object.fromEntries(ada) : { [variants[0].id]: 1 }; });
     const [masuk, setMasuk] = useState(false);
@@ -44,6 +46,7 @@ export default function Produk({ p, variants, lain }: Props) {
     return (
         <EtalaseLayout>
             <Head title={p.name} />
+            {hp && <img src={fotoVoucher(p)} alt="" className="-mx-5 -mt-8 mb-6 aspect-[4/3] w-[calc(100%+40px)] max-w-none object-cover lg:hidden" />}
             <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[14px] text-mute">
                 <Link href={katalog(p.cabang_code)} className="hover:text-pri hover:underline">Voucher</Link>
                 <span>/</span>
@@ -51,7 +54,7 @@ export default function Produk({ p, variants, lain }: Props) {
             </nav>
 
             <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-14">
-                <Kupon isi={variants[0].isi} judul={p.name} image={p.image} rincian={[...(p.category ? [['Kategori', p.category] as [string, string]] : []), ...p.rincian, ['Masa berlaku', variants[0].masa.replace(/^Berlaku /, '')]]}>
+                <Kupon isi={variants[0].isi} judul={p.name} image={p.image} rincian={rincian} className={hp ? 'hidden lg:flex' : ''}>
                     {variants[0].kind === 'membership'
                         ? <Terkunci judul="Member ID terbit setelah dibayar" sub="Diaktifkan staf kami, lalu tampil di halaman pesanan." />
                         : <Terkunci judul="Kode dan QR terbit setelah dibayar" sub="Muncul di halaman pesanan dan bisa diunduh PDF." />}
@@ -106,6 +109,13 @@ export default function Produk({ p, variants, lain }: Props) {
 
                     </section>
 
+                    {hp && (
+                        <section className="rounded-3xl bg-white p-6 lg:hidden">
+                            <h2 className="text-[17px] font-semibold">Isi voucher</h2>
+                            <dl className="mt-2 text-[14px]">{rincian.map(([k, v]) => <div key={k} className="flex justify-between gap-4 border-t border-garis py-3 first:border-0"><dt className="shrink-0 text-mute">{k}</dt><dd className="text-right font-semibold">{v}</dd></div>)}</dl>
+                        </section>
+                    )}
+
                     <section className="rounded-3xl bg-white p-6 lg:p-8">
                         <h2 className="text-[17px] font-semibold">Syarat dan ketentuan</h2>
                         {p.terms || variants[0].kind === 'membership'
@@ -119,7 +129,7 @@ export default function Produk({ p, variants, lain }: Props) {
             {lain.length > 0 && (
                 <section className="mt-14 lg:mt-20">
                     <div className="mb-6 flex items-end justify-between gap-4"><h2 className="text-[24px] font-semibold lg:text-[32px]">Voucher lainnya</h2><Link href={katalog(p.cabang_code)} className="text-[15px] font-semibold text-pri hover:underline">Lihat semua</Link></div>
-                    <div className="grid grid-cols-2 gap-x-3.5 gap-y-6 md:gap-x-5 lg:grid-cols-4">{lain.map((x) => <KartuProduk key={x.id} p={x} cabang={p.cabang_code} />)}</div>
+                    <div className={GRID_VOUCHER}>{lain.map((x) => <KartuProduk key={x.id} p={x} cabang={{ code: p.cabang_code, name: p.cabang_name }} />)}</div>
                 </section>
             )}
             <div className="h-20 lg:hidden" />

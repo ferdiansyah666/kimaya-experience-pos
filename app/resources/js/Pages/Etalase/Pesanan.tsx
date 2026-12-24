@@ -1,16 +1,17 @@
-import { BankLogo } from '@/Components/Brand';
+import { BankLogo, WaIcon } from '@/Components/Brand';
+import { CheckCircle, UploadSimple } from '@phosphor-icons/react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
-import { num, rp, tgl, tglLokal } from '@/lib/format';
+import { rp, tgl, tglLokal } from '@/lib/format';
 import { toast } from '@/Components/Toaster';
 import HubungiCs from './HubungiCs';
 import EtalaseLayout, { useBase } from './Layout';
-import { KuponKecil } from './KartuVoucher';
+import { fotoVoucher, KuponKecil } from './KartuVoucher';
 import { Chip, KodeTerbuka, Salin } from './Member/ui';
 
 type Props = {
     o: { order_no: string; buyer_name: string; status: string; subtotal: number; discount_total: number; unique_code: number; payable_total: number; expires_at: string; circle_code: string | null; cabang: string; ada_bukti: number };
-    items: { item_name: string; qty: number; price: number; discount: number }[];
+    items: { item_name: string; qty: number; price: number; discount: number; image: string | null }[];
     kode: { code: string; name: string; expires_on: string }[];
     memberId: string | null;
     toko: { bank: string; account_no: string; account_name: string; };
@@ -29,13 +30,13 @@ function Bukti({ url, ada }: { url: string; ada: boolean }) {
     };
 
     return (
-        <div className="mt-5 border-t border-garis pt-4">
-            <p className="text-[13px] text-mute">{ada ? 'Bukti transfer sudah kami terima, menunggu dicek.' : 'Sudah transfer? Unggah buktinya.'}</p>
-            <label className="mt-2 flex min-h-12 cursor-pointer items-center justify-center rounded-xl border border-pri px-5 text-[14px] font-semibold text-pri focus-within:ring-2 focus-within:ring-pri/40">
-                {f.processing ? 'Mengunggah...' : ada ? 'Ganti bukti transfer' : 'Unggah bukti transfer'}
+        <div className="mt-4">
+            {ada && <p className="mb-2 flex items-center gap-2 text-[14px] font-medium"><CheckCircle size={20} weight="fill" className="shrink-0 text-ok" />Bukti transfer sudah kami terima, menunggu dicek.</p>}
+            <label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl border border-garis px-4 py-2.5 transition-colors hover:border-pri focus-within:ring-2 focus-within:ring-pri/40">
+                <UploadSimple size={22} className="shrink-0" aria-hidden />
+                <span className="leading-snug"><span className="block text-[14px] font-semibold">{f.processing ? 'Mengunggah...' : ada ? 'Ganti bukti transfer' : 'Unggah bukti transfer'}</span><span className="block text-[12px] text-ink2">Foto atau PDF, maks. 5 MB</span></span>
                 <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="sr-only" disabled={f.processing} onChange={(e) => { kirim(e.target.files?.[0]); e.target.value = ''; }} />
             </label>
-            <p className="mt-1 text-[12px] text-mute">Foto atau PDF, maksimal 5 MB.</p>
             {f.errors.bukti && <p className="mt-1 text-[13px] text-bad">{f.errors.bukti}</p>}
         </div>
     );
@@ -49,11 +50,6 @@ export default function Pesanan({ o, items, kode, memberId, toko, sekarang, toke
     const [sisa, setSisa] = useState(() => utc(o.expires_at) - (Date.now() + selisihJam));
     const [buka, setBuka] = useState<Props['kode'][number] | null>(null);
     const [tanya, setTanya] = useState(false);
-    // 3 digit terakhir total diberi highlight krem, seperti desain: Rp400.[512]
-    const teksTotal = num(o.payable_total);
-    const titik = teksTotal.lastIndexOf('.');
-    const angkaAwal = titik < 0 ? '' : teksTotal.slice(0, titik + 1);
-    const angkaAkhir = titik < 0 ? teksTotal : teksTotal.slice(titik + 1);
     const menunggu = ['unpaid', 'paid', 'review'].includes(o.status);
 
     useEffect(() => {
@@ -89,23 +85,34 @@ export default function Pesanan({ o, items, kode, memberId, toko, sekarang, toke
             <Head title={`Pesanan ${o.order_no}`} />
             <div className="mx-auto max-w-[460px]">
                 <div className="kupon-bingkai">
-                    <div className="kupon-a bg-white px-6 pb-6 pt-7">
-                        <p className="text-[13px] text-mute">{o.order_no} · {o.buyer_name}</p>
+                    <div className="kupon-a bg-white px-5 pb-6 pt-6 min-[380px]:px-6">
+                        <div className="flex items-center justify-between gap-4">
+                            <img src="/images/kimaya-logo.png" alt="Kimaya" className="h-12 w-auto" />
+                            <p className="text-right text-[13px] leading-snug text-ink2">{o.buyer_name}<span className="block font-semibold tabular-nums text-ink">{o.order_no}</span></p>
+                        </div>
                         {unpaid ? (
                             <>
-                                <h1 className="mt-5 text-[14px] text-ink2">Transfer tepat sebesar</h1>
-                                <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
-                                    <div className="whitespace-nowrap text-[36px] font-semibold leading-none tabular-nums">Rp{angkaAwal}<mark className="bg-krem px-1 text-pri-dk">{angkaAkhir}</mark></div>
+                                <h1 className="mt-7 text-[15px] font-semibold">Total transfer</h1>
+                                <div className="mt-1 flex items-center justify-between gap-3">
+                                    <p className="whitespace-nowrap text-[clamp(26px,8.2vw,34px)] font-bold leading-tight tracking-tight tabular-nums">{uang(o.payable_total)}</p>
                                     <Salin teks={String(o.payable_total)} bentuk="pil" />
                                 </div>
-                                <p className="mt-3 text-[13px] text-warn">{sisa > 0 ? `Sebelum ${tgl(o.expires_at)}, sisa ${jam}:${String(menit).padStart(2, '0')}:${String(detik).padStart(2, '0')}` : 'Batas bayar terlewat'}</p>
-                                <div className="mt-6 flex items-center justify-between gap-3 border-t border-garis pt-4">
-                                    <div className="min-w-0">
-                                        <p className="flex items-center gap-2 text-[13px] text-mute"><BankLogo bank={toko.bank || ''} />a.n. {toko.account_name || '-'}</p>
-                                        <p className="text-[20px] font-semibold tabular-nums">{toko.account_no || '-'}</p>
+                                <p className="mt-1 text-[13px] leading-snug text-ink2">Transfer persis sampai 3 angka terakhir, supaya pembayaran Anda langsung dikenali.</p>
+
+                                <div className="mt-5 rounded-2xl bg-lembut p-4">
+                                    <div className="flex items-center justify-between gap-3">
+                                        <span className="grid h-10 min-w-16 place-items-center whitespace-nowrap rounded-lg bg-white px-3 text-[14px]"><BankLogo bank={toko.bank || ''} /></span>
+                                        {toko.account_no && <Salin teks={toko.account_no} bentuk="pil" />}
                                     </div>
-                                    {toko.account_no && <Salin teks={toko.account_no} bentuk="pil" />}
+                                    <p className="mt-3 text-[22px] font-bold leading-tight tracking-wide tabular-nums">{toko.account_no || '-'}</p>
+                                    <p className="mt-0.5 text-[14px] text-ink2">a.n. {toko.account_name || '-'}</p>
                                 </div>
+
+                                <p className="mt-4 flex items-baseline justify-between gap-3 text-[14px]">
+                                    {sisa > 0
+                                        ? <><span className="text-ink2">Bayar sebelum {tgl(o.expires_at)}</span><b className="whitespace-nowrap tabular-nums">{jam}:{String(menit).padStart(2, '0')}:{String(detik).padStart(2, '0')}</b></>
+                                        : <b>Batas bayar terlewat</b>}
+                                </p>
                                 <Bukti url={`${base}/pesanan/${token}/bukti`} ada={!!o.ada_bukti} />
                             </>
                         ) : (
@@ -127,23 +134,29 @@ export default function Pesanan({ o, items, kode, memberId, toko, sekarang, toke
                             </>
                         )}
                     </div>
-                    <div className="kupon-b bg-white px-6 pb-6">
+                    <div className="kupon-b bg-white px-5 pb-6 min-[380px]:px-6">
                         <div className="space-y-2 border-t border-dashed border-garis pt-5 text-[14px] text-ink2">
-                            {items.map((i, k) => <div key={k} className="flex justify-between gap-3"><span>{i.item_name} x {i.qty}</span><span className="whitespace-nowrap text-ink">{uang(i.price * i.qty)}</span></div>)}
+                            {items.map((i, k) => (
+                                <div key={k} className="flex items-center gap-3 pb-1 text-ink">
+                                    <img src={fotoVoucher({ name: i.item_name, image: i.image })} alt="" className="size-12 shrink-0 rounded-xl object-cover" />
+                                    <span className="min-w-0 flex-1 font-semibold leading-snug">{i.item_name}<span className="block text-[13px] font-normal text-ink2">Jumlah {i.qty}</span></span>
+                                    <span className="whitespace-nowrap tabular-nums">{uang(i.price * i.qty)}</span>
+                                </div>
+                            ))}
                             {o.discount_total > 0 && <div className="flex justify-between gap-3"><span>{o.circle_code ? `Diskon KOL (${o.circle_code})` : 'Diskon kupon'}</span><span className="text-ink">-{uang(o.discount_total)}</span></div>}
                             <div className="flex justify-between gap-3"><span>Kode unik</span><span className="text-ink">{uang(o.unique_code)}</span></div>
-                            <div className="flex justify-between gap-3 border-t border-garis pt-3 font-semibold text-ink"><span>Total</span><span>{uang(o.payable_total)}</span></div>
-                            <p className="pt-1 text-[13px] text-mute">{o.cabang}{memberNama ? '. Tersimpan di Profil, lalu Pesanan.' : ''}</p>
+                            <div className="flex justify-between gap-3 border-t border-garis pt-3 text-[16px] font-bold text-ink"><span>Total</span><span>{uang(o.payable_total)}</span></div>
+                            <p className="pt-1 text-[13px]">Dibeli di {o.cabang}</p>
                         </div>
                     </div>
                 </div>
 
-                <div className="mt-6 text-center">
-                    {unpaid && <p className="mb-2 text-[13px] text-mute">Sudah bayar?</p>}
-                    <HubungiCs cabang={o.cabang} teks={pesanCs} className="flex h-[52px] w-full items-center justify-center rounded-xl bg-pri text-[15px] font-semibold text-white">Hubungi CS Kimaya</HubungiCs>
+                <div className="mt-5 text-center">
+                    <HubungiCs cabang={o.cabang} teks={pesanCs} className="flex h-[52px] w-full items-center justify-center gap-2 rounded-full bg-pri text-[15px] font-semibold text-white"><WaIcon size={20} />Hubungi CS Kimaya</HubungiCs>
+                    {unpaid && <p className="mt-2 text-[13px] text-ink2">Sudah transfer? Kabari CS agar pesanan cepat diproses.</p>}
                     {memberNama && <Link href={`${base}/member`} className="mt-3 inline-flex min-h-11 items-center text-[14px] font-medium text-pri">Kembali ke Beranda</Link>}
                     {unpaid && (!tanya
-                        ? <button onClick={() => setTanya(true)} className="mx-auto mt-3 block min-h-11 text-[13px] text-mute underline underline-offset-4">Batalkan pesanan</button>
+                        ? <button onClick={() => setTanya(true)} className="mx-auto mt-3 block min-h-11 text-[13px] text-ink2 underline underline-offset-4">Batalkan pesanan</button>
                         : (
                             <div className="mt-4 text-[13px]">
                                 <p>Batalkan pesanan ini? Jangan transfer setelah dibatalkan.</p>

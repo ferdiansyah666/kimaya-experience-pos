@@ -35,6 +35,8 @@
 .tema-kimaya {
     --color-pri: #362117;
     --color-pri-tint: #F3ECE5;
+    --color-warn: #362117;       /* halaman pembeli tanpa teks oranye */
+    --color-warn-tint: #F3ECE5;
     font-family: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, sans-serif;
 }
 
@@ -58,6 +60,7 @@ select:disabled { appearance: none; cursor: default; }
 .kupon-b { --r: 13px; --y: 0%; border-radius: 0 0 20px 20px; }
 .kupon-kecil { --r: 11px; --y: 50%; border-radius: 16px; }
 .kupon-kecil:focus-visible { outline: none; }
+.tiket { --lubang: #0000 11px, #000 11.5px; border-radius: 18px; overflow: hidden; mask: radial-gradient(circle at 68% 0, var(--lubang)) top / 100% 51% no-repeat, radial-gradient(circle at 68% 100%, var(--lubang)) bottom / 100% 51% no-repeat; }
 .kupon-bingkai { filter: drop-shadow(0 0 1px rgb(20 20 20 / .3)); }
 .kupon-bingkai:has(:focus-visible) { outline: 3px solid var(--color-pri); outline-offset: 3px; border-radius: 16px; }
 

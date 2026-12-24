@@ -2,7 +2,7 @@ import { Link, router } from '@inertiajs/react';
 import { CaretRight } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { inputCls } from '@/Components/ui';
-import { KartuProduk, type Produk } from './KartuVoucher';
+import { GRID_VOUCHER, KartuProduk, type Produk } from './KartuVoucher';
 
 export type Cabang = { id: number; code: string; name: string };
 export type DataKatalog = { products: Produk[]; cabangs: Cabang[]; cabang: Cabang | null };
@@ -15,7 +15,7 @@ function campur(list: Produk[]) {
 
 // Pilihan cabang, kategori, dan kartu voucher. Dipakai halaman publik, katalog lengkap, dan Katalog di area member; url = alamat halaman pemakainya untuk satu cabang.
 // batas = hanya cuplikan sebanyak itu, dengan tombol ke katalog lengkap (selengkapnya).
-export default function DaftarVoucher({ products, cabangs, cabang, url, kolom = 'lg:grid-cols-4', batas, selengkapnya }: DataKatalog & { url: (kode: string) => string; kolom?: string; batas?: number; selengkapnya?: string }) {
+export default function DaftarVoucher({ products, cabangs, cabang, url, batas, selengkapnya }: DataKatalog & { url: (kode: string) => string; batas?: number; selengkapnya?: string }) {
     const Judul = batas ? 'h2' : 'h1';
     // saringan kategori; kategori yang tidak ada di cabang terpilih dianggap Semua
     const kategori = [...new Set(products.map((p) => p.category).filter((k): k is string => !!k))];
@@ -54,8 +54,8 @@ export default function DaftarVoucher({ products, cabangs, cabang, url, kolom = 
                   </nav>
               )
               : (
-                  <div className={`mt-6 grid grid-cols-2 gap-x-3.5 gap-y-6 md:grid-cols-3 md:gap-x-5 md:gap-y-8 ${kolom}`}>
-                      {tampil.map((p) => <KartuProduk key={p.id} p={p} cabang={cabang.code} />)}
+                  <div className={`mt-6 ${GRID_VOUCHER}`}>
+                      {tampil.map((p) => <KartuProduk key={p.id} p={p} cabang={cabang} />)}
                   </div>
               )}
 
