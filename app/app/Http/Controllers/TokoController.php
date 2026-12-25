@@ -156,7 +156,7 @@ class TokoController extends Controller
             ."\nKode unik: ".self::rp($o->unique_code)
             ."\nTotal bayar: ".self::rp($o->payable_total)."\n\n";
         $s .= match ($o->status) {
-            'unpaid' => 'Mohon transfer tepat '.self::rp($o->payable_total)." (sampai 3 digit terakhir) ke {$t['bank']} {$t['account_no']} a/n {$t['account_name']} sebelum {$batas}. Pembayaran dikenali otomatis.",
+            'unpaid' => 'Mohon transfer tepat '.self::rp($o->payable_total)." (sampai 3 digit terakhir) ke {$t['bank']} {$t['account_no']} a/n {$t['account_name']} sebelum {$batas}. Setelah transfer, kirim bukti transfernya ke kami.",
             'expired' => "Batas bayar sudah lewat ({$batas}). Kalau Anda sudah transfer, balas pesan ini dengan bukti transfer, kami bantu cek.",
             'review' => 'Pembayaran sudah kami terima, tapi pesanan perlu dicek staf. Kami segera mengabari Anda.',
             'paid' => 'Pembayaran sudah kami terima. Magic Card Anda sedang kami aktifkan.',

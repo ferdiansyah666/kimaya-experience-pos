@@ -23,7 +23,7 @@ const halaman = (jamBayar: number, jumlahCabang: number): Record<string, { judul
             ['Cara kerja', [
                 'Pilih voucher treatment dan durasi yang diinginkan, lalu cabang Kimaya saat checkout.',
                 'Isi nama dan nomor WhatsApp, lalu transfer ke rekening yang tertera sesuai nominal sampai 3 digit terakhir.',
-                'Pembayaran dikenali otomatis. Setelah terkonfirmasi, kode voucher tampil di halaman pesanan dan bisa diunduh sebagai PDF.',
+                'Tim kami mengecek pembayaran kamu. Setelah terkonfirmasi, kode voucher tampil di halaman pesanan dan bisa diunduh sebagai PDF.',
                 'Tunjukkan kode voucher di cabang Kimaya saat datang untuk treatment.',
             ]],
         ],
@@ -35,12 +35,12 @@ const halaman = (jamBayar: number, jumlahCabang: number): Record<string, { judul
             ['Pemesanan', [
                 'Pembeli wajib mengisi nama dan nomor WhatsApp yang aktif dan benar. Nomor ini dipakai kami untuk menghubungi kamu bila ada kendala pada pesanan.',
                 'Satu pesanan hanya untuk satu cabang. Voucher berlaku di cabang yang dipilih saat pembelian.',
-                'Harga yang tertera dalam Rupiah. Kode unik 1 sampai 999 ditambahkan ke total pembayaran agar transfer kamu dapat dikenali otomatis.',
+                'Harga yang tertera dalam Rupiah. Kode unik 1 sampai 999 ditambahkan ke total pembayaran agar transfer kamu mudah dikenali.',
                 `Pesanan yang tidak dibayar dalam ${jamBayar} jam dibatalkan otomatis.`,
             ]],
             ['Pembayaran', [
                 'Pembayaran dilakukan lewat transfer bank ke rekening yang tertera di halaman pesanan.',
-                'Nominal yang ditransfer harus sama persis dengan total pembayaran, termasuk 3 digit terakhir, agar pembayaran dikenali otomatis.',
+                'Nominal yang ditransfer harus sama persis dengan total pembayaran, termasuk 3 digit terakhir, agar pembayaran mudah dikenali.',
                 'Pesanan dianggap lunas setelah pembayaran terkonfirmasi oleh sistem atau oleh staf kami.',
                 'Jika nominal yang ditransfer berbeda, pembayaran dicek manual oleh staf dan prosesnya bisa lebih lama. Hubungi kami lewat halaman Kontak dengan nomor pesanan dan bukti transfer.',
                 'Jika kamu sudah terlanjur transfer setelah batas waktu bayar lewat, hubungi kami dengan bukti transfer agar pesananmu bisa kami proses.',
@@ -83,7 +83,7 @@ const halaman = (jamBayar: number, jumlahCabang: number): Record<string, { judul
             ]],
             ['Berbagi data', [
                 'Kami tidak menjual atau menyewakan data pribadi kepada pihak mana pun.',
-                'Mutasi rekening bank kami dibaca lewat layanan Moota untuk mengenali pembayaran. Data kamu juga dipakai oleh cabang Kimaya untuk memvalidasi voucher saat digunakan.',
+                'Pembayaran dicek oleh tim kami dari mutasi rekening bank kami. Data kamu juga dipakai oleh cabang Kimaya untuk memvalidasi voucher saat digunakan.',
             ]],
             ['Penyimpanan data pesanan', [
                 'Isi keranjang disimpan di browser kamu (local storage) dan bisa dihapus kapan saja dengan membersihkan data situs.',

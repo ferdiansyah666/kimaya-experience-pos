@@ -6,7 +6,7 @@ const KOLOM = ['bank', 'account_no', 'account_name'] as const;
 type Rekening = Record<(typeof KOLOM)[number], string>;
 type Props = { s: { expire_hours: number; wa_cs: string; wa_admin: string }; cabangs: { id: number; name: string; rekening: Rekening }[] };
 
-// Rekening cabang tampil di halaman pembayaran pembeli yang memilih cabang itu. Rekening yang tidak dipantau Moota harus dilunasi manual.
+// Rekening cabang tampil di halaman pembayaran pembeli yang memilih cabang itu. Semua pembayaran dilunasi manual.
 export default function Pengaturan({ s, cabangs }: Props) {
     const f = useForm({ expire_hours: s.expire_hours, wa_cs: s.wa_cs ?? '', wa_admin: s.wa_admin, rekening: cabangs.map((c) => ({ id: c.id, ...c.rekening })) });
     const err = f.errors as Record<string, string>;
