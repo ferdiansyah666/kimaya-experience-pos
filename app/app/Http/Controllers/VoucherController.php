@@ -192,6 +192,7 @@ class VoucherController extends Controller
             $k = $this->kolom($d);
             DB::update('UPDATE voucher_templates SET '.implode(' = ?, ', array_keys($k)).' = ?, updated_at = NOW() WHERE id = ?', [...array_values($k), $id]);
             $this->simpanRelasi($id, $d);
+            Voucher::samakanKode($id);
         });
 
         return redirect('/voucher/template');
@@ -315,6 +316,15 @@ class VoucherController extends Controller
             }
             if (! $rows) {
                 throw ValidationException::withMessages(['services' => 'Pilih minimal satu layanan.']);
+            }
+            // tiap cabang berlaku harus punya treatment terpilih, kalau tidak kasir cabang itu menolak vouchernya. Cabang tanpa layanan sama sekali dilewati.
+            $kosong = DB::table('branches')->where('kind', 'outlet')
+                ->when($d['branch_scope'] === 'some', fn ($q) => $q->whereIn('id', $d['branch_ids']))
+                ->whereIn('id', DB::table('services')->select('branch_id'))
+                ->whereNotIn('id', DB::table('services')->whereIn('id', array_column($rows, 0))->select('branch_id'))
+                ->orderBy('name')->pluck('name');
+            if ($kosong->isNotEmpty()) {
+                throw ValidationException::withMessages(['services' => 'Belum ada treatment yang dicentang untuk: '.$kosong->implode(', ').'. Centang treatmentnya atau hapus cabang itu.']);
             }
             // layanan milik cabang: harus dari cabang tempat voucher berlaku
             if ($d['branch_scope'] === 'some') {

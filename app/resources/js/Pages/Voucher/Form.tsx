@@ -187,7 +187,7 @@ export default function Form({ salinDari, kategoris, template: t, branches, laya
     let n = 0;
 
     return (
-        <AppLayout title={t?.id ? 'Edit template voucher' : salinDari ? 'Salin voucher' : 'Template voucher baru'} subtitle={t?.id ? 'Perubahan hanya berlaku untuk kode yang diterbitkan setelah disimpan' : 'Isi dari atas ke bawah. Ringkasan di kanan menjelaskan hasilnya.'} back={{ href: '/voucher/template', label: 'Voucher' }}>
+        <AppLayout title={t?.id ? 'Edit template voucher' : salinDari ? 'Salin voucher' : 'Template voucher baru'} subtitle={t?.id ? 'Treatment, produk, dan cabang yang ditambahkan juga berlaku untuk kode yang sudah terbit. Harga, nilai, dan masa berlaku hanya untuk kode baru' : 'Isi dari atas ke bawah. Ringkasan di kanan menjelaskan hasilnya.'} back={{ href: '/voucher/template', label: 'Voucher' }}>
             <Head title="Template voucher" />
             <form onSubmit={simpan} className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
                 <div className="space-y-5">

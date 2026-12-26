@@ -135,6 +135,43 @@ class Voucher
         ];
     }
 
+    // Template diubah: layanan, produk, dan cabang yang ditambahkan ikut berlaku untuk kode yang sudah terbit. Hanya menambah, tidak pernah mencabut hak kode,
+    // dan tidak pernah membuka kode terbatas jadi semua layanan (template penampung impor Zenwel tidak punya daftar layanan). Harga, nilai, dan masa berlaku tetap.
+    // Mengembalikan jumlah kode yang berubah.
+    public static function samakanKode(int $templateId): int
+    {
+        $t = self::syarat(DB::selectOne('SELECT * FROM voucher_templates WHERE id = ?', [$templateId]));
+        $n = 0;
+        foreach (DB::select("SELECT id, terms FROM voucher_codes WHERE template_id = ? AND status <> 'cancelled' FOR UPDATE", [$templateId]) as $c) {
+            $lama = json_decode($c->terms, true);
+            $baru = $lama;
+            if ($lama['branch_ids'] !== null) {
+                $baru['branch_ids'] = $t['branch_ids'] === null ? null : array_values(array_unique([...$lama['branch_ids'], ...$t['branch_ids']]));
+            }
+            $produk = $lama['products'] ?? null;
+            $terbatas = fn (?array $svc, ?array $prd) => $svc !== null || $prd !== null;
+            if ($terbatas($lama['services'], $produk) && $terbatas($t['services'], $t['products'])) {
+                $svc = array_column($lama['services'] ?? [], null, 'service_id');
+                foreach ($t['services'] ?? [] as $s) {
+                    $ada = $svc[$s['service_id']] ?? null;
+                    $svc[$s['service_id']] = ! $ada ? $s : ['service_id' => $s['service_id'], 'variant_ids' => $ada['variant_ids'] === null || $s['variant_ids'] === null
+                        ? null : array_values(array_unique([...$ada['variant_ids'], ...$s['variant_ids']]))];
+                }
+                $baru['services'] = array_values($svc) ?: null;
+                $gabung = array_values(array_unique([...($produk ?? []), ...($t['products'] ?? [])]));
+                if ($gabung) {
+                    $baru['products'] = $gabung;
+                }
+            }
+            if ($baru != $lama) {
+                DB::update('UPDATE voucher_codes SET terms = ?, updated_at = NOW() WHERE id = ?', [json_encode($baru), $c->id]);
+                $n++;
+            }
+        }
+
+        return $n;
+    }
+
     // Tanggal terakhir kode bisa dipakai bila terbit pada $mulai (tanggal WIB). $t = template atau salinan syarat pesanan online.
     public static function berlakuSampai(object $t, string $mulai): string
     {

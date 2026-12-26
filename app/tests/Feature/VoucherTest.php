@@ -281,6 +281,21 @@ class VoucherTest extends TestCase
         $this->get("/voucher/template/$id")->assertInertia(fn ($p) => $p->where('komisiVoucher', ['type' => 'fixed', 'value' => 15000]));
     }
 
+    public function test_treatment_yang_ditambahkan_ke_template_berlaku_untuk_kode_lama(): void
+    {
+        $tpl = $this->tpl(['type' => 'free_treatment', 'value' => null], [[$this->balinese, null]]);
+        $kode = $this->kode($tpl);
+        $body = ['name' => 'Ubah', 'type' => 'free_treatment', 'validity_mode' => 'days', 'validity_days' => 90, 'branch_scope' => 'some', 'service_scope' => 'some', 'is_active' => true];
+        $scrub = ['service_id' => $this->scrub, 'variants' => [$this->vScrub]];
+        $this->actingAs($this->admin)->put("/voucher/template/$tpl", [...$body, 'branch_ids' => [$this->a], 'services' => [$scrub]])->assertSessionDoesntHaveErrors();
+        $terms = json_decode(DB::table('voucher_codes')->where('code', $kode)->value('terms'), true);
+        $this->assertEqualsCanonicalizing([$this->balinese, $this->scrub], array_column($terms['services'], 'service_id'));   // ditambah, yang lama tidak dicabut
+
+        // cabang B punya layanan tapi tidak ada yang dicentang: ditolak
+        DB::table('services')->insert(['branch_id' => $this->b, 'category_id' => DB::table('service_categories')->value('id'), 'name' => 'Body Scrub', 'created_at' => now(), 'updated_at' => now()]);
+        $this->put("/voucher/template/$tpl", [...$body, 'branch_ids' => [$this->a, $this->b], 'services' => [$scrub]])->assertSessionHasErrors('services');
+    }
+
     public function test_validasi_template(): void
     {
         $this->actingAs($this->admin);
