@@ -149,6 +149,53 @@ class KomisiController extends Controller
         return back();
     }
 
+    // Komisi layanan per terapis di satu cabang. Isinya aturan berprioritas "terapis" di commission_rules, jadi sama dengan yang tampil di Aturan komisi.
+    public function terapis(Request $request)
+    {
+        [$branches, $cabang] = Cabang::pilih($request);
+        $umum = DB::selectOne("SELECT type, value FROM commission_rules WHERE scope = 'service' AND recipient = 'terapis' AND therapist_id IS NULL AND item_id IS NULL AND is_active = 1 ORDER BY id LIMIT 1");
+
+        return Inertia::render('Komisi/Terapis', ['branches' => $branches, 'cabang' => $cabang, 'umum' => $umum, 'terapis' => $this->komisiTerapis($cabang)]);
+    }
+
+    // Simpan sekaligus: persen[id terapis] = angka, atau kosong = ikut aturan umum (aturan khususnya dinonaktifkan, tidak dihapus).
+    // Hanya terapis aktif cabang itu yang diproses. Aturan nominal/unit tidak disentuh, diubah lewat Aturan komisi.
+    public function simpanTerapis(Request $request)
+    {
+        $d = $request->validate(['cabang' => 'required|integer|exists:branches,id', 'persen' => 'required|array', 'persen.*' => 'nullable|integer|min:0|max:100']);
+        DB::transaction(function () use ($request, $d) {
+            DB::select('SELECT id FROM therapists WHERE branch_id = ? FOR UPDATE', [$d['cabang']]);   // klik ganda tidak membuat aturan dobel
+            foreach ($this->komisiTerapis((int) $d['cabang']) as $t) {
+                if (! array_key_exists($t->id, $d['persen']) || $t->type === 'fixed') {
+                    continue;
+                }
+                $baru = $d['persen'][$t->id] === null ? null : (int) $d['persen'][$t->id];
+                if ($baru === $t->value) {
+                    continue;
+                }
+                if ($t->rule_id) {
+                    DB::update('UPDATE commission_rules SET value = ?, is_active = ?, updated_at = NOW() WHERE id = ?', [$baru ?? $t->value, (int) ($baru !== null), $t->rule_id]);
+                    Audit::catat($request->user()->id, 'komisi.aturan_ubah', 'commission_rules', $t->rule_id, ['value' => $t->value, 'is_active' => 1], ['value' => $baru ?? $t->value, 'is_active' => (int) ($baru !== null)]);
+                } else {
+                    $isi = ['scope' => 'service', 'recipient' => 'terapis', 'therapist_id' => $t->id, 'item_id' => null, 'type' => 'percent', 'value' => $baru];
+                    $id = DB::table('commission_rules')->insertGetId($isi + ['is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
+                    Audit::catat($request->user()->id, 'komisi.aturan_tambah', 'commission_rules', $id, null, $isi);
+                }
+            }
+        });
+
+        return back();
+    }
+
+    // Terapis aktif satu cabang + aturan layanan khususnya (null = ikut umum). per_item = jumlah aturan terapis + item, yang menang atas persen ini.
+    private function komisiTerapis(int $cabang): array
+    {
+        return DB::select("SELECT t.id, t.name, r.id AS rule_id, r.type, r.value,
+                (SELECT COUNT(*) FROM commission_rules x WHERE x.therapist_id = t.id AND x.item_id IS NOT NULL AND x.scope = 'service' AND x.is_active = 1) AS per_item
+            FROM therapists t LEFT JOIN commission_rules r ON r.therapist_id = t.id AND r.item_id IS NULL AND r.scope = 'service' AND r.recipient = 'terapis' AND r.is_active = 1
+            WHERE t.branch_id = ? AND t.is_active = 1 AND t.category = 'terapis' ORDER BY t.name", [$cabang]);
+    }
+
     private function validated(Request $request, ?int $id = null): array
     {
         $in = $request->validate([

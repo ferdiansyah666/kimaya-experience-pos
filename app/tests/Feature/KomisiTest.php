@@ -207,6 +207,39 @@ class KomisiTest extends TestCase
         $this->post('/komisi/aturan', ['scope' => 'voucher', 'type' => 'percent', 'value' => 2])->assertSessionHasErrors();
     }
 
+    public function test_komisi_per_terapis_satu_cabang(): void
+    {
+        $this->aturan(['value' => 5]);
+        $this->get('/komisi/terapis')->assertForbidden();
+        $this->put('/komisi/terapis', ['cabang' => $this->a, 'persen' => [$this->aya => 8]])->assertForbidden();
+
+        $this->actingAs($this->admin);
+        $simpan = fn (array $persen) => $this->put('/komisi/terapis', ['cabang' => $this->a, 'persen' => $persen]);
+        // cici milik cabang B: diabaikan walau ikut dikirim
+        $simpan([$this->aya => 8, $this->bimo => null, $this->cici => 9])->assertRedirect()->assertSessionDoesntHaveErrors();
+        $this->assertSame([8000, '8%'], Komisi::hitung('service', $this->v60, $this->aya, 1, 100000));
+        $this->assertSame([5000, '5%'], Komisi::hitung('service', $this->v60, $this->bimo, 1, 100000));
+        $this->assertSame([5000, '5%'], Komisi::hitung('service', $this->v60, $this->cici, 1, 100000));
+        $this->get("/komisi/terapis?cabang={$this->a}")->assertInertia(fn (Assert $p) => $p->component('Komisi/Terapis')->has('terapis', 2)->where('terapis.0.value', 8)->where('terapis.1.value', null)->where('umum.value', 5));
+
+        // ubah memakai aturan yang sama; 0% tetap aturan khusus, bukan "kosong"
+        $simpan([$this->aya => 0, $this->bimo => 7]);
+        $this->assertSame([0, '0%'], Komisi::hitung('service', $this->v60, $this->aya, 1, 100000));
+        $this->assertSame(1, DB::table('commission_rules')->where('therapist_id', $this->aya)->count());
+
+        // dikosongkan = kembali ke umum, aturannya dinonaktifkan; yang tidak dikirim tidak berubah
+        $simpan([$this->aya => null]);
+        $this->assertSame([5000, '5%'], Komisi::hitung('service', $this->v60, $this->aya, 1, 100000));
+        $this->assertSame([7000, '7%'], Komisi::hitung('service', $this->v60, $this->bimo, 1, 100000));
+        $this->assertSame(0, (int) DB::table('commission_rules')->where('therapist_id', $this->aya)->value('is_active'));
+
+        // aturan nominal tidak ditimpa, persen di luar 0-100 ditolak
+        DB::table('commission_rules')->where('therapist_id', $this->bimo)->update(['type' => 'fixed', 'value' => 10000]);
+        $simpan([$this->bimo => 6]);
+        $this->assertSame([10000, 'Rp 10.000/unit'], Komisi::hitung('service', $this->v60, $this->bimo, 1, 100000));
+        $simpan([$this->aya => 101])->assertSessionHasErrors("persen.{$this->aya}");
+    }
+
     public function test_daftar_aturan_prioritas_dan_cari(): void
     {
         $this->aturan(['therapist_id' => $this->aya, 'item_id' => $this->v60, 'value' => 10]);

@@ -49,6 +49,7 @@ export default function Komisi({ branches, cabang, dari, sampai, peran, kpi, sta
                 <div className="inline-flex max-w-full overflow-x-auto rounded-full bg-white p-1 *:shrink-0 *:whitespace-nowrap">
                     {(['terapis', 'cs'] as const).map((p) => <button key={p} onClick={() => visit({ peran: p === 'terapis' ? null : p, staf: null })} className={`rounded-full px-6 py-2 text-[14px] ${peran === p ? 'bg-pri font-semibold text-white' : 'font-medium text-[#5F5F5F]'}`}>{LABEL[p]}</button>)}
                 </div>
+                {rinci && <Link href="/komisi/terapis" className="rounded-full bg-white px-6 py-3 text-[14px] font-medium text-[#5F5F5F]">Komisi per terapis</Link>}
                 {rinci && <Link href="/komisi/aturan" className="rounded-full bg-white px-6 py-3 text-[14px] font-medium text-[#5F5F5F]">Aturan komisi</Link>}
             </div>
 

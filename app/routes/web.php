@@ -335,9 +335,11 @@ Route::middleware('auth')->group(function () {
         Route::middleware('akses:komisi_rinci')->group(function () {
             Route::get('ekspor', [KomisiController::class, 'ekspor']);
             Route::get('aturan', [KomisiController::class, 'aturan']);
+            Route::get('terapis', [KomisiController::class, 'terapis']);
         });
         Route::middleware('akses:komisi_kelola')->group(function () {
             Route::post('aturan', [KomisiController::class, 'store']);
+            Route::put('terapis', [KomisiController::class, 'simpanTerapis']);
             Route::put('aturan/{id}', [KomisiController::class, 'update'])->whereNumber('id');
         });
     });
