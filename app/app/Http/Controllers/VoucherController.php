@@ -540,7 +540,7 @@ class VoucherController extends Controller
 
         return [
             'id' => (int) $c->id, 'code' => $c->code, 'name' => $c->name, 'state' => $state, 'nilai' => (! empty($t['compliment']) ? 'E-Gift Compliment  ·  ' : '').$nilai,
-            'sekali' => $c->uses_left !== null ? ($state === 'used' || $c->uses_left === 0 ? 'voucher multi-pakai, sudah habis dipakai' : "voucher multi-pakai, sisa {$c->uses_left}x") : match ($t['type']) { 'nominal' => 'sekali pakai, sisa nilai hangus', 'gift' => 'bisa dipakai bertahap sampai saldo habis', default => 'sekali pakai' },
+            'sekali' => ! empty($t['per_treatment']) && $state !== 'used' ? 'voucher paket, sisa: '.(Voucher::sisaPaketTeks(Voucher::sisaPaket((int) $c->id, $t)) ?: '-') : ($c->uses_left !== null ? ($state === 'used' || $c->uses_left === 0 ? 'voucher multi-pakai, sudah habis dipakai' : "voucher multi-pakai, sisa {$c->uses_left}x") : match ($t['type']) { 'nominal' => 'sekali pakai, sisa nilai hangus', 'gift' => 'bisa dipakai bertahap sampai saldo habis', default => 'sekali pakai' }),
             'layanan' => Voucher::untukTeks($t), 'cabang' => ucfirst(Voucher::cabangTeks($t)),
             'min' => $t['min_transaction'] ? (int) $t['min_transaction'] : null, 'syarat' => $t['description'] ?? null,
             'asal' => $c->source === 'sold' ? ['jenis' => 'Dijual', 'invoice' => $c->sale_invoice, 'sale_id' => $c->sale_id] : ['jenis' => ! empty($t['compliment']) ? 'E-Gift Compliment' : 'Gratis', 'oleh' => $c->issuer, 'alasan' => $c->reason],

@@ -454,7 +454,8 @@ export default function Kasir(props: Props) {
                                                         <div><b className="block text-[13px]">{info.name} &middot; {info.type && TIPE[info.type][0]}</b><span className="text-[11px]">Berlaku s/d {info.expires_on && tglLokal(info.expires_on, true)}</span></div>
                                                         <b className="text-[15px]">-{rp(info.amount)}</b>
                                                     </div>
-                                                    {info.uses_left !== null && <div className="mt-2 rounded-xl bg-[#EFEAFB] px-3 py-2 text-[12px] text-[#7C5CDB]">Sisa <b>{info.uses_left}{info.max_uses ? ` dari ${info.max_uses}` : ''}x</b> pakai, sesudah transaksi ini sisa <b>{Math.max(0, info.uses_left - 1)}x</b>.</div>}
+                                                    {info.paket && <div className="mt-2 rounded-xl bg-[#EFEAFB] px-3 py-2 text-[12px] text-[#7C5CDB]">{info.paket}</div>}
+                                                    {!info.paket && info.uses_left !== null && <div className="mt-2 rounded-xl bg-[#EFEAFB] px-3 py-2 text-[12px] text-[#7C5CDB]">Sisa <b>{info.uses_left}{info.max_uses ? ` dari ${info.max_uses}` : ''}x</b> pakai, sesudah transaksi ini sisa <b>{Math.max(0, info.uses_left - 1)}x</b>.</div>}
                                                     {info.balance !== null && (
                                                         <div className="mt-2 rounded-xl bg-[#EFEAFB] px-3 py-2 text-[12px] text-[#7C5CDB]">
                                                             <div className="flex items-center gap-2"><span className="shrink-0">Pakai</span><div className="flex-1"><InputRp className={sel} value={vch.jumlah ?? ''} onChange={(v) => ubahVch(vch.key, { jumlah: v })} placeholder={num(info.amount)} /></div></div>

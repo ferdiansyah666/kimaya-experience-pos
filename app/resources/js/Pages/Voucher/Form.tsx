@@ -157,7 +157,7 @@ export default function Form({ salinDari, kategoris, template: t, branches, laya
     const jual = dijual && !gift ? Number(data.sell_price) || 0 : 0;
     const coret = Number(data.normal_price) || 0;
     const hemat = jual && coret > jual ? Math.round((1 - jual / coret) * 100) : 0;
-    const potongan = gift ? `Saldo ${rp(Number(data.min_amount) || 0)}, dipakai bertahap` : free ? (data.per_treatment ? `Gratis ${chip.length} treatment sekaligus (masing-masing 1x)` : terpilih.length || !produkDipilih.length ? 'Gratis 1 treatment' : 'Gratis 1 produk') : `Potongan ${nilaiTeks(data.type, Number(data.value) || 0, Number(data.max_discount) || null)}`;
+    const potongan = gift ? `Saldo ${rp(Number(data.min_amount) || 0)}, dipakai bertahap` : free ? (data.per_treatment ? `Gratis ${chip.length} treatment (masing-masing 1x, boleh terpisah)` : terpilih.length || !produkDipilih.length ? 'Gratis 1 treatment' : 'Gratis 1 produk') : `Potongan ${nilaiTeks(data.type, Number(data.value) || 0, Number(data.max_discount) || null)}`;
     // ringkasan cukup 3 nama; daftar lengkapnya sudah terlihat sebagai chip di form
     const ringkas = (n: string[]) => (n.length > 3 ? `${n.slice(0, 3).join(', ')}, dan ${n.length - 3} lainnya` : n.join(', '));
     // tanpa treatment terpilih: semua layanan, kecuali bila ada produk terpilih (voucher khusus produk)
@@ -289,7 +289,7 @@ export default function Form({ salinDari, kategoris, template: t, branches, laya
                             {free && (
                                 <div className="mt-3">
                                     <label className="flex items-center gap-3 text-[14px] font-medium"><input type="checkbox" className="size-5 accent-[#2563EB]" checked={data.per_treatment} onChange={(e) => setData('per_treatment', e.target.checked)} />Voucher paket: 1 voucher untuk beberapa treatment sekaligus</label>
-                                    <p className="ml-8 mt-1 text-[12px] text-[#8C8C8C]">Contoh: Body Wrap 120 + Hair Mask dipakai di 1 transaksi, dua-duanya gratis (masing-masing 1x). Treatment tambahan tetap dibayar.</p>
+                                    <p className="ml-8 mt-1 text-[12px] text-[#8C8C8C]">Contoh: Body Wrap 120 + Hair Mask, masing-masing gratis 1x. Dipakai dua-duanya dalam 1 transaksi: voucher habis. Dipakai salah satu dulu: sisanya masih bisa dipakai nanti.</p>
                                     {err('per_treatment') && <p className="ml-8 mt-1 text-[12px] text-[#E5483B]">{err('per_treatment')}</p>}
                                 </div>
                             )}

@@ -217,7 +217,7 @@ class VoucherTest extends TestCase
         return $this->post('/kasir/bayar', $body)->assertRedirect()->assertSessionDoesntHaveErrors();
     }
 
-    public function test_voucher_paket_menggratiskan_satu_dari_tiap_treatment_dalam_satu_transaksi(): void
+    public function test_voucher_paket_bisa_dipakai_sekaligus_atau_satu_per_satu(): void
     {
         $form = ['name' => 'Paket BF', 'type' => 'free_treatment', 'sell_price' => 375000, 'per_treatment' => true, 'validity_mode' => 'days', 'validity_days' => 30,
             'branch_scope' => 'all', 'service_scope' => 'some', 'services' => [['service_id' => $this->balinese, 'variants' => [$this->v60]]], 'is_active' => true];
@@ -232,11 +232,58 @@ class VoucherTest extends TestCase
         $baris = fn (int $v, int $qty = 1) => ['type' => 'service', 'variant_id' => $v, 'therapist_id' => $this->aya, 'qty' => $qty];
         $hitung = fn (array $items) => $this->postJson('/kasir/hitung', ['customer_id' => $this->cust, 'items' => $items, 'payments' => $bayar])->assertOk()->json();
 
-        $r = $hitung([$baris($this->v60)]);
-        $this->assertStringContainsString('Tambahkan Body Scrub ke transaksi', $r['vouchers'][0]['error']);
-
         $r = $hitung([$baris($this->v60, 2), $baris($this->vScrub)]);   // Balinese kedua tetap dibayar
         $this->assertSame([350000, [0, 1]], [$r['vouchers'][0]['amount'], $r['vouchers'][0]['units']]);
+        $sisa = fn (string $k) => (array) DB::selectOne('SELECT uses_left, status FROM voucher_codes WHERE code = ?', [$k]);
+        $this->assertSame(['uses_left' => 2, 'status' => 'active'], $sisa($kode));
+
+        // dicicil: Balinese dulu, voucher masih aktif untuk Body Scrub saja
+        $this->pakaiVoucher($kode);
+        $this->assertSame(['uses_left' => 1, 'status' => 'active'], $sisa($kode));
+        $satu = (int) DB::table('sales')->max('id');
+        $r = $hitung([$baris($this->v60)]);
+        $this->assertStringContainsString('Sisa voucher: Body Scrub.', $r['vouchers'][0]['error']);
+        $r = $hitung([$baris($this->v60), $baris($this->vScrub)]);
+        $this->assertSame([150000, [1]], [$r['vouchers'][0]['amount'], $r['vouchers'][0]['units']]);
+
+        // void mengembalikan treatment yang diambil faktur itu
+        DB::transaction(function () use ($satu) {
+            DB::update("UPDATE sales SET status = 'void' WHERE id = ?", [$satu]);
+            Voucher::balikkan($satu, $this->admin->id, 'X');
+        });
+        $this->assertSame(['uses_left' => 2, 'status' => 'active'], $sisa($kode));
+
+        Carbon::setTestNow('2026-11-26 07:00:00');   // terapis sudah kosong lagi
+        // dua sekaligus: langsung habis, void mengembalikan dua-duanya
+        $isi = ['customer_id' => $this->cust, 'items' => [$baris($this->v60), $baris($this->vScrub)], 'payments' => $bayar];
+        $h = $this->postJson('/kasir/hitung', $isi)->json();
+        $this->assertSame(350000, $h['vouchers'][0]['amount']);
+        $this->assertStringContainsString('voucher habis', $h['vouchers'][0]['paket']);
+        $isi['payments'][] = ['method_id' => $this->metode('cash'), 'amount' => $h['grand_total'] - 350000];
+        $this->bayar($isi);
+        $this->assertSame(['uses_left' => 0, 'status' => 'used'], $sisa($kode));
+        $dua = (int) DB::table('sales')->max('id');
+        $this->assertGreaterThan(0, DB::table('sale_items')->where('sale_id', $dua)->min('net_amount'));   // dasar komisi terapis tetap penuh
+        DB::update("UPDATE sales SET status = 'void' WHERE id = ?", [$dua]);
+        Voucher::balikkan($dua, $this->admin->id, 'X');
+        $this->assertSame(['uses_left' => 2, 'status' => 'active'], $sisa($kode));
+    }
+
+    public function test_voucher_paket_beberapa_kali_dan_maks_sebulan_sekali_dihitung_per_treatment(): void
+    {
+        $this->actingAs($this->admin)->post('/voucher/template', ['name' => 'Paket 2x', 'type' => 'free_treatment', 'sell_price' => 700000, 'per_treatment' => true, 'max_uses' => 2, 'once_per_month' => true,
+            'validity_mode' => 'days', 'validity_days' => 90, 'branch_scope' => 'all', 'service_scope' => 'some', 'is_active' => true,
+            'services' => [['service_id' => $this->balinese, 'variants' => [$this->v60]], ['service_id' => $this->scrub, 'variants' => [$this->vScrub]]]])->assertSessionHasNoErrors();
+        $kode = $this->kode((int) DB::table('voucher_templates')->where('name', 'Paket 2x')->value('id'));
+        $this->assertSame(4, (int) DB::table('voucher_codes')->where('code', $kode)->value('uses_left'));
+        $this->actingAs($this->cs);
+        $this->pakaiVoucher($kode);
+
+        $cek = fn (int $v) => $this->hitung(['customer_id' => $this->cust, 'items' => [['type' => 'service', 'variant_id' => $v, 'therapist_id' => $this->aya, 'qty' => 1]], 'payments' => [$this->vc($kode)]])['vouchers'][0];
+        $this->assertStringContainsString('sudah dipakai bulan ini', $cek($this->v60)['error']);
+        $this->assertNull($cek($this->vScrub)['error']);   // treatment lain di paket yang sama tetap boleh
+        Carbon::setTestNow('2026-12-02 03:00:00');
+        $this->assertNull($cek($this->v60)['error']);
     }
 
     // ---------- akses

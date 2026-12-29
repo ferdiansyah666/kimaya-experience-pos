@@ -180,13 +180,13 @@ class Penjualan
                 }
             }
             foreach ($r['payments'] as $p) {
-                DB::insert('INSERT INTO sale_payments (sale_id, payment_method_id, voucher_code_id, points_used, amount, tendered, reference) VALUES (?, ?, ?, ?, ?, ?, ?)', [$sale, $p['method_id'], $p['voucher_code_id'], $p['points_used'], $p['amount'], $p['tendered'], $p['reference']]);
+                DB::insert('INSERT INTO sale_payments (sale_id, payment_method_id, voucher_code_id, voucher_services, points_used, amount, tendered, reference) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [$sale, $p['method_id'], $p['voucher_code_id'], $p['services'] ? json_encode($p['services']) : null, $p['points_used'], $p['amount'], $p['tendered'], $p['reference']]);
                 // gift: potong saldo (kolom dievaluasi kiri ke kanan, jadi status memakai saldo baru); habis = used dengan faktur terakhir
                 if ($p['voucher_code_id'] && $p['gift'] && ! DB::update("UPDATE voucher_codes SET balance = balance - ?, status = IF(balance = 0, 'used', 'active'), used_sale_id = IF(balance = 0, ?, NULL), used_at = IF(balance = 0, ?, NULL), updated_at = NOW() WHERE id = ? AND status = 'active' AND balance >= ?",
                     [$p['amount'], $sale, now()->toDateTimeString(), $p['voucher_code_id'], $p['amount']])) {
                     throw ValidationException::withMessages(['payments' => 'Saldo voucher sudah berubah, periksa ulang.']);
                 }
-                if ($p['voucher_code_id'] && ! $p['gift'] && ! DB::update("UPDATE voucher_codes SET uses_left = IF(uses_left IS NULL, NULL, uses_left - 1), status = IF(uses_left IS NULL OR uses_left = 0, 'used', 'active'), used_sale_id = IF(uses_left IS NULL OR uses_left = 0, ?, used_sale_id), used_at = IF(uses_left IS NULL OR uses_left = 0, ?, used_at), updated_at = NOW() WHERE id = ? AND status = 'active'", [$sale, now()->toDateTimeString(), $p['voucher_code_id']])) {
+                if ($p['voucher_code_id'] && ! $p['gift'] && ! DB::update("UPDATE voucher_codes SET uses_left = IF(uses_left IS NULL, NULL, uses_left - ?), status = IF(uses_left IS NULL OR uses_left = 0, 'used', 'active'), used_sale_id = IF(uses_left IS NULL OR uses_left = 0, ?, used_sale_id), used_at = IF(uses_left IS NULL OR uses_left = 0, ?, used_at), updated_at = NOW() WHERE id = ? AND status = 'active'", [count($p['services'] ?? [1]), $sale, now()->toDateTimeString(), $p['voucher_code_id']])) {
                     throw ValidationException::withMessages(['payments' => 'Kode voucher sudah tidak aktif.']);
                 }
             }
@@ -714,7 +714,7 @@ class Penjualan
             if (! $m) {
                 throw ValidationException::withMessages(["payments.$j.method_id" => 'Metode bayar tidak tersedia di cabang ini.']);
             }
-            $row = ['method_id' => (int) $m->id, 'type' => $m->type, 'name' => $m->name, 'amount' => 0, 'points_used' => 0, 'tendered' => null, 'reference' => trim((string) ($p['reference'] ?? '')) ?: null, 'voucher_code_id' => null, 'gift' => false];
+            $row = ['method_id' => (int) $m->id, 'type' => $m->type, 'name' => $m->name, 'amount' => 0, 'points_used' => 0, 'tendered' => null, 'reference' => trim((string) ($p['reference'] ?? '')) ?: null, 'voucher_code_id' => null, 'services' => null, 'gift' => false];
 
             if ($m->type === 'voucher') {
                 $kode = Voucher::normal($p['code'] ?? '');
@@ -723,11 +723,11 @@ class Penjualan
                     continue;
                 }
                 $v = in_array($kode, array_column($vouchers, 'code'), true)
-                    ? ['id' => null, 'code' => $kode, 'name' => null, 'type' => null, 'value' => null, 'expires_on' => null, 'amount' => 0, 'hangus' => 0, 'balance' => null, 'uses_left' => null, 'max_uses' => null, 'error' => 'Kode ini sudah dimasukkan di transaksi ini. Satu transaksi hanya bisa 1 pemakaian, buat transaksi baru untuk jatah berikutnya.', 'pakai' => [], 'units' => []]
+                    ? ['id' => null, 'code' => $kode, 'name' => null, 'type' => null, 'value' => null, 'expires_on' => null, 'amount' => 0, 'hangus' => 0, 'balance' => null, 'uses_left' => null, 'max_uses' => null, 'error' => 'Kode ini sudah dimasukkan di transaksi ini. Satu transaksi hanya bisa 1 pemakaian, buat transaksi baru untuk jatah berikutnya.', 'pakai' => [], 'units' => [], 'services' => null, 'paket' => null]
                     : Voucher::cek($kode, $cabang, $sisa, $batas, $ctx['barang'], ((int) ($p['amount'] ?? 0)) ?: null, $ctx['kartu']);
                 $vouchers[] = $v;
                 if (! $v['error']) {
-                    $out[] = [...$row, 'amount' => $v['amount'], 'voucher_code_id' => $v['id'], 'reference' => $kode, 'gift' => $v['type'] === 'gift'];
+                    $out[] = [...$row, 'amount' => $v['amount'], 'voucher_code_id' => $v['id'], 'services' => $v['services'], 'reference' => $kode, 'gift' => $v['type'] === 'gift'];
                     $batas -= $v['amount'];
                     foreach ($v['pakai'] as $k => $rp) {
                         $sisa[$k]['net'] -= $rp;

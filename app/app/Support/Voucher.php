@@ -121,6 +121,13 @@ class Voucher
             }
             $svc = array_values($svc);
         }
+        // Voucher paket: per_treatment = jatah tiap treatment (= berapa paket); max_uses / uses_left menghitung treatment, bukan paket,
+        // jadi paket 2 treatment punya 2 jatah yang boleh dipakai sekaligus atau terpisah
+        $kali = (int) ($t->max_uses ?? 1);
+        $paket = $t->type === 'free_treatment' && ($t->per_treatment ?? false) ? $kali : 0;
+        if ($paket) {
+            $kali *= count(self::namaPaket($svc));
+        }
 
         return [
             'type' => $t->type, 'value' => $t->value === null ? null : (int) $t->value, 'max_discount' => $t->max_discount === null ? null : (int) $t->max_discount,
@@ -131,9 +138,37 @@ class Voucher
             'description' => $t->description,
             'compliment' => (bool) ($t->is_compliment ?? false),   // E-Gift Compliment: label saja, aturan pakai = tipe dasarnya
             // hanya ditulis bila bukan bawaan; kode lama tidak punya kunci ini = sekali pakai, tanpa batas bulanan
-            ...($t->type === 'free_treatment' && ($t->per_treatment ?? false) ? ['per_treatment' => true] : []),
-            ...(($t->max_uses ?? 1) > 1 && $t->type !== 'gift' ? ['max_uses' => (int) $t->max_uses, 'once_per_month' => (bool) $t->once_per_month] : []),
+            ...($paket ? ['per_treatment' => $paket] : []),
+            ...($kali > 1 && $t->type !== 'gift' ? ['max_uses' => $kali, 'once_per_month' => (bool) $t->once_per_month] : []),
         ];
+    }
+
+    // Treatment dalam paket: [service_id => nama]. Layanan milik cabang, jadi treatment yang sama di cabang lain dikenali dari namanya.
+    private static function namaPaket(?array $services): array
+    {
+        return DB::table('services')->whereIn('id', array_column($services ?? [], 'service_id'))->orderBy('name')->pluck('name', 'id')->unique()->all();
+    }
+
+    // Voucher paket: sisa jatah tiap treatment, [nama => sisa]. Dihitung dari faktur yang tidak di-void. $bulanIni = pemakaian bulan ini saja yang dihitung.
+    public static function sisaPaket(int $kodeId, array $t, bool $bulanIni = false): array
+    {
+        $sisa = array_fill_keys(self::namaPaket($t['services']), $bulanIni ? 1 : (int) $t['per_treatment']);
+        $awal = $bulanIni ? now(Jadwal::TZ)->startOfMonth()->utc()->toDateTimeString() : '2000-01-01';
+        foreach (DB::select("SELECT p.voucher_services FROM sale_payments p JOIN sales s ON s.id = p.sale_id WHERE p.voucher_code_id = ? AND p.voucher_services IS NOT NULL AND s.status = 'completed' AND s.sold_at >= ? FOR SHARE", [$kodeId, $awal]) as $p) {
+            foreach (DB::table('services')->whereIn('id', json_decode($p->voucher_services, true))->pluck('name') as $nama) {
+                $sisa[$nama] = max(0, ($sisa[$nama] ?? 0) - 1);
+            }
+        }
+
+        return $sisa;
+    }
+
+    // "Body Wrap, Hair Mask 2x"; kosong bila habis
+    public static function sisaPaketTeks(array $sisa): string
+    {
+        $sisa = array_filter($sisa);
+
+        return implode(', ', array_map(fn ($nama, $n) => $nama.($n > 1 ? " {$n}x" : ''), array_keys($sisa), $sisa));
     }
 
     // Template diubah: layanan, produk, dan cabang yang ditambahkan ikut berlaku untuk kode yang sudah terbit. Hanya menambah, tidak pernah mencabut hak kode,
@@ -288,7 +323,7 @@ class Voucher
     {
         $produk = $t['products'] ?? null;   // kode lama tidak punya kunci ini
         if ($produk === null) {
-            return self::layananTeks($t['services']).(empty($t['per_treatment']) ? '' : ' (sekaligus dalam 1 transaksi)');
+            return self::layananTeks($t['services']).(empty($t['per_treatment']) ? '' : " (masing-masing {$t['per_treatment']}x)");
         }
         $nama = implode(', ', DB::table('products')->whereIn('id', $produk)->orderBy('name')->pluck('name')->all());
 
@@ -329,6 +364,10 @@ class Voucher
     // "12 kali pakai, maks 1x per bulan"; kosong bila sekali pakai. $t = syarat kode (terms) atau hasil syarat().
     public static function pakaiTeks(array $t): string
     {
+        if (! empty($t['per_treatment'])) {
+            return 'Boleh dipakai sekaligus atau satu per satu'.(! empty($t['once_per_month']) ? ', tiap treatment maks 1x per bulan' : '');
+        }
+
         return ($t['max_uses'] ?? 1) > 1 ? "{$t['max_uses']} kali pakai".(! empty($t['once_per_month']) ? ', maks 1x per bulan' : '') : '';
     }
 
@@ -423,7 +462,7 @@ class Voucher
     {
         $c = DB::selectOne('SELECT * FROM voucher_codes WHERE code = ?', [$kode]);
         // pakai: [kunci baris => rupiah] bagian layanan yang dibayar voucher ini; units: baris yang 1 unitnya digratiskan (voucher berikutnya memakai sisanya)
-        $info = ['id' => null, 'code' => $kode, 'name' => null, 'type' => null, 'value' => null, 'expires_on' => null, 'amount' => 0, 'hangus' => 0, 'balance' => null, 'uses_left' => null, 'max_uses' => null, 'error' => null, 'pakai' => [], 'units' => []];
+        $info = ['id' => null, 'code' => $kode, 'name' => null, 'type' => null, 'value' => null, 'expires_on' => null, 'amount' => 0, 'hangus' => 0, 'balance' => null, 'uses_left' => null, 'max_uses' => null, 'error' => null, 'pakai' => [], 'units' => [], 'services' => null, 'paket' => null];
         if (! $c) {
             return [...$info, 'error' => 'Kode voucher tidak ditemukan.'];
         }
@@ -442,7 +481,7 @@ class Voucher
         if ($c->expires_on < self::hariIni()) {
             return $tolak('Sudah kedaluwarsa pada '.self::tgl($c->expires_on).'.');
         }
-        if (! empty($t['once_per_month']) && $lagi = self::bolehLagi((int) $c->id)) {
+        if (! empty($t['once_per_month']) && empty($t['per_treatment']) && $lagi = self::bolehLagi((int) $c->id)) {
             return $tolak('Voucher ini sudah dipakai bulan ini. Bisa dipakai lagi mulai '.self::tgl($lagi).'.');
         }
         if ($t['branch_ids'] !== null && ! in_array($cabang, $t['branch_ids'], true)) {
@@ -501,34 +540,47 @@ class Voucher
             $info['pakai'] = $bagi($potong);
         } else {
             // gratis treatment: harga 1 unit layanan berlaku (yang termahal bila ada beberapa).
-            // Voucher paket: 1 unit dari TIAP treatment, dikelompokkan per nama karena layanan milik cabang; semua wajib ada.
+            // Voucher paket: 1 unit dari tiap treatment yang jatahnya masih ada; treatment yang belum diambil tetap tersimpan di voucher.
             if (! $berlaku) {
                 return $tolak('Voucher ini untuk layanan; keranjang belum punya layanan.');
             }
             $unit = fn (array $l) => (int) round($l['net'] / $l['qty']);
             $termahal = fn (array $ls) => array_reduce(array_keys($ls), fn ($a, $x) => $a === null || $unit($ls[$x]) > $unit($ls[$a]) ? $x : $a);
             $kelompok = [$berlaku];
-            if (! empty($t['per_treatment'])) {
-                $kelompok = $wajib = $kurang = [];
-                $syarat = array_column($t['services'], null, 'service_id');
-                foreach (DB::table('services')->whereIn('id', array_keys($syarat))->where('branch_id', $cabang)->where('is_active', 1)->orderBy('name')->get(['id', 'name']) as $s) {
-                    $wajib[$s->name][] = $syarat[$s->id];
+            $paket = ! empty($t['per_treatment']);
+            if ($paket) {
+                $sisa = self::sisaPaket((int) $c->id, $t);
+                $boleh = empty($t['once_per_month']) ? $sisa : array_intersect_key($sisa, array_filter(self::sisaPaket((int) $c->id, $t, true)));
+                $nama = DB::table('services')->whereIn('id', array_column($berlaku, 'service_id'))->pluck('name', 'id');
+                $kelompok = [];
+                foreach ($berlaku as $k => $l) {
+                    if (($boleh[$nama[$l['service_id']]] ?? 0) > 0) {
+                        $kelompok[$nama[$l['service_id']]][$k] = $l;
+                    }
                 }
-                foreach ($wajib as $entri) {
-                    $ids = array_column($entri, 'service_id');
-                    $ada = array_filter($berlaku, fn ($l) => $l['type'] === 'service' && in_array((int) $l['service_id'], $ids, true));
-                    $ada ? $kelompok[] = $ada : $kurang[] = self::layananTeks($entri);
-                }
-                if ($kurang) {
-                    return $tolak('Voucher paket ini untuk '.self::layananTeks(array_merge(...array_values($wajib))).'. Tambahkan '.implode(' dan ', $kurang).' ke transaksi.');
+                $kelompok = array_slice($kelompok, 0, (int) $c->uses_left, true);
+                if (! $kelompok) {
+                    return $tolak('Jatah treatment ini '.(array_filter($sisa) == array_filter($boleh) ? 'sudah dipakai' : 'sudah dipakai bulan ini').'. Sisa voucher: '.(self::sisaPaketTeks($sisa) ?: '-').'.');
                 }
             }
             $potong = 0;
-            foreach ($kelompok as $ls) {
+            foreach ($kelompok as $n => $ls) {
                 $k = $termahal($ls);
-                $info['pakai'][$k] = min($batas - $potong, $unit($ls[$k]));
-                $potong += $info['pakai'][$k];
+                $rp = min($batas - $potong, $unit($ls[$k]));
+                if ($rp < 1) {
+                    continue;   // tagihan sudah tertutup: jatah treatment ini jangan ikut terpakai
+                }
+                $info['pakai'][$k] = $rp;
+                $potong += $rp;
                 $info['units'][] = $k;
+                if ($paket) {
+                    $info['services'][] = (int) $ls[$k]['service_id'];
+                    $sisa[$n]--;
+                }
+            }
+            if ($paket) {
+                $habis = self::sisaPaketTeks($sisa) === '';
+                $info['paket'] = $habis ? 'Semua treatment terpakai, voucher habis sesudah transaksi ini.' : 'Sesudah transaksi ini voucher masih bisa dipakai untuk: '.self::sisaPaketTeks($sisa).'.';
             }
         }
         $info['amount'] = max(0, (int) $potong);
@@ -562,8 +614,9 @@ class Voucher
         foreach (DB::select('SELECT p.voucher_code_id, p.amount FROM sale_payments p JOIN voucher_codes c ON c.id = p.voucher_code_id WHERE p.sale_id = ? AND c.balance IS NOT NULL', [$saleId]) as $p) {
             DB::update("UPDATE voucher_codes SET balance = balance + ?, status = IF(status = 'cancelled', status, 'active'), used_sale_id = NULL, used_at = NULL, updated_at = NOW() WHERE id = ?", [$p->amount, $p->voucher_code_id]);
         }
-        foreach (DB::select('SELECT p.voucher_code_id FROM sale_payments p JOIN voucher_codes c ON c.id = p.voucher_code_id WHERE p.sale_id = ? AND c.uses_left IS NOT NULL', [$saleId]) as $p) {
-            DB::update("UPDATE voucher_codes SET uses_left = uses_left + 1, status = IF(status = 'cancelled', status, 'active'), used_sale_id = NULL, used_at = NULL, updated_at = NOW() WHERE id = ?", [$p->voucher_code_id]);
+        // voucher paket: jatah kembali sebanyak treatment yang diambil di faktur ini
+        foreach (DB::select('SELECT p.voucher_code_id, COALESCE(JSON_LENGTH(p.voucher_services), 1) AS n FROM sale_payments p JOIN voucher_codes c ON c.id = p.voucher_code_id WHERE p.sale_id = ? AND c.uses_left IS NOT NULL', [$saleId]) as $p) {
+            DB::update("UPDATE voucher_codes SET uses_left = uses_left + ?, status = IF(status = 'cancelled', status, 'active'), used_sale_id = NULL, used_at = NULL, updated_at = NOW() WHERE id = ?", [$p->n, $p->voucher_code_id]);
         }
         DB::update("UPDATE voucher_codes SET status = 'active', used_sale_id = NULL, used_at = NULL, updated_at = NOW() WHERE used_sale_id = ? AND status = 'used' AND uses_left IS NULL", [$saleId]);
         DB::update("UPDATE voucher_codes SET status = 'cancelled', cancelled_by = ?, cancelled_at = NOW(), cancel_reason = ?, updated_at = NOW() WHERE sale_id = ? AND status = 'active' AND (balance IS NULL OR balance = price) AND NOT ".self::TERPAKAI_SEBAGIAN, [$userId, "Void $invoice", $saleId]);
