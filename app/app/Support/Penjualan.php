@@ -723,7 +723,7 @@ class Penjualan
                     continue;
                 }
                 $v = in_array($kode, array_column($vouchers, 'code'), true)
-                    ? ['id' => null, 'code' => $kode, 'name' => null, 'type' => null, 'value' => null, 'expires_on' => null, 'amount' => 0, 'hangus' => 0, 'balance' => null, 'uses_left' => null, 'max_uses' => null, 'error' => 'Kode ini sudah dimasukkan di transaksi ini. Satu transaksi hanya bisa 1 pemakaian, buat transaksi baru untuk jatah berikutnya.', 'pakai' => [], 'unit' => null]
+                    ? ['id' => null, 'code' => $kode, 'name' => null, 'type' => null, 'value' => null, 'expires_on' => null, 'amount' => 0, 'hangus' => 0, 'balance' => null, 'uses_left' => null, 'max_uses' => null, 'error' => 'Kode ini sudah dimasukkan di transaksi ini. Satu transaksi hanya bisa 1 pemakaian, buat transaksi baru untuk jatah berikutnya.', 'pakai' => [], 'units' => []]
                     : Voucher::cek($kode, $cabang, $sisa, $batas, $ctx['barang'], ((int) ($p['amount'] ?? 0)) ?: null, $ctx['kartu']);
                 $vouchers[] = $v;
                 if (! $v['error']) {
@@ -732,8 +732,10 @@ class Penjualan
                     foreach ($v['pakai'] as $k => $rp) {
                         $sisa[$k]['net'] -= $rp;
                     }
-                    if ($v['unit'] !== null && --$sisa[$v['unit']]['qty'] < 1) {
-                        unset($sisa[$v['unit']]);   // semua unit baris ini sudah digratiskan
+                    foreach ($v['units'] as $k) {
+                        if (--$sisa[$k]['qty'] < 1) {
+                            unset($sisa[$k]);   // semua unit baris ini sudah digratiskan
+                        }
                     }
                 }
                 continue;

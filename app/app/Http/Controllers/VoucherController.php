@@ -136,7 +136,7 @@ class VoucherController extends Controller
             $s = Voucher::syarat($t);
             $t = [
                 'id' => $id, 'name' => ($salin ? 'Salinan ' : '').$t->name, 'description' => $t->description, 'kind' => $t->kind, 'sell_channel' => $t->sell_channel, 'category' => $t->category, 'image' => $t->image,
-                'max_uses' => (int) $t->max_uses, 'once_per_month' => (bool) $t->once_per_month, 'valid_max' => $t->valid_max, 'link' => $id && $t->claim_slug ? Voucher::linkKlaim($t->claim_slug) : null,
+                'max_uses' => (int) $t->max_uses, 'once_per_month' => (bool) $t->once_per_month, 'per_treatment' => (bool) $t->per_treatment, 'valid_max' => $t->valid_max, 'link' => $id && $t->claim_slug ? Voucher::linkKlaim($t->claim_slug) : null,
                 'normal_price' => $t->normal_price, 'quota' => $t->quota,
                 'sale_start_date' => $t->sale_start_date, 'sale_end_date' => $t->sale_end_date, 'type' => $t->type, 'value' => $t->value, 'max_discount' => $t->max_discount, 'min_transaction' => $t->min_transaction, 'sell_price' => $t->sell_price,
                 'min_amount' => $t->min_amount, 'max_amount' => $t->max_amount, 'cs_commission' => (bool) $t->cs_commission, 'compliment' => (bool) $t->is_compliment,
@@ -249,7 +249,7 @@ class VoucherController extends Controller
             'kind' => 'nullable|in:sold,link,personal',
             'sell_channel' => 'nullable|in:both,online,pos',
             'category' => 'nullable|string|max:60', 'image' => 'nullable|image|max:3072', 'hapus_foto' => 'boolean',
-            'max_uses' => 'nullable|integer|min:1|max:1000', 'once_per_month' => 'boolean',
+            'max_uses' => 'nullable|integer|min:1|max:1000', 'once_per_month' => 'boolean', 'per_treatment' => 'boolean',
             'valid_max' => 'nullable|date',
             'min_amount' => [$gift ? 'required' : 'nullable', 'integer', 'min:1', 'max:1000000000'],
             'max_amount' => ['nullable', 'integer', 'max:1000000000', $gift ? 'gte:min_amount' : 'min:1'],   // gift baru: nominal tetap (max kosong = min); rentang hanya sisa template lama
@@ -337,6 +337,11 @@ class VoucherController extends Controller
             throw ValidationException::withMessages(['services' => 'Voucher gratis wajib memilih treatment atau produk yang berlaku.']);
         }
 
+        $paket = $free && ($d['per_treatment'] ?? false);
+        if ($paket && ($produk || DB::table('services')->whereIn('id', array_column($rows, 0))->distinct()->count('name') < 2)) {
+            throw ValidationException::withMessages(['per_treatment' => 'Voucher paket butuh minimal 2 treatment berbeda, tanpa produk.']);
+        }
+
         foreach (['discount' => 'diskon pembeli', 'commission' => 'komisi'] as $k => $nama) {
             $tipe = $d["affiliate_{$k}_type"] ?? null;
             $nilai = $d["affiliate_{$k}_value"] ?? null;
@@ -372,7 +377,7 @@ class VoucherController extends Controller
             'kind' => $jenis, 'sell_channel' => $online ? $d['sell_channel'] : 'pos', 'claim_slug' => ($id ? DB::table('voucher_templates')->where('id', $id)->value('claim_slug') : null) ?? Voucher::slug($d['name']),   // link tidak berubah walau nama diganti
             
             'category' => $online ? (trim($d['category'] ?? '') ?: null) : null, 'image' => $online ? $foto : null,
-            'max_uses' => $kali, 'once_per_month' => (int) ($kali > 1 && ($d['once_per_month'] ?? false)),
+            'max_uses' => $kali, 'once_per_month' => (int) ($kali > 1 && ($d['once_per_month'] ?? false)), 'per_treatment' => (int) $paket,
             'min_amount' => $gift ? (int) $d['min_amount'] : null, 'max_amount' => $gift ? (int) $d['max_amount'] : null,
             'normal_price' => ($d['sell_price'] ?? null) !== null ? ($d['normal_price'] ?? null) : null, 'quota' => $dijual || $link ? ($d['quota'] ?? null) : null,
             'sale_start_date' => $dijual || $link ? ($d['sale_start_date'] ?? null) : null, 'sale_end_date' => $dijual || $link ? ($d['sale_end_date'] ?? null) : null, 'value' => $free || $gift ? null : (int) $d['value'],

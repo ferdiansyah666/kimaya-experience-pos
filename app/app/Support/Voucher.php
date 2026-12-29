@@ -131,6 +131,7 @@ class Voucher
             'description' => $t->description,
             'compliment' => (bool) ($t->is_compliment ?? false),   // E-Gift Compliment: label saja, aturan pakai = tipe dasarnya
             // hanya ditulis bila bukan bawaan; kode lama tidak punya kunci ini = sekali pakai, tanpa batas bulanan
+            ...($t->type === 'free_treatment' && ($t->per_treatment ?? false) ? ['per_treatment' => true] : []),
             ...(($t->max_uses ?? 1) > 1 && $t->type !== 'gift' ? ['max_uses' => (int) $t->max_uses, 'once_per_month' => (bool) $t->once_per_month] : []),
         ];
     }
@@ -230,7 +231,7 @@ class Voucher
     public static function terbitOnline(object $item, array $terms, string $berlaku, array $o): void
     {
         $nama = $terms['name'];
-        $syarat = array_intersect_key($terms, array_flip(['type', 'value', 'max_discount', 'min_transaction', 'branch_ids', 'services', 'products', 'description', 'max_uses', 'once_per_month']));
+        $syarat = array_intersect_key($terms, array_flip(['type', 'value', 'max_discount', 'min_transaction', 'branch_ids', 'services', 'products', 'description', 'max_uses', 'once_per_month', 'per_treatment']));
         $gift = $syarat['type'] === 'gift';
         if ($gift) {
             $syarat['value'] = (int) $item->price;   // nominal gift = harga varian toko
@@ -287,7 +288,7 @@ class Voucher
     {
         $produk = $t['products'] ?? null;   // kode lama tidak punya kunci ini
         if ($produk === null) {
-            return self::layananTeks($t['services']);
+            return self::layananTeks($t['services']).(empty($t['per_treatment']) ? '' : ' (sekaligus dalam 1 transaksi)');
         }
         $nama = implode(', ', DB::table('products')->whereIn('id', $produk)->orderBy('name')->pluck('name')->all());
 
@@ -307,7 +308,7 @@ class Voucher
             'nominal' => 'Rp '.number_format((int) $t->value, 0, ',', '.'),
             'percent' => "Diskon {$t->value}%",
             'gift' => 'Gift',
-            default => ($t->max_uses ?? 1).'x treatment',
+            default => ($t->max_uses ?? 1).(empty($t->per_treatment) ? 'x treatment' : 'x paket treatment'),
         };
     }
 
@@ -421,8 +422,8 @@ class Voucher
     public static function cek(string $kode, int $cabang, array $lines, int $batas, int $nilaiBarang, ?int $minta = null, int $kartu = 0): array
     {
         $c = DB::selectOne('SELECT * FROM voucher_codes WHERE code = ?', [$kode]);
-        // pakai: [kunci baris => rupiah] bagian layanan yang dibayar voucher ini; unit: baris yang 1 unitnya digratiskan (voucher berikutnya memakai sisanya)
-        $info = ['id' => null, 'code' => $kode, 'name' => null, 'type' => null, 'value' => null, 'expires_on' => null, 'amount' => 0, 'hangus' => 0, 'balance' => null, 'uses_left' => null, 'max_uses' => null, 'error' => null, 'pakai' => [], 'unit' => null];
+        // pakai: [kunci baris => rupiah] bagian layanan yang dibayar voucher ini; units: baris yang 1 unitnya digratiskan (voucher berikutnya memakai sisanya)
+        $info = ['id' => null, 'code' => $kode, 'name' => null, 'type' => null, 'value' => null, 'expires_on' => null, 'amount' => 0, 'hangus' => 0, 'balance' => null, 'uses_left' => null, 'max_uses' => null, 'error' => null, 'pakai' => [], 'units' => []];
         if (! $c) {
             return [...$info, 'error' => 'Kode voucher tidak ditemukan.'];
         }
@@ -499,14 +500,36 @@ class Voucher
             $potong = min($potong, $batas);
             $info['pakai'] = $bagi($potong);
         } else {
-            // gratis treatment: harga 1 unit layanan berlaku (yang termahal bila ada beberapa)
+            // gratis treatment: harga 1 unit layanan berlaku (yang termahal bila ada beberapa).
+            // Voucher paket: 1 unit dari TIAP treatment, dikelompokkan per nama karena layanan milik cabang; semua wajib ada.
             if (! $berlaku) {
                 return $tolak('Voucher ini untuk layanan; keranjang belum punya layanan.');
             }
             $unit = fn (array $l) => (int) round($l['net'] / $l['qty']);
-            $k = array_reduce(array_keys($berlaku), fn ($a, $x) => $a === null || $unit($berlaku[$x]) > $unit($berlaku[$a]) ? $x : $a);
-            $potong = min($batas, $unit($berlaku[$k]));
-            [$info['pakai'], $info['unit']] = [[$k => $potong], $k];
+            $termahal = fn (array $ls) => array_reduce(array_keys($ls), fn ($a, $x) => $a === null || $unit($ls[$x]) > $unit($ls[$a]) ? $x : $a);
+            $kelompok = [$berlaku];
+            if (! empty($t['per_treatment'])) {
+                $kelompok = $wajib = $kurang = [];
+                $syarat = array_column($t['services'], null, 'service_id');
+                foreach (DB::table('services')->whereIn('id', array_keys($syarat))->where('branch_id', $cabang)->where('is_active', 1)->orderBy('name')->get(['id', 'name']) as $s) {
+                    $wajib[$s->name][] = $syarat[$s->id];
+                }
+                foreach ($wajib as $entri) {
+                    $ids = array_column($entri, 'service_id');
+                    $ada = array_filter($berlaku, fn ($l) => $l['type'] === 'service' && in_array((int) $l['service_id'], $ids, true));
+                    $ada ? $kelompok[] = $ada : $kurang[] = self::layananTeks($entri);
+                }
+                if ($kurang) {
+                    return $tolak('Voucher paket ini untuk '.self::layananTeks(array_merge(...array_values($wajib))).'. Tambahkan '.implode(' dan ', $kurang).' ke transaksi.');
+                }
+            }
+            $potong = 0;
+            foreach ($kelompok as $ls) {
+                $k = $termahal($ls);
+                $info['pakai'][$k] = min($batas - $potong, $unit($ls[$k]));
+                $potong += $info['pakai'][$k];
+                $info['units'][] = $k;
+            }
         }
         $info['amount'] = max(0, (int) $potong);
         if ($info['amount'] < 1) {

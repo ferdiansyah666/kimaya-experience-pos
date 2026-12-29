@@ -11,7 +11,7 @@ type Varian = { id: number; name: string; duration_min: number };
 type Props = {
     template: {
         id: number | null; name: string; description: string | null; type: Tipe; kind: Exclude<Jenis, 'compliment'>; sell_channel: Kanal; category: string | null; image: string | null; link: string | null;
-        max_uses: number; once_per_month: boolean; valid_max: string | null; value: number | null; max_discount: number | null; min_transaction: number | null;
+        max_uses: number; once_per_month: boolean; per_treatment: boolean; valid_max: string | null; value: number | null; max_discount: number | null; min_transaction: number | null;
         sell_price: number | null; normal_price: number | null; min_amount: number | null; max_amount: number | null; quota: number | null; sale_start_date: string | null; sale_end_date: string | null;
         cs_commission: boolean; compliment: boolean;
         affiliate_enabled: boolean; affiliate_discount_type: 'percent' | 'nominal' | null; affiliate_discount_value: number | null; affiliate_commission_type: 'percent' | 'nominal' | null; affiliate_commission_value: number | null;
@@ -83,7 +83,7 @@ export default function Form({ salinDari, kategoris, template: t, branches, laya
 
     const { data, setData, post, transform, processing, errors } = useForm({
         jenis: (t ? (t.compliment ? 'compliment' : t.kind) : 'sold') as Jenis, sell_channel: (t?.sell_channel ?? 'both') as Kanal, category: t?.category ?? '', image: null as File | null, hapus_foto: false,
-        max_uses: String(t?.max_uses ?? 1), once_per_month: t?.once_per_month ?? false, valid_max: t?.valid_max ?? '',
+        max_uses: String(t?.max_uses ?? 1), once_per_month: t?.once_per_month ?? false, per_treatment: t?.per_treatment ?? false, valid_max: t?.valid_max ?? '',
         name: t?.name ?? '', description: t?.description ?? '', type: (t?.type ?? 'nominal') as Tipe, value: str(t?.value), max_discount: str(t?.max_discount), min_transaction: str(t?.min_transaction),
         sell_price: str(t?.sell_price), normal_price: str(t?.normal_price), min_amount: str(t?.min_amount), max_amount: str(t?.max_amount), quota: str(t?.quota), sale_start_date: t?.sale_start_date ?? '', sale_end_date: t?.sale_end_date ?? '',
         validity_mode: t?.validity_mode ?? 'days', validity_days: String(t?.validity_days ?? 90), valid_until: t?.valid_until ?? '',
@@ -118,7 +118,7 @@ export default function Form({ salinDari, kategoris, template: t, branches, laya
     transform((d) => ({
         // berkas foto dikirim sebagai POST biasa; edit ditandai _method supaya tetap masuk ke rute PUT
         ...(t?.id ? { _method: 'put' } : {}), ...(salinDari ? { salin_foto: salinDari } : {}), kind: comp ? 'personal' : d.jenis, sell_channel: online ? d.sell_channel : 'pos', category: d.category, image: d.image, hapus_foto: d.hapus_foto,
-        max_uses: kali, once_per_month: kali > 1 && d.once_per_month, valid_max: d.validity_mode === 'days' ? d.valid_max || null : null,
+        max_uses: kali, once_per_month: kali > 1 && d.once_per_month, per_treatment: free && d.per_treatment, valid_max: d.validity_mode === 'days' ? d.valid_max || null : null,
         name: d.name, description: d.description, type: d.type, value: free || gift ? null : ke(d.value), max_discount: d.type === 'percent' ? ke(d.max_discount) : null, min_transaction: gift ? null : ke(d.min_transaction),
         min_amount: gift ? ke(d.min_amount) : null, max_amount: gift ? ke(d.min_amount) : null,
         is_compliment: comp,
@@ -157,7 +157,7 @@ export default function Form({ salinDari, kategoris, template: t, branches, laya
     const jual = dijual && !gift ? Number(data.sell_price) || 0 : 0;
     const coret = Number(data.normal_price) || 0;
     const hemat = jual && coret > jual ? Math.round((1 - jual / coret) * 100) : 0;
-    const potongan = gift ? `Saldo ${rp(Number(data.min_amount) || 0)}, dipakai bertahap` : free ? (terpilih.length || !produkDipilih.length ? 'Gratis 1 treatment' : 'Gratis 1 produk') : `Potongan ${nilaiTeks(data.type, Number(data.value) || 0, Number(data.max_discount) || null)}`;
+    const potongan = gift ? `Saldo ${rp(Number(data.min_amount) || 0)}, dipakai bertahap` : free ? (data.per_treatment ? `Gratis ${chip.length} treatment sekaligus (masing-masing 1x)` : terpilih.length || !produkDipilih.length ? 'Gratis 1 treatment' : 'Gratis 1 produk') : `Potongan ${nilaiTeks(data.type, Number(data.value) || 0, Number(data.max_discount) || null)}`;
     // ringkasan cukup 3 nama; daftar lengkapnya sudah terlihat sebagai chip di form
     const ringkas = (n: string[]) => (n.length > 3 ? `${n.slice(0, 3).join(', ')}, dan ${n.length - 3} lainnya` : n.join(', '));
     // tanpa treatment terpilih: semua layanan, kecuali bila ada produk terpilih (voucher khusus produk)
@@ -286,6 +286,13 @@ export default function Form({ salinDari, kategoris, template: t, branches, laya
                                 <p className="mt-2 text-[12px] text-[#8C8C8C]">
                                     {free ? 'Voucher gratis wajib memilih treatment atau produk yang berlaku.' : 'Treatment dan produk kosong = berlaku untuk semua layanan.'} Varian yang tidak dicentang tidak bisa dipakai (tidak ada upgrade durasi).
                                 </p>
+                            {free && (
+                                <div className="mt-3">
+                                    <label className="flex items-center gap-3 text-[14px] font-medium"><input type="checkbox" className="size-5 accent-[#2563EB]" checked={data.per_treatment} onChange={(e) => setData('per_treatment', e.target.checked)} />Voucher paket: 1 voucher untuk beberapa treatment sekaligus</label>
+                                    <p className="ml-8 mt-1 text-[12px] text-[#8C8C8C]">Contoh: Body Wrap 120 + Hair Mask dipakai di 1 transaksi, dua-duanya gratis (masing-masing 1x). Treatment tambahan tetap dibayar.</p>
+                                    {err('per_treatment') && <p className="ml-8 mt-1 text-[12px] text-[#E5483B]">{err('per_treatment')}</p>}
+                                </div>
+                            )}
                             </div>
 
                             <div className={produkBuka ? 'md:col-span-2' : ''}>

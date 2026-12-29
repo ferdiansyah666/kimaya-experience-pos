@@ -217,6 +217,28 @@ class VoucherTest extends TestCase
         return $this->post('/kasir/bayar', $body)->assertRedirect()->assertSessionDoesntHaveErrors();
     }
 
+    public function test_voucher_paket_menggratiskan_satu_dari_tiap_treatment_dalam_satu_transaksi(): void
+    {
+        $form = ['name' => 'Paket BF', 'type' => 'free_treatment', 'sell_price' => 375000, 'per_treatment' => true, 'validity_mode' => 'days', 'validity_days' => 30,
+            'branch_scope' => 'all', 'service_scope' => 'some', 'services' => [['service_id' => $this->balinese, 'variants' => [$this->v60]]], 'is_active' => true];
+        $this->actingAs($this->admin);
+        $this->post('/voucher/template', $form)->assertSessionHasErrors('per_treatment');   // baru 1 treatment
+        $form['services'][] = ['service_id' => $this->scrub, 'variants' => [$this->vScrub]];
+        $this->post('/voucher/template', $form)->assertSessionHasNoErrors();
+        $kode = $this->kode((int) DB::table('voucher_templates')->where('name', 'Paket BF')->value('id'));
+        $this->actingAs($this->cs);
+
+        $bayar = [['method_id' => DB::table('payment_methods')->where('type', 'voucher')->value('id'), 'code' => $kode]];
+        $baris = fn (int $v, int $qty = 1) => ['type' => 'service', 'variant_id' => $v, 'therapist_id' => $this->aya, 'qty' => $qty];
+        $hitung = fn (array $items) => $this->postJson('/kasir/hitung', ['customer_id' => $this->cust, 'items' => $items, 'payments' => $bayar])->assertOk()->json();
+
+        $r = $hitung([$baris($this->v60)]);
+        $this->assertStringContainsString('Tambahkan Body Scrub ke transaksi', $r['vouchers'][0]['error']);
+
+        $r = $hitung([$baris($this->v60, 2), $baris($this->vScrub)]);   // Balinese kedua tetap dibayar
+        $this->assertSame([350000, [0, 1]], [$r['vouchers'][0]['amount'], $r['vouchers'][0]['units']]);
+    }
+
     // ---------- akses
 
     public function test_akses_per_role(): void
